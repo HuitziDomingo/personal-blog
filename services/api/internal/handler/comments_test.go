@@ -303,6 +303,33 @@ func TestSubmitCommentHasItsOwnIPLimit(t *testing.T) {
 	assert.Equal(t, http.StatusAccepted, recorder.Code, "each IP has its own bucket")
 }
 
+// Detrás de Cloud Run el socket es siempre el del proxy, y Cloud Run agrega la
+// IP real al final de X-Forwarded-For. Con TRUSTED_PROXIES en el rango del par
+// directo, el límite de comentarios es por lector: lo que el cliente escribe
+// antes en la cabecera no le da cupo nuevo, y otro lector conserva el suyo.
+func TestSubmitCommentLimitBehindCloudRun(t *testing.T) {
+	cfg := testRouterConfig()
+	cfg.Comments = newFakeComments()
+	cfg.TrustedProxies = []string{proxyRange}
+	cfg.RateLimits.Comments = WindowLimit{Max: 1, Window: 10 * time.Minute}
+	router := newTestRouterWith(t, cfg)
+
+	submit := func(forwardedFor string) int {
+		request := httptest.NewRequest(http.MethodPost, commentsPath, strings.NewReader(submissionBody("Ana", "Hola")))
+		request.Header.Set("Content-Type", "application/json")
+		request.Header.Set("X-Forwarded-For", forwardedFor)
+		request.RemoteAddr = proxyAddr
+		recorder := httptest.NewRecorder()
+		router.ServeHTTP(recorder, request)
+
+		return recorder.Code
+	}
+
+	require.Equal(t, http.StatusAccepted, submit(realClient))
+	assert.Equal(t, http.StatusTooManyRequests, submit("6.6.6.6, "+realClient), "a spoofed first hop does not get a new bucket")
+	assert.Equal(t, http.StatusAccepted, submit(otherClientKey), "another reader behind the same proxy keeps its own bucket")
+}
+
 func TestIsCommentSubmission(t *testing.T) {
 	assert.True(t, isCommentSubmission(http.MethodPost, "/api/v1/posts/hola/comments"))
 

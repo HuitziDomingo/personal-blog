@@ -23,7 +23,7 @@ Las obligatorias que faltan se nombran todas juntas al arrancar (`missing requir
 | `JWT_SECRET` | Firma de los tokens de sesión y clave de los tokens de vista previa (HKDF). Mínimo 32 bytes. | **Sí** | SM `jwt-secret` |
 | `ALLOWED_ORIGINS` | Orígenes exactos (`https://…`, sin `*`) que pueden cambiar estado con cookies; CORS y comprobación de `Origin`. | Sí en la práctica | Archivo |
 | `MAX_BODY_BYTES` | Tamaño máximo del cuerpo de una petición JSON. | No (1 MiB) | Archivo |
-| `TRUSTED_PROXIES` | Proxies cuya cabecera `X-Forwarded-For` se cree, para la IP del rate limit. | No (vacía) | Archivo (vacía hasta el paso 19 del runbook) |
+| `TRUSTED_PROXIES` | Proxies cuya cabecera `X-Forwarded-For` se cree, para la IP del rate limit. | No (vacía); **sí antes de encender los comentarios** | Archivo (vacía hasta el paso 19 del runbook; el rango del par de Cloud Run, probablemente `169.254.0.0/16`, en el paso 20) |
 | `GIN_MODE` | `release` en producción. | No | Archivo |
 | `LOG_FORMAT` | `json` para Cloud Logging (`severity`, `message`, `httpRequest`). | No (`text`) | Archivo |
 | `INITIAL_ADMIN_EMAIL` | Crea el primer admin si no hay usuarios. | No | `gcloud run services update`, solo la primera vez |
@@ -43,7 +43,7 @@ Las obligatorias que faltan se nombran todas juntas al arrancar (`missing requir
 | `ASSISTANT_TIMEOUT_SECONDS` | Tope de una llamada del asistente. | No (30) | Archivo |
 | `ASSISTANT_THINKING_LEVEL` | `minimal`, `low`, `medium` o `high`. | No (`low`) | Archivo |
 | `ASSISTANT_MAX_OUTPUT_TOKENS` | Tope de tokens de respuesta del asistente. | No (16384) | Archivo |
-| `COMMENTS_ENABLED` | Enciende los comentarios públicos (ADR-022). Debe coincidir con la web. | No (`false`) | Archivo (`false` al lanzar) |
+| `COMMENTS_ENABLED` | Enciende los comentarios públicos (ADR-022). Debe coincidir con la web. Es el interruptor que apaga el envío: con `false` responde 404. | No (`false`) | Archivo (`false` al lanzar; paso 20 del runbook para encenderlos) |
 | `COMMENTS_RATE_LIMIT_MAX`, `COMMENTS_RATE_LIMIT_WINDOW_MINUTES` | Comentarios por IP en la ventana. | No (3 cada 10 min) | Defecto |
 | `COMMENTS_MODERATION_ENABLED` | Moderación con Gemini de los comentarios. | No (`false`) | Archivo (`false` al lanzar) |
 | `COMMENTS_MODERATION_MODEL` | Modelo de la moderación. | No (`gemini-3.6-flash`) | Defecto |
@@ -73,7 +73,7 @@ Ninguna variable de la web es secreta ni se expone al navegador: no hay `NEXT_PU
 |---|---|---|---|
 | `API_BASE_URL` | Origen de la API para leer posts, CV y comentarios. | **Sí** (sin ella el build falla) | `https://api.huitzi.xyz` |
 | `SITE_URL` | URL pública del sitio: canonical, sitemap, RSS y links internos. | No (`https://huitzi.xyz`) | `https://huitzi.xyz` |
-| `COMMENTS_ENABLED` | Muestra los comentarios. Igual que en la API. | No (`false`) | `false` al lanzar |
+| `COMMENTS_ENABLED` | Muestra los comentarios y abre `connect-src` de la CSP a la API. Igual que en la API. `next.config.ts` la lee en el build: un cambio necesita un despliegue nuevo (*Redeploy*), no basta guardarla. | No (`false`) | `false` al lanzar; `true` en el paso 20 del runbook |
 | `COVER_IMAGES_BASE_URL` | Prefijo permitido de las portadas generadas (`images.remotePatterns`). | Con portadas con IA | `https://storage.googleapis.com/<FILES_BUCKET>/covers/` |
 | `WEB_PRERENDER_LIMIT` | Posts que se generan en el build (ADR-020). | No (10) | sin definir |
 | `WEB_SKIP_API` | Build sin API, **solo para el CI**. | No | **Nunca** en Vercel (el build falla a propósito) |

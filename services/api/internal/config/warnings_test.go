@@ -3,6 +3,7 @@ package config
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -106,6 +107,22 @@ func TestWarningsWhenReleaseModeHasNoTrustedProxies(t *testing.T) {
 	assert.Contains(t, warnings[0], "TRUSTED_PROXIES is empty in release mode")
 
 	cfg.TrustedProxies = []string{"169.254.1.1"}
+	assert.Empty(t, cfg.Warnings())
+}
+
+// Con los comentarios encendidos, el aviso dice además que todos los lectores
+// comparten el límite de envíos: con 3 cada 10 min, un solo spammer los calla.
+func TestWarningsWhenCommentsAreOnWithoutTrustedProxies(t *testing.T) {
+	cfg := usefulConfig()
+	cfg.GinMode = GinModeRelease
+	cfg.Comments = Comments{Enabled: true, RateLimitMax: 3, RateLimitWindow: 10 * time.Minute}
+
+	warnings := cfg.Warnings()
+
+	require.Len(t, warnings, 2)
+	assert.Contains(t, warnings[1], "all readers share one comment limit of 3 every 10m0s")
+
+	cfg.TrustedProxies = []string{"169.254.0.0/16"}
 	assert.Empty(t, cfg.Warnings())
 }
 

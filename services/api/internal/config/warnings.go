@@ -40,6 +40,10 @@ func (c Config) Warnings() []string {
 
 	if c.GinMode == GinModeRelease && len(c.TrustedProxies) == 0 {
 		warnings = append(warnings, "TRUSTED_PROXIES is empty in release mode: behind a proxy such as Cloud Run every client shares the proxy IP, and with it the rate limits")
+
+		if c.Comments.Enabled {
+			warnings = append(warnings, fmt.Sprintf("COMMENTS_ENABLED is true without TRUSTED_PROXIES in release mode: behind Cloud Run all readers share one comment limit of %d every %s", c.Comments.RateLimitMax, c.Comments.RateLimitWindow))
+		}
 	}
 
 	if !c.Assistant.Enabled && c.Assistant.GeminiAPIKey != "" {

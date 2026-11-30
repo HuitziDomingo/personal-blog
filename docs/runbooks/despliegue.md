@@ -1,4 +1,4 @@
-# Runbook: despliegue a producción (ADR-025, ADR-030 y ADR-031)
+# Runbook: despliegue a producción (ADR-025, ADR-030, ADR-031 y ADR-022)
 
 Pasos manuales que hace León, en orden. Ningún agente ejecuta nada de esto (ADR-025, punto 14). Los comandos usan placeholders entre `<>`; ninguno lleva valores secretos. Los secretos se escriben siempre por la entrada estándar (`read -rs`), nunca en la línea de comandos, para que no queden en el historial de la shell. Ver también «Cómo cargar un secreto sin que se cuele otra cosa» en el paso 7.
 
@@ -461,6 +461,88 @@ El historial de ejecuciones queda en *Cloud Run → Jobs → mongo-backup*; agre
 5. **CORS:** desde la consola de `https://huitzi.xyz`, una petición a la API funciona; desde otro origen, no.
 6. **Web y admin:** las cabeceras de seguridad (`curl -sSI https://huitzi.xyz`, `https://admin.huitzi.xyz`) coinciden con `apps/web/lib/security-headers.ts` y `apps/admin/vercel.json`.
 
+## 20. Encender los comentarios (ADR-022, BLOG-166)
+
+Los comentarios se encienden en dos sitios: la API (el envío) y la web (el formulario, la lista y la CSP). Siempre en este orden: primero la API y después la web. Al revés, el formulario aparece y cada envío responde 404 («Los comentarios no están disponibles ahora»).
+
+**Antes de empezar:** el rate limit de comentarios (3 cada 10 minutos por IP) solo sirve si la API ve la IP real del lector. Con `TRUSTED_PROXIES` vacía, detrás de Cloud Run todos los lectores comparten la IP del proxy: el tercer comentario del día de cualquiera bloquea a todos durante 10 minutos, y la API lo avisa al arrancar (`COMMENTS_ENABLED is true without TRUSTED_PROXIES`). Por eso el paso 1 es el punto 2 del paso 19.
+
+1. **Mide la IP que ve la API.** Haz unas peticiones y lee el `remoteIp` que registró la API (el log de la app, `stdout`; no el log de peticiones de Cloud Run, que sí muestra tu IP):
+
+   ```sh
+   for i in 1 2 3; do curl -sS -o /dev/null https://api.huitzi.xyz/health; done
+   gcloud logging read \
+     "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"api\" AND logName=\"projects/$PROJECT_ID/logs/run.googleapis.com%2Fstdout\" AND httpRequest.requestUrl=\"/health\"" \
+     --freshness=10m --limit=5 --format='value(httpRequest.remoteIp)'
+   ```
+
+   - Si sale una dirección de `169.254.x.0` (el par interno de Cloud Run) en todas, el rango de confianza es `169.254.0.0/16`. Es una red de enlace local: nadie de internet puede conectarse desde ahí.
+   - Si sale otra red interna, usa su rango. Si ya sale tu propia IP (truncada a /24), `X-Forwarded-For` no hace falta: deja `TRUSTED_PROXIES` vacía y anótalo en BLOG-041.
+   - No pongas nunca un rango público ni `0.0.0.0/0` (la API no arranca con él): cualquiera podría elegir su IP con `X-Forwarded-For`.
+
+2. **PR con la configuración** en `services/api/deploy/production.env.yaml` (el workflow reemplaza todas las variables con este archivo; un `gcloud run services update` suelto se pierde en el siguiente despliegue):
+
+   ```yaml
+   TRUSTED_PROXIES: "169.254.0.0/16"   # el rango del punto 1
+   COMMENTS_ENABLED: "true"
+   COMMENTS_MODERATION_ENABLED: "false" # "true" solo después de make api-moderation-samples
+   ```
+
+   `ALLOWED_ORIGINS` ya incluye `https://huitzi.xyz`, que es desde donde el navegador envía los comentarios. La moderación con Gemini es opcional y usa el secreto `gemini-api-key`, que el workflow ya monta: sin ella, los comentarios llegan a la cola «Sin análisis» y tú decides igual.
+
+3. **Despliega la API:** con el PR mergeado y el `ci` de `main` en verde, *Actions → deploy-api → Run workflow*, rama `main`, `target` = `api`, y aprueba el job `deploy`. Tarda unos 4 minutos.
+
+4. **Comprueba la API** (desde tu máquina; no crea datos, el slug no existe):
+
+   ```sh
+   # La IP que ve ahora la API: la tuya, truncada a /24.
+   curl -sS -o /dev/null https://api.huitzi.xyz/health
+   gcloud logging read \
+     "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"api\" AND logName=\"projects/$PROJECT_ID/logs/run.googleapis.com%2Fstdout\" AND httpRequest.requestUrl=\"/health\"" \
+     --freshness=5m --limit=1 --format='value(httpRequest.remoteIp)'
+
+   # Límite por IP: 404, 404, 404 y 429, aunque cada envío finja otra IP.
+   for ip in 1.1.1.1 2.2.2.2 3.3.3.3 4.4.4.4; do
+     curl -sS -o /dev/null -w '%{http_code}\n' -X POST -H "X-Forwarded-For: $ip" \
+       -H 'Content-Type: application/json' -d '{"name":"prueba","content":"prueba"}' \
+       https://api.huitzi.xyz/api/v1/posts/no-existe-blog-166/comments
+   done
+
+   # CORS desde la web: 204 con Access-Control-Allow-Origin: https://huitzi.xyz.
+   curl -sS -o /dev/null -D - -X OPTIONS -H 'Origin: https://huitzi.xyz' \
+     -H 'Access-Control-Request-Method: POST' -H 'Access-Control-Request-Headers: content-type' \
+     https://api.huitzi.xyz/api/v1/posts/no-existe-blog-166/comments | grep -i '^HTTP\|access-control-allow-origin'
+   ```
+
+   Un 429 en el primer envío quiere decir que otra persona ya gastó el cupo de tu misma IP pública: espera 10 minutos y repite. Si los cuatro dan 404, el límite no está agrupando por IP real: vuelve al punto 1.
+
+5. **Web en Vercel:** proyecto de `apps/web` → *Settings → Environment Variables* → `COMMENTS_ENABLED` = `true`, solo *Production* → *Save*. Guardar no cambia el sitio: Vercel aplica las variables solo a despliegues nuevos, y `next.config.ts` la lee en el build para la CSP (`connect-src 'self' https://api.huitzi.xyz`). Así que: *Deployments* → el despliegue de producción actual → *⋯* → *Redeploy* (la caché de build puede quedarse). No es una variable `NEXT_PUBLIC_*`: no llega al navegador. Tarda lo que un build, unos 2 a 4 minutos.
+
+6. **Comprueba la web:**
+
+   ```sh
+   curl -sSI https://huitzi.xyz/blog/<un-slug> | grep -i '^content-security-policy'   # incluye connect-src 'self' https://api.huitzi.xyz
+   ```
+
+   Abre un post, envía un comentario de prueba: debe decir «Tu comentario está en revisión». En el admin, *Comentarios → Pendientes*, apruébalo. La página del post se regenera con ISR: aparece en uno o dos recargas pasado un minuto. Después recházalo (desaparece igual) y queda en *Rechazados*, que se borran solos a los 30 días.
+
+### Apagar los comentarios (spam o abuso)
+
+El interruptor es la API: con `COMMENTS_ENABLED=false` el envío responde 404 para todos, incluidos los bots que no pasan por la web. Lo ya aprobado sigue visible y la cola del admin sigue funcionando.
+
+1. **API, en 1 a 2 minutos** (crea una revisión nueva con el mismo contenedor; no reconstruye):
+
+   ```sh
+   gcloud run services update api --region="$REGION" --update-env-vars=COMMENTS_ENABLED=false
+   ```
+
+   El formulario sigue en la web, pero cada envío dice «Los comentarios no están disponibles ahora».
+2. **El mismo día, un PR** con `COMMENTS_ENABLED: "false"` en `services/api/deploy/production.env.yaml`: el siguiente `deploy-api` reaplica el archivo y, si sigue en `"true"`, los vuelve a encender.
+3. **Web (opcional, para quitar el formulario):** *Settings → Environment Variables* → `COMMENTS_ENABLED` = `false` → *Redeploy* (2 a 4 minutos). Más rápido: *Deployments* → el despliegue anterior a encenderlos → *Instant Rollback* (segundos), sabiendo que Vercel deja de promover despliegues nuevos hasta que lo deshagas.
+4. **Limpia:** en el admin, rechaza lo pendiente y, en *Aprobados*, lo que se haya colado; desaparece del post en un minuto (ISR). No hay borrado manual: los rechazados se borran a los 30 días.
+
+Si el spam viene de pocas IPs y quieres dejar los comentarios abiertos, baja el cupo en vez de apagarlos: `--update-env-vars=COMMENTS_RATE_LIMIT_MAX=1,COMMENTS_RATE_LIMIT_WINDOW_MINUTES=60` (y el mismo cambio en el archivo).
+
 ## Recuperar el acceso al admin
 
 Si no puedes entrar al admin (contraseña olvidada o filtrada), sigue el [runbook de recuperación](recuperar-acceso-admin.md): `make reset-admin-password` contra Atlas, con la URI de Secret Manager (ADR-032).
@@ -479,6 +561,8 @@ Mientras el tráfico esté fijado a una revisión, un despliegue nuevo no lo rec
 ```sh
 gcloud run services update-traffic api --region="$REGION" --to-latest
 ```
+
+**Comentarios:** ver «Apagar los comentarios» en el paso 20.
 
 **Web y admin (Vercel):** en el proyecto, *Deployments*, el despliegue anterior → *Instant Rollback*. Es inmediato y no reconstruye. Vercel deja de promover automáticamente los despliegues nuevos hasta que lo deshagas desde el mismo menú.
 

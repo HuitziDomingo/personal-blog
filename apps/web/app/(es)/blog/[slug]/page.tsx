@@ -10,10 +10,11 @@ import { ArrowLeftIcon, ClockIcon } from '@/components/icons';
 import { PostBody } from '@/components/post-body';
 import { PostCover } from '@/components/post-cover';
 import { TagList } from '@/components/tag-list';
-import { ApiUnavailableError, postsApi, type PublicCommentPage } from '@/lib/api';
+import { postsApi } from '@/lib/api';
 import { apiBaseUrl, commentsEnabled, prerenderLimit, siteUrl } from '@/lib/config';
 import { displayableCover } from '@/lib/cover';
 import { formatDate } from '@/lib/format';
+import { loadApprovedComments } from '@/lib/load-comments';
 import { renderPost } from '@/lib/markdown';
 import { formatReadingTime, readingMinutes } from '@/lib/reading-time';
 import { coverImage, pageMetadata } from '@/lib/seo';
@@ -75,21 +76,6 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   });
 }
 
-/**
- * Los comentarios aprobados, o null si la API no respondió: un fallo de los
- * comentarios nunca tira la página del post.
- */
-async function loadComments(slug: string): Promise<PublicCommentPage | null> {
-  try {
-    return await postsApi.approvedComments(slug);
-  } catch (error) {
-    if (error instanceof ApiUnavailableError) {
-      return null;
-    }
-    throw error;
-  }
-}
-
 export default async function PostPage({ params }: PageProps) {
   const loaded = await loadPost((await params).slug);
   if (!loaded) {
@@ -99,7 +85,7 @@ export default async function PostPage({ params }: PageProps) {
   const cover = displayableCover(post.cover);
   // Comentarios (ADR-022): solo con COMMENTS_ENABLED=true y una API configurada.
   const api = commentsEnabled() ? apiBaseUrl() : null;
-  const comments = api === null ? null : await loadComments(post.slug);
+  const comments = api === null ? null : await loadApprovedComments(() => postsApi.approvedComments(post.slug));
 
   return (
     <Box as="article" maxW="70ch" mx="auto">
