@@ -4,8 +4,8 @@ import { inflateSync } from 'node:zlib';
 
 import { describe, expect, it } from 'vitest';
 
-// Íconos de la marca (BLOG-158): los genera `node scripts/build-icons.mjs`
-// desde assets/img/leon.svg.
+// Íconos de la marca (BLOG-158, escudo desde BLOG-164): los genera
+// `node scripts/build-icons.mjs` desde assets/img/escudo.svg.
 const web = (path: string) => join(__dirname, '..', path);
 const admin = (path: string) => join(__dirname, '..', '..', 'admin', path);
 
@@ -20,12 +20,26 @@ function icoEntries(ico: Buffer) {
   });
 }
 
-describe('íconos de la marca (BLOG-158)', () => {
-  it('icon.svg es el león tal cual', () => {
-    expect(readFileSync(web('app/icon.svg'), 'utf8')).toBe(readFileSync(web('assets/img/leon.svg'), 'utf8'));
+/** Ancho, alto, tipo de color y primer píxel (RGB) de un PNG. */
+function pngInfo(png: Buffer) {
+  const idat: Buffer[] = [];
+  for (let at = 8; at < png.length; at += 12 + png.readUInt32BE(at)) {
+    if (png.toString('ascii', at + 4, at + 8) === 'IDAT') {
+      idat.push(png.subarray(at + 8, at + 8 + png.readUInt32BE(at)));
+    }
+  }
+  const raw = inflateSync(Buffer.concat(idat));
+
+  // El primer píxel de la primera fila no depende del filtro.
+  return { width: png.readUInt32BE(16), height: png.readUInt32BE(20), colorType: png[25], first: [...raw.subarray(1, 4)] };
+}
+
+describe('íconos de la marca (BLOG-164)', () => {
+  it('icon.svg es el escudo tal cual', () => {
+    expect(readFileSync(web('app/icon.svg'), 'utf8')).toBe(readFileSync(web('assets/img/escudo.svg'), 'utf8'));
   });
 
-  it('favicon.ico trae el león en 16 y 32 px, y el admin usa el mismo', () => {
+  it('favicon.ico trae el escudo en 16 y 32 px, y el admin usa el mismo', () => {
     const ico = readFileSync(web('app/favicon.ico'));
     expect(icoEntries(ico)).toEqual([
       { size: 16, png: true, width: 16 },
@@ -35,23 +49,26 @@ describe('íconos de la marca (BLOG-158)', () => {
   });
 
   it('apple-icon.png es de 180 × 180, opaco, sobre #f0e7db', () => {
-    const png = readFileSync(web('app/apple-icon.png'));
-    expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([180, 180]);
     // Tipo de color 2: RGB sin canal alfa (iOS pinta de negro la transparencia).
-    expect(png[25]).toBe(2);
-    const idat: Buffer[] = [];
-    for (let at = 8; at < png.length; at += 12 + png.readUInt32BE(at)) {
-      if (png.toString('ascii', at + 4, at + 8) === 'IDAT') {
-        idat.push(png.subarray(at + 8, at + 8 + png.readUInt32BE(at)));
-      }
+    expect(pngInfo(readFileSync(web('app/apple-icon.png')))).toEqual({ width: 180, height: 180, colorType: 2, first: [0xf0, 0xe7, 0xdb] });
+  });
+
+  it('los íconos del manifiesto existen con su tamaño; el maskable es opaco', () => {
+    for (const size of [192, 512]) {
+      const info = pngInfo(readFileSync(web(`public/icons/icon-${String(size)}.png`)));
+      expect([info.width, info.height]).toEqual([size, size]);
     }
-    const raw = inflateSync(Buffer.concat(idat));
-    // El primer píxel de la primera fila no depende del filtro.
-    expect([...raw.subarray(1, 4)]).toEqual([0xf0, 0xe7, 0xdb]);
+    expect(pngInfo(readFileSync(web('public/icons/icon-maskable-512.png')))).toEqual({
+      width: 512,
+      height: 512,
+      colorType: 2,
+      first: [0xf0, 0xe7, 0xdb],
+    });
   });
 
   it('no quedan los íconos viejos', () => {
     expect(existsSync(web('app/icon.png'))).toBe(false);
     expect(existsSync(web('assets/img/logo.png'))).toBe(false);
+    expect(existsSync(web('assets/img/leon.svg'))).toBe(false);
   });
 });
