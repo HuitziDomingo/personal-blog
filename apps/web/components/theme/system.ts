@@ -1,9 +1,13 @@
 import { createSystem, defaultConfig, defineConfig } from '@chakra-ui/react';
 
 import {
+  AURORA_BLOB_OPACITY,
+  AURORA_GLOW_BREATH,
   AURORA_GLOW_MAX_VH,
   AURORA_GRAIN,
-  AURORA_KEYFRAMES,
+  AURORA_INTENSITIES,
+  AURORA_INTENSITY_DEFAULT,
+  AURORA_MOBILE_AMPLITUDE,
   AURORA_MOBILE_MAX_PX,
   blobGradient,
   glowAlphaFor,
@@ -77,15 +81,23 @@ const config = defineConfig({
     // Fondo aurora (components/aurora.tsx, lib/aurora.ts). Capa fija detrás de
     // todo (z-index -1, encima del fondo del html y debajo del body), recortada
     // a la pantalla: sin scroll horizontal ni efecto en el layout. Cada mancha
-    // es un gradiente radial que ya nace borroso; se anima solo transform y
-    // opacity, nunca filter. Quieta en su reposo con prefers-reduced-motion y
-    // en la portada (la isla 3D ya usa la GPU; HomeView marca la página con
-    // data-aurora-quieta). En móvil solo se pintan 3 manchas.
+    // es un gradiente radial que ya nace borroso; se anima solo translate,
+    // scale, rotate y opacity, nunca filter. Quieta en su reposo con
+    // prefers-reduced-motion. En móvil solo se pintan 3 manchas, con menos
+    // amplitud. data-pausa (components/aurora-motion.tsx) la congela con la
+    // pestaña oculta o fuera de la pantalla.
     '.aurora': {
       // Tonos y alfa del resplandor (BLOG-156); los lee .aurora::before.
       ...glowToneVars('light'),
       '--aurora-glow-alpha': String(glowAlphaFor('light', AURORA_MOBILE_MAX_PX)),
-      '@media (max-width: 767.98px)': { '--aurora-glow-alpha': String(glowAlphaFor('light', 0)) },
+      // Amplitud del movimiento (BLOG-165): la intensidad por defecto y, en
+      // móvil, el factor de móvil.
+      '--aurora-k': String(AURORA_INTENSITIES[AURORA_INTENSITY_DEFAULT]),
+      '--aurora-m': '1',
+      '@media (max-width: 767.98px)': {
+        '--aurora-glow-alpha': String(glowAlphaFor('light', 0)),
+        '--aurora-m': String(AURORA_MOBILE_AMPLITUDE),
+      },
       position: 'fixed',
       inset: '0',
       zIndex: '-1',
@@ -93,11 +105,24 @@ const config = defineConfig({
       pointerEvents: 'none',
       contain: 'layout paint',
     },
+    // Cada mancha es un envoltorio (posición y tamaño, deriva en x) con la
+    // mancha pintada dentro (deriva en y, escala, opacidad y giro): dos
+    // elementos para que las derivas en x y en y tengan duraciones distintas.
+    // Factor de amplitud: intensidad × móvil; lo leen los keyframes.
+    '.aurora > span': {
+      position: 'absolute',
+      '--aurora-f': 'calc(var(--aurora-k) * var(--aurora-m))',
+      '@media (prefers-reduced-motion: no-preference)': {
+        animation: 'aurora-deriva-x var(--aurora-dur-x) ease-in-out infinite alternate',
+        willChange: 'translate',
+      },
+    },
     // Por debajo de AURORA_MOBILE_MAX_PX (768) vale el alfa de móvil.
     // El degradado se escribe una vez; el tono y el alfa de cada modo y ancho
     // llegan por --aurora-t y --aurora-a (el CSS global viaja en cada HTML).
-    '.aurora > span': {
+    '.aurora > span > span': {
       position: 'absolute',
+      inset: '0',
       borderRadius: '50%',
       '--aurora-t': 'var(--aurora-tone-light)',
       '--aurora-a': 'var(--aurora-alpha-light)',
@@ -106,20 +131,26 @@ const config = defineConfig({
         '--aurora-a': 'var(--aurora-alpha-mobile-light)',
       },
       '@media (prefers-reduced-motion: no-preference)': {
-        animationName: 'aurora-deriva',
+        animationName: 'aurora-deriva-y, aurora-respira, aurora-giro',
+        animationDuration: 'var(--aurora-dur-y), var(--aurora-dur-breath), var(--aurora-dur-turn)',
         animationTimingFunction: 'ease-in-out',
         animationIterationCount: 'infinite',
         animationDirection: 'alternate',
-        willChange: 'transform, opacity',
+        willChange: 'translate, scale, rotate, opacity',
       },
     },
-    '.dark .aurora > span': {
+    '.dark .aurora > span > span': {
       '--aurora-t': 'var(--aurora-tone-dark)',
       '--aurora-a': 'var(--aurora-alpha-dark)',
       '@media (max-width: 767.98px)': {
         '--aurora-a': 'var(--aurora-alpha-mobile-dark)',
       },
     },
+    // Intensidades (BLOG-165): solo las elige el interruptor de desarrollo
+    // (?aurora=viva); en producción vale --aurora-k de .aurora.
+    ...Object.fromEntries(
+      Object.entries(AURORA_INTENSITIES).map(([name, k]) => [`.aurora[data-intensidad="${name}"]`, { '--aurora-k': String(k) }]),
+    ),
     // Resplandor superior (BLOG-156): estático, debajo de las manchas, solo en
     // los primeros AURORA_GLOW_MAX_VH, con el alfa de --aurora-glow-alpha.
     '.aurora::before, .aurora::after': {
@@ -133,6 +164,11 @@ const config = defineConfig({
       right: '0',
       height: `${String(AURORA_GLOW_MAX_VH)}vh`,
       background: glowGradient(),
+      // Respira (BLOG-165): solo opacidad, entre AURORA_GLOW_BREATH.min y 1.
+      '@media (prefers-reduced-motion: no-preference)': {
+        animation: `aurora-resplandor ${String(AURORA_GLOW_BREATH.duration)}s ease-in-out infinite alternate`,
+        willChange: 'opacity',
+      },
     },
     '.dark .aurora': {
       ...glowToneVars('dark'),
@@ -152,9 +188,9 @@ const config = defineConfig({
     '.aurora > span[data-desktop]': {
       '@media (max-width: 767.98px)': { display: 'none' },
     },
-    'body:has([data-aurora-quieta]) .aurora > span': {
-      animation: 'none',
-      willChange: 'auto',
+    // Pestaña oculta o capa fuera de la pantalla: congelada donde esté.
+    '.aurora[data-pausa] > span, .aurora[data-pausa] > span > span, .aurora[data-pausa]::before': {
+      animationPlayState: 'paused',
     },
     // Vidrio selectivo (BLOG-149, lib/glass.ts): solo en lo que flota sobre la
     // aurora. Tinte semitransparente de la superficie de la marca, desenfoque
@@ -225,13 +261,35 @@ const config = defineConfig({
         from: { opacity: '0', transform: 'translateY(0.5rem)' },
         to: { opacity: '1', transform: 'none' },
       },
-      // Fondo aurora: va y vuelve (alternate) entre la posición de reposo y el
-      // desplazamiento de cada mancha. La opacidad máxima (1) es la del test
-      // de contraste de lib/aurora.ts.
-      'aurora-deriva': {
-        '0%': { transform: 'translate3d(0, 0, 0) scale(1)', opacity: String(AURORA_KEYFRAMES.start) },
-        '50%': { opacity: String(AURORA_KEYFRAMES.peak) },
-        '100%': { transform: 'translate3d(var(--aurora-dx), var(--aurora-dy), 0) scale(var(--aurora-scale))', opacity: String(AURORA_KEYFRAMES.end) },
+      // Fondo aurora (BLOG-165): cada mancha va y vuelve entre los extremos
+      // de su deriva (lib/aurora.ts), escalados por --aurora-f; respira
+      // achatándose en un óvalo, con la opacidad entre AURORA_BLOB_OPACITY.min
+      // y 1 (el máximo del test de contraste), y gira un poco.
+      'aurora-deriva-x': {
+        from: { translate: 'calc(var(--aurora-f) * var(--aurora-x0)) 0' },
+        to: { translate: 'calc(var(--aurora-f) * var(--aurora-x1)) 0' },
+      },
+      'aurora-deriva-y': {
+        from: { translate: '0 calc(var(--aurora-f) * var(--aurora-y0))' },
+        to: { translate: '0 calc(var(--aurora-f) * var(--aurora-y1))' },
+      },
+      'aurora-respira': {
+        from: {
+          scale: 'calc(1 - var(--aurora-breath) * var(--aurora-f)) calc(1 + var(--aurora-breath) * var(--aurora-f) / 2)',
+          opacity: String(AURORA_BLOB_OPACITY.min),
+        },
+        to: {
+          scale: 'calc(1 + var(--aurora-breath) * var(--aurora-f)) calc(1 - var(--aurora-breath) * var(--aurora-f) / 2)',
+          opacity: '1',
+        },
+      },
+      'aurora-giro': {
+        from: { rotate: 'calc(var(--aurora-turn) * var(--aurora-f) * -1)' },
+        to: { rotate: 'calc(var(--aurora-turn) * var(--aurora-f))' },
+      },
+      'aurora-resplandor': {
+        from: { opacity: String(AURORA_GLOW_BREATH.min) },
+        to: { opacity: '1' },
       },
 
     },
