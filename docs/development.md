@@ -300,29 +300,33 @@ go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...
 
 ## E2E
 
-Playwright (ADR-003), solo Chromium, en el paquete `e2e/` del workspace. Cubre el flujo crítico de ADR-006 (login, crear un borrador, editarlo, publicarlo, verlo en la API pública y archivarlo), más la contraseña incorrecta y el logout.
+Playwright (ADR-003), solo Chromium, en el paquete `e2e/` del workspace. Cubre el flujo crítico de ADR-006 (login, crear un borrador, editarlo, publicarlo, verlo en la API pública y archivarlo), la contraseña incorrecta, el logout, el cambio de contraseña y los comentarios de punta a punta (`comments.spec.ts`, ADR-022): enviar desde la web en español y en inglés, el aviso «en revisión», el campo trampa, el límite por IP con su `Retry-After`, que nada se publique sin aprobar, la cola del admin, aprobar, rechazar, el HTML de un comentario mostrado como texto y que la lectura pública no exponga moderación.
 
 ```sh
 make e2e                      # todo, headless
 make e2e E2E_ARGS="--headed"  # cualquier opción de playwright test
+make e2e E2E_ARGS=tests/comments.spec.ts  # un solo spec
 ```
+
+Con `E2E_SCREENSHOTS_DIR=<carpeta>`, `comments.spec.ts` guarda capturas de cada paso del flujo para revisarlo a mano; sin ella no escribe nada.
 
 `make e2e` levanta MongoDB (`make db-up`), descarga los navegadores de Playwright la primera vez (`playwright install chromium`: Chromium, Chrome Headless Shell y ffmpeg, unos 570 MB en `~/Library/Caches/ms-playwright`) y corre `e2e/scripts/run.mjs`, que:
 
 1. Comprueba que `MONGO_URI` apunta al MongoDB local de docker compose (`127.0.0.1:27017` o `localhost:27017`); si no, no corre, porque el borrado de la base se hace dentro de ese contenedor.
 2. Genera una base temporal `e2e_<id>`, un admin de prueba con email `e2e-<id>@example.test` y contraseña aleatoria, y un `JWT_SECRET` aleatorio. De `.env` solo toma `MONGO_URI`: los procesos hijos no heredan el resto de la configuración ni los secretos, y lo que la corrida no fija usa los valores por defecto de la API.
-3. Compila la API y la levanta en un puerto libre contra esa base, con `ALLOWED_ORIGINS` igual al origen del admin. Todos los rate limits quedan con sus valores por defecto: con sesión, el admin usa el bucket por usuario (ADR-016). La suite hace 3 logins, dentro de la ráfaga de 5 por IP: con `--repeat-each` o reintentos, el sexto recibe 429.
+3. Compila la API y la levanta en un puerto libre contra esa base, con `ALLOWED_ORIGINS` igual a los orígenes del admin y de la web, y los comentarios encendidos sin LLM (`COMMENTS_ENABLED=true`, `COMMENTS_MODERATION_ENABLED=false`, 3 cada 10 minutos). Los rate limits quedan con sus valores por defecto salvo dos que en producción nadie comparte: el global anónimo (600/min, ráfaga 200), porque aquí la web, el navegador del lector y Playwright salen todos de `127.0.0.1`, y la ráfaga de login (10), porque la suite hace 6 logins seguidos. Con sesión, el admin usa el bucket por usuario (ADR-016). Con `--repeat-each` o reintentos, el login puede recibir 429, y `comments.spec.ts` lo recibe al enviar comentarios: cada corrida levanta una API nueva y empieza de cero.
 4. Levanta el admin con `ng serve` en otro puerto libre de `127.0.0.1`, apuntando a la API en `127.0.0.1`. Admin y API van en el mismo host porque la cookie es `SameSite=Strict`.
-5. Corre `playwright test` con las URLs y las credenciales de prueba por variables de entorno.
-6. Siempre, aunque algo falle o se interrumpa (Ctrl+C, `SIGTERM` o cerrar la terminal): para los procesos y borra la base temporal con `mongosh` dentro del contenedor, después de comprobar que existe ahí.
+5. Levanta la web con `next dev` en otro puerto libre, con `API_BASE_URL` en esa API y `COMMENTS_ENABLED=true`. En `next dev` los `fetch` con `revalidate` también se guardan; `comments.spec.ts` pide la página del post con `Cache-Control: no-cache` para ver un aprobado al recargar sin esperar el minuto del ISR.
+6. Corre `playwright test` con las URLs (`E2E_ADMIN_URL`, `E2E_API_URL`, `E2E_WEB_URL`) y las credenciales de prueba por variables de entorno.
+7. Siempre, aunque algo falle o se interrumpa (Ctrl+C, `SIGTERM` o cerrar la terminal): para los procesos y borra la base temporal con `mongosh` dentro del contenedor, después de comprobar que existe ahí.
 
-Los logs de la API y del admin quedan en `e2e/test-results/{api,admin}.log`, y el reporte de Playwright en `e2e/playwright-report/` (los dos ignorados por git). El trace de un test fallido guarda lo que se escribió en los campos, incluida la contraseña de prueba (efímera).
+Los logs de la API, del admin y de la web quedan en `e2e/test-results/{api,admin,web}.log`, y el reporte de Playwright en `e2e/playwright-report/` (los dos ignorados por git). El trace de un test fallido guarda lo que se escribió en los campos, incluida la contraseña de prueba (efímera).
 
-Si una corrida muere sin limpiar (por ejemplo, con `kill -9`), `make e2e-clean` borra las bases `e2e_*`, incluida la de una corrida que esté en curso. Los procesos de esa corrida siguen vivos: páralos con `pkill -f 'personal-blog-e2e-.*/api'` y `pkill -f 'ng serve --host 127.0.0.1'`.
+Si una corrida muere sin limpiar (por ejemplo, con `kill -9`), `make e2e-clean` borra las bases `e2e_*`, incluida la de una corrida que esté en curso. Los procesos de esa corrida siguen vivos: búscalos con `pgrep -fl 'personal-blog-e2e-.*/api'`, `pgrep -fl 'ng serve --host 127.0.0.1'` y `pgrep -fl 'next dev --hostname 127.0.0.1'`, y para solo esos con `kill <PID>`.
 
 Los specs son TypeScript y Playwright no verifica sus tipos: `pnpm --filter @personal-blog/e2e typecheck`.
 
-Desde un worktree de git, `make e2e` necesita su propio `.env` (cópialo o enlázalo del checkout principal). `docker-compose.yml` declara `name: personal-blog`, así que usa el mismo MongoDB.
+Desde un worktree de git, `make e2e` necesita su propio `.env` (cópialo o enlázalo del checkout principal). `docker-compose.yml` declara `name: personal-blog`, así que usa el mismo MongoDB. Para un MongoDB aparte (con su propio volumen y usuario), agrega `COMPOSE_PROJECT_NAME=<otro-nombre>` al `.env` del worktree: docker compose lo lee de ahí y gana sobre `name:`; como usa el mismo puerto, para antes el del checkout principal.
 
 No corre en el CI todavía.
 
@@ -854,7 +858,7 @@ Los 2 artículos de `docs/web/posts-migrados/` usan como portada la imagen que y
 ADR-022. Los lectores comentan los posts publicados sin cuenta, y nada se publica sin la aprobación del autor. Apagados por defecto (`COMMENTS_ENABLED=false`).
 
 - **Públicas:**
-  - `POST /api/v1/posts/{slug}/comments` recibe `{ "name", "content", "parentId"?, "website"? }`: nombre de 1 a 50 caracteres y contenido de 1 a 2000, solo texto. Responde siempre 202 `{ "status": "pending" }`, sin revelar el análisis. `website` es el campo trampa: la web lo oculta, y si llega con valor el comentario se descarta en silencio con la misma respuesta. `parentId` responde a un comentario aprobado del mismo post que no sea una respuesta (un solo nivel); si no, 400.
+  - `POST /api/v1/posts/{slug}/comments` recibe `{ "name", "content", "parentId"?, "website"? }`: nombre de 1 a 50 caracteres y contenido de 1 a 2000, solo texto. Sin caracteres de control ni de dirección de Unicode que reordenan el texto (U+202A a U+202E, U+2066 a U+2069): con ellos un comentario se vería en el admin distinto de lo que guarda la base; el contenido admite saltos de línea y tabuladores, y se aceptan emojis y texto de derecha a izquierda. Si no cumple, 400. Responde siempre 202 `{ "status": "pending" }`, sin revelar el análisis. `website` es el campo trampa: la web lo oculta, y si llega con valor el comentario se descarta en silencio con la misma respuesta. `parentId` responde a un comentario aprobado del mismo post que no sea una respuesta (un solo nivel); si no, 400.
   - `GET /api/v1/posts/{slug}/comments` devuelve los aprobados, del más antiguo al más reciente, paginados y sin datos de moderación. Una respuesta solo aparece si su padre está aprobado: si León rechaza el padre después de responderle, la respuesta deja de mostrarse (BLOG-103). El filtro está en el repositorio (`ApprovedParentsOnly`), antes del conteo, así que `total` y la paginación cuentan lo mismo. La web conserva su propio filtro como defensa extra.
 - **Admin:**
   - `GET /api/v1/admin/comments?status=` es la cola, de todos los posts. Cada comentario lleva `postTitle` y `postSlug`, los actuales del post, que no se guardan con el comentario.
@@ -862,6 +866,7 @@ ADR-022. Los lectores comentan los posts publicados sin cuenta, y nada se public
   - `POST /api/v1/admin/comments/{id}/replies` publica una respuesta del autor, aprobada y con `byAuthor: true`.
   - `POST /api/v1/admin/comments/{id}/analyze` pide de nuevo la sugerencia del clasificador y reemplaza la anterior, sin cambiar el estado. Con la moderación apagada responde 503 `comment moderation is disabled`; si el clasificador falla, 503 `comment moderation is unavailable`, y el análisis anterior se conserva.
 - **Datos:** colección `comments`, sin IP, correo, user agent ni ningún identificador del lector. El rate limit por IP vive solo en memoria.
+- **Producción:** se encienden y se apagan con el paso 20 del [runbook de despliegue](runbooks/despliegue.md), primero la API y después la web. Antes hace falta `TRUSTED_PROXIES`: sin ella, detrás de Cloud Run todos los lectores comparten un mismo cupo de 3 comentarios cada 10 minutos, y la API lo avisa al arrancar.
 - **Moderación con LLM (BLOG-091):** con `COMMENTS_MODERATION_ENABLED=true`, el envío pide a Gemini una sugerencia antes de guardar: `verdict` (`approve`, `reject` o `review`), `category` (`none`, `spam`, `abuse`, `off_topic`, `prompt_injection` o `personal_data`) y `reason`, una frase corta. Se guarda en `moderation`.
   - **Nunca publica:** el comentario queda `pending` diga lo que diga el modelo. `prompt_injection` y `personal_data` se guardan siempre como `review`.
   - **Si falla:** con un error, una salida inválida o el timeout (10 s, sin reintentos), el comentario se guarda sin `moderation` y el log dice la causa, nunca el texto del comentario.
@@ -874,7 +879,7 @@ ADR-022. Los lectores comentan los posts publicados sin cuenta, y nada se public
 
     Carga `.env` sin imprimirlo y usa `gemini-3.6-flash`, razonamiento `LOW` y 512 de salida, como en producción. Hace una llamada cada 6 s, se detiene en el primer 429 sin reintentar e imprime una tabla esperado frente a obtenido, el resumen de aciertos (categoría y veredicto guardado) y los resultados como JSON. Sin key falla al instante, sin llamar a la red. El set completo son unas 16 llamadas: córrelo con la cuota del día libre.
 - **Web** (`apps/web/components/comments/`, BLOG-093):
-  - `comments-section.tsx` va al final de `/blog/[slug]` solo con `COMMENTS_ENABLED=true`. Los aprobados se piden en el servidor con el ISR del post (`postsApi.approvedComments`); si la API no responde, la página del post sigue y la sección lo dice.
+  - `comments-section.tsx` va al final de `/blog/[slug]` solo con `COMMENTS_ENABLED=true`. Los aprobados se piden en el servidor con el ISR del post (`postsApi.approvedComments`, a través de `lib/load-comments.ts`); si fallan por cualquier motivo (API caída, 5xx, 429 o una respuesta que no es JSON), la página del post sigue, la sección lo dice y el servidor registra `comments unavailable`. Solo deja pasar los errores internos de Next (`unstable_rethrow`).
   - `comment-list.tsx` los agrupa en hilos de un nivel (`lib/comments.ts`); una respuesta cuyo padre no está aprobado no se muestra. Las del autor llevan la marca «Autor».
   - `comment-text.tsx`: solo texto. Los backticks se muestran como `<code>`; no hay Markdown, HTML ni links clicables, y React escapa todo (sin `dangerouslySetInnerHTML`).
   - `comments-client.tsx` es el formulario (componente de cliente): nombre, comentario con contador, aviso de IA y privacidad y el campo trampa `website`, fuera de pantalla, con `aria-hidden`, `tabindex=-1` y `autocomplete=off`. Envía directo a la API sin cookies. Estados: en revisión (202, con una tarjeta «Pendiente · solo tú lo ves» que se pierde al recargar), no publicado (400), demasiados intentos (429, conserva el texto), no disponible (404) y error. «Responder» elige el comentario padre.

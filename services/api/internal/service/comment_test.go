@@ -243,6 +243,13 @@ func TestSubmitValidatesNameAndContent(t *testing.T) {
 		"contenido con solo espacios": {Name: "Ana", Content: "\n\n"},
 		"nombre de 51 caracteres":     {Name: strings.Repeat("ñ", 51), Content: "Hola"},
 		"contenido de 2001":           {Name: "Ana", Content: strings.Repeat("á", 2001)},
+		"nombre con salto de línea":   {Name: "Ana\nAutor", Content: "Hola"},
+		"nombre con NUL":              {Name: "Ana\x00", Content: "Hola"},
+		"nombre con override RTL":     {Name: "Ana\u202egpj.exe", Content: "Hola"},
+		"contenido con override RTL":  {Name: "Ana", Content: "visita \u202emoc.elpmaxe"},
+		"contenido con aislamiento":   {Name: "Ana", Content: "hola \u2067mundo\u2069"},
+		"contenido con escape ANSI":   {Name: "Ana", Content: "hola \x1b[31mrojo"},
+		"contenido con C1":            {Name: "Ana", Content: "hola \u0085 mundo"},
 	}
 
 	for name, input := range tests {
@@ -257,6 +264,19 @@ func TestSubmitValidatesNameAndContent(t *testing.T) {
 	comments, _ := newTestCommentService(true)
 	require.NoError(t, comments.Submit(t.Context(), "publicado", CommentSubmission{Name: strings.Repeat("ñ", 50), Content: strings.Repeat("á", 2000)}),
 		"the limits count characters, not bytes")
+}
+
+func TestSubmitAcceptsLineBreaksEmojisAndRightToLeftText(t *testing.T) {
+	comments, repository := newTestCommentService(true)
+
+	// Saltos de línea y tabuladores del textarea, un emoji con ZWJ y texto en
+	// árabe con su marca de dirección (U+200F): nada de eso reordena el texto.
+	content := "Primera línea\r\nSegunda\tcon tab\n👩‍💻 مرحبا\u200f"
+	require.NoError(t, comments.Submit(t.Context(), "publicado", CommentSubmission{Name: "Zoë 👩‍💻", Content: content}))
+
+	saved := repository.all()
+	require.Len(t, saved, 1)
+	assert.Equal(t, content, saved[0].Content)
 }
 
 func TestSubmitReplies(t *testing.T) {

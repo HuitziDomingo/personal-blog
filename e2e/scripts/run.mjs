@@ -5,8 +5,10 @@
 //    apuntar al MongoDB local de docker compose.
 // 2. Compila y levanta la API en un puerto libre contra esa base temporal.
 // 3. Levanta el admin con ng serve en otro puerto libre, apuntando a esa API.
-// 4. Corre Playwright.
-// 5. Siempre, aunque algo falle o se interrumpa (Ctrl+C, SIGTERM o cerrar la
+// 4. Levanta la web con next dev en otro puerto libre, con los comentarios
+//    encendidos (ADR-022) y apuntando a esa API.
+// 5. Corre Playwright.
+// 6. Siempre, aunque algo falle o se interrumpa (Ctrl+C, SIGTERM o cerrar la
 //    terminal): para los procesos y borra la base temporal.
 //
 // Uso: make e2e (carga .env y levanta MongoDB). Los argumentos extra van a
@@ -26,6 +28,7 @@ const LOG_DIR = join(E2E_DIR, 'test-results');
 const HOST = '127.0.0.1';
 const API_READY_MS = 60_000;
 const ADMIN_READY_MS = 240_000;
+const WEB_READY_MS = 240_000;
 
 /** Base temporal: solo este patrón se borra al terminar. */
 const DB_NAME_PATTERN = /^e2e_[0-9a-f]{12}$/;
@@ -223,11 +226,12 @@ for (const [signal, exitCode] of Object.entries(SIGNAL_EXIT_CODES)) {
 async function main() {
   mkdirSync(LOG_DIR, { recursive: true });
   tempDir = mkdtempSync(join(tmpdir(), 'personal-blog-e2e-'));
-  const [apiPort, adminPort] = await freePorts(2);
+  const [apiPort, adminPort, webPort] = await freePorts(3);
   const apiUrl = `http://${HOST}:${apiPort}`;
   const adminUrl = `http://${HOST}:${adminPort}`;
+  const webUrl = `http://${HOST}:${webPort}`;
 
-  log(`corrida ${runId}: base ${dbName}, API ${apiUrl}, admin ${adminUrl}`);
+  log(`corrida ${runId}: base ${dbName}, API ${apiUrl}, admin ${adminUrl}, web ${webUrl}`);
 
   log('compilando la API');
   const apiBinary = join(tempDir, 'api');
@@ -245,12 +249,25 @@ async function main() {
       MONGO_DB_NAME: dbName,
       PORT: String(apiPort),
       JWT_SECRET: randomBytes(32).toString('base64'),
-      ALLOWED_ORIGINS: adminUrl,
+      // La web envía los comentarios desde el navegador (ADR-022, punto 8).
+      ALLOWED_ORIGINS: `${adminUrl},${webUrl}`,
       INITIAL_ADMIN_EMAIL: admin.email,
       INITIAL_ADMIN_PASSWORD: admin.password,
       LOG_FORMAT: 'text',
       GIN_MODE: 'release',
-      // Sin RATE_LIMIT_*: la corrida usa los límites por defecto (ADR-016).
+      // Los límites por defecto (ADR-016), salvo dos que en producción no
+      // comparte nadie: el global anónimo, porque aquí la web (next dev), el
+      // navegador del lector y Playwright salen de 127.0.0.1, y la ráfaga de
+      // login, porque la suite hace 6 logins seguidos desde la misma IP.
+      RATE_LIMIT_GLOBAL_PER_MINUTE: '600',
+      RATE_LIMIT_GLOBAL_BURST: '200',
+      RATE_LIMIT_LOGIN_BURST: '10',
+      // Comentarios encendidos con el límite por defecto (3 cada 10 min) y
+      // sin LLM: nada sale a Gemini, pase lo que pase en .env.
+      COMMENTS_ENABLED: 'true',
+      COMMENTS_RATE_LIMIT_MAX: '3',
+      COMMENTS_RATE_LIMIT_WINDOW_MINUTES: '10',
+      COMMENTS_MODERATION_ENABLED: 'false',
     }),
   });
   children.push(api);
@@ -269,6 +286,26 @@ async function main() {
   await waitFor(adminUrl, ADMIN_READY_MS, adminServer, 'admin');
   log('admin listo');
 
+  // next dev: sin caché de ISR, un comentario aprobado se ve al recargar.
+  log('levantando la web (next dev)');
+  const webServer = start(
+    'web',
+    'pnpm',
+    ['--filter', '@personal-blog/web', 'exec', 'next', 'dev', '--hostname', HOST, '--port', String(webPort)],
+    {
+      cwd: ROOT,
+      env: childEnv({
+        API_BASE_URL: apiUrl,
+        SITE_URL: webUrl,
+        COMMENTS_ENABLED: 'true',
+        NEXT_TELEMETRY_DISABLED: '1',
+      }),
+    },
+  );
+  children.push(webServer);
+  await waitFor(`${webUrl}/comentarios/reglas`, WEB_READY_MS, webServer, 'web');
+  log('web lista');
+
   // Las credenciales del admin de prueba van por el entorno, no por la línea
   // de comandos. spawn y no spawnSync: así una señal se atiende enseguida.
   const playwright = spawn('pnpm', ['exec', 'playwright', 'test', ...process.argv.slice(2)], {
@@ -277,6 +314,7 @@ async function main() {
     env: childEnv({
       E2E_ADMIN_URL: adminUrl,
       E2E_API_URL: apiUrl,
+      E2E_WEB_URL: webUrl,
       E2E_ADMIN_EMAIL: admin.email,
       E2E_ADMIN_PASSWORD: admin.password,
     }),

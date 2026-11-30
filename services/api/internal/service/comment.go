@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/HuitziDomingo/personal-blog/services/api/internal/domain"
@@ -356,7 +357,28 @@ func normalizeComment(name, content string) (string, string, error) {
 		return "", "", fmt.Errorf("%w: name is longer than %d characters", domain.ErrInvalidComment, MaxCommentNameLength)
 	case utf8.RuneCountInString(content) > MaxCommentContentLength:
 		return "", "", fmt.Errorf("%w: content is longer than %d characters", domain.ErrInvalidComment, MaxCommentContentLength)
+	case strings.ContainsFunc(name, hiddenRune):
+		return "", "", fmt.Errorf("%w: name has control or direction characters", domain.ErrInvalidComment)
+	case strings.ContainsFunc(content, func(r rune) bool { return !isLineBreakOrTab(r) && hiddenRune(r) }):
+		return "", "", fmt.Errorf("%w: content has control or direction characters", domain.ErrInvalidComment)
 	}
 
 	return name, content, nil
+}
+
+// hiddenRune reconoce lo que no se ve al mostrar el texto pero cambia cómo
+// se lee: caracteres de control (C0, DEL y C1) y los de dirección de Unicode
+// que reordenan el texto (U+202A a U+202E y U+2066 a U+2069). Con ellos, un
+// comentario se vería distinto en la cola del admin y en la web de lo que
+// guarda la base, por ejemplo con un link escrito al revés. Las marcas de
+// dirección simples (U+200E, U+200F) y los que forman emojis (U+200D) se
+// aceptan: no reordenan nada.
+func hiddenRune(r rune) bool {
+	return unicode.IsControl(r) || ('\u202a' <= r && r <= '\u202e') || ('\u2066' <= r && r <= '\u2069')
+}
+
+// isLineBreakOrTab son los únicos caracteres de control que acepta el
+// contenido: el textarea de la web los envía.
+func isLineBreakOrTab(r rune) bool {
+	return r == '\n' || r == '\r' || r == '\t'
 }

@@ -872,9 +872,9 @@ export interface components {
         CommentStatus: "pending" | "approved" | "rejected";
         /** @description Comentario de un lector. Solo texto: la web lo escapa al mostrarlo. No se guarda IP, correo ni ningún identificador del lector (ADR-022). */
         CommentSubmission: {
-            /** @description Nombre que se muestra. No se verifica. */
+            /** @description Nombre que se muestra. No se verifica. Sin caracteres de control ni de dirección de Unicode (U+202A a U+202E, U+2066 a U+2069): con ellos responde 400. */
             name: string;
-            /** @description Solo texto, sin Markdown ni HTML. */
+            /** @description Solo texto, sin Markdown ni HTML. Admite saltos de línea y tabuladores; cualquier otro carácter de control o de dirección de Unicode responde 400. */
             content: string;
             /** @description Comentario al que responde. Debe ser un comentario aprobado del mismo post que no sea una respuesta. */
             parentId?: string;
