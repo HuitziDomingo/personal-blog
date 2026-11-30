@@ -141,4 +141,13 @@ describe('AdminShell', () => {
 
     expect(document.activeElement).toBe(screen.getByRole('main'));
   });
+
+  it('el escudo de la cabecera es decorativo y el link conserva su nombre (BLOG-164)', async () => {
+    await renderShell({ desktop: true });
+
+    const home = screen.getByRole('link', { name: 'huitzi.xyz · Admin' });
+    const svg = home.querySelector('svg');
+    expect(svg?.getAttribute('aria-hidden')).toBe('true');
+    expect(svg?.getAttribute('focusable')).toBe('false');
+  });
 });
