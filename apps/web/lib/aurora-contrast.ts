@@ -6,7 +6,7 @@
  * script que ajusta los alfas; no se importa desde la página.
  */
 
-import { AURORA_VIEWPORTS, type AuroraMode, colorBox, gridPoints, parseHex } from './aurora';
+import { AURORA_INTENSITY_DEFAULT, AURORA_VIEWPORTS, type AuroraIntensity, type AuroraMode, colorBox, gridPoints, parseHex } from './aurora';
 import { palette } from './brand';
 import { GLASS, glassBox, HEADER_GLASS, type ChannelBox } from './glass';
 
@@ -58,8 +58,8 @@ export interface Worst {
 
 export type Audit = Record<Surface, Record<TextToken, Worst>>;
 
-/** El peor contraste de cada texto en cada superficie, en las pantallas dadas. */
-export function auditAurora(mode: AuroraMode, viewports = AURORA_VIEWPORTS): Audit {
+/** El peor contraste de cada texto en cada superficie, en las pantallas dadas, con la intensidad dada. */
+export function auditAurora(mode: AuroraMode, viewports = AURORA_VIEWPORTS, intensity: AuroraIntensity = AURORA_INTENSITY_DEFAULT): Audit {
   const colors = palette[mode];
   const audit = Object.fromEntries(
     SURFACES.map((s) => [s, Object.fromEntries(TEXT_TOKENS.map((t) => [t, { ratio: Infinity, where: '' }]))]),
@@ -67,7 +67,7 @@ export function auditAurora(mode: AuroraMode, viewports = AURORA_VIEWPORTS): Aud
 
   for (const [w, h] of viewports) {
     for (const [px, py] of gridPoints(w, h)) {
-      const boxes = surfaceBoxes(colorBox(colors.bg, mode, px, py, w, h), mode);
+      const boxes = surfaceBoxes(colorBox(colors.bg, mode, px, py, w, h, intensity), mode);
       for (const surface of SURFACES) {
         for (const token of TEXT_TOKENS) {
           for (const box of boxes[surface]) {

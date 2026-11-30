@@ -5,15 +5,17 @@ import {
   AURORA_GLOW_ALPHA,
   AURORA_GLOW_MAX_VH,
   AURORA_GLOW_OVALS,
+  AURORA_GLOW_BREATH,
   AURORA_GRAIN,
-  AURORA_KEYFRAMES,
+  AURORA_INTENSITIES,
+  AURORA_INTENSITY_DEFAULT,
+  AURORA_MOBILE_AMPLITUDE,
   AURORA_MOBILE_MAX_PX,
   AURORA_VIEWPORTS,
   FALLOFF,
   alphaFor,
-  blobState,
+  amplitudeFor,
   colorBox,
-  easeInOut,
   falloff,
   falloffCss,
   glowGradient,
@@ -31,21 +33,10 @@ import { palette } from './brand';
 const AA_WITH_MARGIN = 4.6;
 
 describe('fondo aurora v2 (BLOG-150)', () => {
-  it('5 manchas en escritorio y 3 en móvil, con ciclos de 15 a 30 s', () => {
+  it('5 manchas en escritorio y 3 en móvil', () => {
     expect(visibleBlobs(1440)).toHaveLength(5);
     expect(visibleBlobs(390)).toHaveLength(3);
     expect(visibleBlobs(AURORA_MOBILE_MAX_PX)).toHaveLength(5);
-    for (const blob of AURORA_BLOBS) {
-      expect(blob.duration).toBeGreaterThanOrEqual(15);
-      expect(blob.duration).toBeLessThanOrEqual(30);
-    }
-  });
-
-  it('se desplazan de 10 a 15 vw', () => {
-    for (const blob of AURORA_BLOBS) {
-      expect(Math.abs(blob.drift)).toBeGreaterThanOrEqual(10);
-      expect(Math.abs(blob.drift)).toBeLessThanOrEqual(15);
-    }
   });
 
   it('los tonos son ámbar, coral, magenta y violeta, sin cambio de tono (BLOG-151)', () => {
@@ -72,29 +63,78 @@ describe('fondo aurora v2 (BLOG-150)', () => {
     expect(crosses).toBe(true);
   });
 
+  const intensities = Object.keys(AURORA_INTENSITIES) as (keyof typeof AURORA_INTENSITIES)[];
+
   /** Suma de alfas que pueden llegar a un punto: una medida de intensidad. */
-  function intensity(px: number, py: number, w: number, h: number): number {
-    return visibleBlobs(w).reduce((sum, b) => sum + maxCoverage(b, px, py, w, h) * alphaFor(b, 'light', w), 0);
+  function intensity(px: number, py: number, w: number, h: number, level = AURORA_INTENSITY_DEFAULT): number {
+    return visibleBlobs(w).reduce((sum, b) => sum + maxCoverage(b, px, py, w, h, level) * alphaFor(b, 'light', w), 0);
   }
 
-  it.each(AURORA_VIEWPORTS.map(([w, h]) => [`${String(w)}×${String(h)}`, w, h] as const))(
-    'en %s, la zona superior central queda más limpia que abajo y los costados',
-    (_, w, h) => {
-      const topCenter = intensity(w / 2, h * 0.15, w, h);
-      const edges = [intensity(w * 0.05, h * 0.9, w, h), intensity(w * 0.95, h * 0.9, w, h), intensity(w / 2, h, w, h)];
-      for (const edge of edges) expect(topCenter).toBeLessThan(edge / 2);
-    },
-  );
+  describe.each(intensities)('intensidad %s', (level) => {
+    it.each(AURORA_VIEWPORTS.map(([w, h]) => [`${String(w)}×${String(h)}`, w, h] as const))(
+      'en %s, la zona superior central queda más limpia que abajo y los costados',
+      (_, w, h) => {
+        const topCenter = intensity(w / 2, h * 0.15, w, h, level);
+        const edges = [intensity(w * 0.05, h * 0.9, w, h, level), intensity(w * 0.95, h * 0.9, w, h, level), intensity(w / 2, h, w, h, level)];
+        for (const edge of edges) expect(topCenter).toBeLessThan(edge / 2);
+      },
+    );
 
-  describe.each(['light', 'dark'] as const)('contraste AA en %s sobre el peor punto de cada pantalla', (mode) => {
-    const audit = auditAurora(mode);
+    describe.each(['light', 'dark'] as const)('contraste AA en %s sobre el peor punto de cada pantalla', (mode) => {
+      const audit = auditAurora(mode, AURORA_VIEWPORTS, level);
 
-    for (const surface of SURFACES) {
-      it.each(TEXT_TOKENS.map((t) => [t] as const))(`${surface}: %s`, (token) => {
-        const worst = audit[surface][token];
-        expect(worst.ratio, `${token} en ${surface}, ${worst.where}`).toBeGreaterThanOrEqual(AA_WITH_MARGIN);
+      for (const surface of SURFACES) {
+        it.each(TEXT_TOKENS.map((t) => [t] as const))(`${surface}: %s`, (token) => {
+          const worst = audit[surface][token];
+          expect(worst.ratio, `${token} en ${surface}, ${worst.where}`).toBeGreaterThanOrEqual(AA_WITH_MARGIN);
+        });
+      }
+
+      it('informe', () => {
+        const rows = SURFACES.map((surface) => `${surface}: ${TEXT_TOKENS.map((t) => `${t} ${audit[surface][t].ratio.toFixed(2)}`).join(', ')}`);
+        if (process.env.AURORA_INFORME) console.log(`${level} ${mode}\n${rows.join('\n')}`);
+        expect(rows).toHaveLength(SURFACES.length);
       });
-    }
+    });
+  });
+
+  describe('movimiento (BLOG-165)', () => {
+    it('las duraciones son primas y ninguna se repite en toda la aurora: el recorrido no se repite a la vista', () => {
+      const all = [...AURORA_BLOBS.flatMap((b) => Object.values(b.durations)), AURORA_GLOW_BREATH.duration];
+      expect(new Set(all).size).toBe(all.length);
+      const prime = (n: number) => n > 1 && Array.from({ length: Math.floor(Math.sqrt(n)) - 1 }, (_, i) => i + 2).every((d) => n % d !== 0);
+      for (const d of all) expect(prime(d), String(d)).toBe(true);
+    });
+
+    it('la deriva horizontal es claramente mayor que la de v3 (10–15 vw): de 18 a 36 vw en tranquila', () => {
+      for (const blob of AURORA_BLOBS) {
+        const [x0, x1] = blob.drift.x;
+        expect(x0).toBeLessThan(x1);
+        expect((x1 - x0) * AURORA_INTENSITIES.tranquila).toBeGreaterThanOrEqual(18);
+        expect((x1 - x0) * AURORA_INTENSITIES.tranquila).toBeLessThanOrEqual(36);
+      }
+    });
+
+    it('viva tiene más amplitud que tranquila, y móvil menos que escritorio', () => {
+      expect(AURORA_INTENSITIES.viva).toBeGreaterThan(AURORA_INTENSITIES.tranquila);
+      expect(amplitudeFor('tranquila', 390)).toBeCloseTo(AURORA_MOBILE_AMPLITUDE);
+      expect(amplitudeFor('viva', 1440)).toBe(AURORA_INTENSITIES.viva);
+      expect(AURORA_MOBILE_AMPLITUDE).toBeLessThan(1);
+    });
+
+    it('el reposo (reduced-motion) queda dentro de la deriva', () => {
+      for (const blob of AURORA_BLOBS) {
+        expect(blob.drift.x[0]).toBeLessThanOrEqual(0);
+        expect(blob.drift.x[1]).toBeGreaterThanOrEqual(0);
+        expect(blob.drift.y[0]).toBeLessThanOrEqual(0);
+        expect(blob.drift.y[1]).toBeGreaterThanOrEqual(0);
+      }
+    });
+
+    it('el resplandor respira sin pasar de su alfa', () => {
+      expect(AURORA_GLOW_BREATH.min).toBeGreaterThan(0.5);
+      expect(AURORA_GLOW_BREATH.min).toBeLessThan(1);
+    });
   });
 
   describe('aurora v3 (BLOG-156)', () => {
@@ -141,17 +181,16 @@ describe('fondo aurora v2 (BLOG-150)', () => {
   });
 
   describe('modelo', () => {
-    it('ease-in-out de CSS: simétrica, de 0 a 1', () => {
-      expect(easeInOut(0)).toBeCloseTo(0);
-      expect(easeInOut(1)).toBeCloseTo(1);
-      expect(easeInOut(0.5)).toBeCloseTo(0.5);
-      expect(easeInOut(0.25) + easeInOut(0.75)).toBeCloseTo(1);
-    });
-
-    it('la opacidad sigue los keyframes: 0 %, 50 % y 100 %', () => {
-      expect(blobState(0).opacity).toBeCloseTo(AURORA_KEYFRAMES.start);
-      expect(blobState(0.5).opacity).toBeCloseTo(AURORA_KEYFRAMES.peak);
-      expect(blobState(1).opacity).toBeCloseTo(AURORA_KEYFRAMES.end);
+    it('viva llega más lejos que tranquila', () => {
+      const blob = AURORA_BLOBS.find((b) => b.name === 'abajo-centro');
+      if (!blob) throw new Error('sin abajo-centro');
+      const [w, h] = [1440, 900];
+      // Un punto a la derecha del reposo, fuera del alcance de tranquila.
+      const reach = (level: 'tranquila' | 'viva') => {
+        for (let x = w; x > 0; x -= 4) if (maxCoverage(blob, x, h, w, h, level) > 0) return x;
+        return 0;
+      };
+      expect(reach('viva')).toBeGreaterThan(reach('tranquila'));
     });
 
     it('en el centro en reposo, la mancha llega con todo su alfa (reduced-motion)', () => {

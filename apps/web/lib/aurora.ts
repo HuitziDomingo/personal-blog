@@ -1,26 +1,33 @@
 /**
  * Fondo «aurora» de la web (BLOG-142; v2 viva en BLOG-150, ajustada en
- * BLOG-151): cinco manchas de color abajo y a los costados (tres en móvil)
- * que se desplazan y se cruzan despacio. Los datos viven aquí, sin React ni CSS, para que el test de
- * contraste mida exactamente lo que se pinta.
+ * BLOG-151; v3 en BLOG-156; más movimiento en BLOG-165): cinco manchas de
+ * color abajo y a los costados (tres en móvil) que derivan despacio. Los datos
+ * viven aquí, sin React ni CSS, para que el test de contraste mida
+ * exactamente lo que se pinta.
  *
  * - Cada mancha es un `radial-gradient(closest-side, …)`: ya nace borrosa,
  *   sin `filter`. Su opacidad cae del centro (`alpha`) al borde (0) con la
  *   curva `falloff`, en `FALLOFF` paradas (BLOG-156).
- * - Arriba, un resplandor ESTÁTICO (`AURORA_GLOW_OVALS`, BLOG-156): óvalos
- *   de tonos algo más saturados que se apagan antes de `AURORA_GLOW_MAX_VH`,
- *   con el alfa de `AURORA_GLOW_ALPHA`.
+ * - Arriba, un resplandor (`AURORA_GLOW_OVALS`, BLOG-156): óvalos de tonos
+ *   algo más saturados que se apagan antes de `AURORA_GLOW_MAX_VH`, con el
+ *   alfa de `AURORA_GLOW_ALPHA`. «Respira»: su opacidad va y vuelve entre
+ *   `AURORA_GLOW_BREATH.min` y 1 (BLOG-165).
  * - Encima de todo, un grano estático muy tenue (`AURORA_GRAIN`) que rompe
  *   las bandas de los degradados.
  * - Cada mancha tiene un solo tono (`tone`): sin cambio de tono, que
  *   costaba una capa compuesta más por mancha (BLOG-151).
  * - En móvil (< `AURORA_MOBILE_MAX_PX`) solo se pintan las manchas con
- *   `mobile: true`.
- * - La mancha entera va y vuelve entre su reposo y su desplazamiento
- *   (`drift`, `rise`, `scale`), con la opacidad de `AURORA_KEYFRAMES`.
- * - Con prefers-reduced-motion, y siempre en la portada (la isla 3D ya
- *   consume GPU), se queda quieta en su reposo con opacidad 1: visible, sin
- *   movimiento.
+ *   `mobile: true`, con menos amplitud (`AURORA_MOBILE_AMPLITUDE`).
+ * - Movimiento (BLOG-165): cuatro animaciones independientes por mancha, cada
+ *   una de ida y vuelta y con su propia duración en segundos primos: la deriva
+ *   horizontal (en un envoltorio), la vertical, la escala (que achata la
+ *   mancha en un óvalo) con la opacidad, y un giro corto del óvalo. Como las
+ *   duraciones son primas entre sí, el recorrido no se repite a la vista.
+ * - Dos intensidades (`AURORA_INTENSITIES`): multiplican la amplitud de la
+ *   deriva, de la escala y del giro. La de producción es
+ *   `AURORA_INTENSITY_DEFAULT`.
+ * - Con prefers-reduced-motion se queda quieta en su reposo con opacidad 1:
+ *   visible, sin movimiento.
  * - `alpha` es por modo y por ancho: en móvil (< `AURORA_MOBILE_MAX_PX`) puede
  *   ser otra.
  */
@@ -47,14 +54,37 @@ export interface AuroraBlob {
   /** Centro en reposo: x en vw desde la izquierda, y en vh desde arriba. */
   x: number;
   y: number;
-  /** Desplazamiento máximo, en vw (x) y en vh (y). */
-  drift: number;
-  rise: number;
-  /** Escala máxima. */
-  scale: number;
-  /** Duración de un ciclo de ida del desplazamiento, en segundos (va y vuelve). */
-  duration: number;
+  /**
+   * Deriva con la intensidad 1, desde el reposo: va y vuelve entre `x[0]` y
+   * `x[1]` vw y, con otra duración, entre `y[0]` y `y[1]` vh.
+   */
+  drift: { x: readonly [number, number]; y: readonly [number, number] };
+  /** Amplitud de la escala con la intensidad 1: x entre 1 ± breath, y a contrafase con la mitad. */
+  breath: number;
+  /** Giro máximo, en grados, con la intensidad 1 (va de −turn a +turn). */
+  turn: number;
+  /** Duración de cada ida, en segundos: deriva en x y en y, escala y giro. */
+  durations: { x: number; y: number; breath: number; turn: number };
 }
+
+/** Multiplicador de amplitud de cada intensidad (deriva, escala y giro). */
+export const AURORA_INTENSITIES = { tranquila: 1, viva: 1.6 } as const;
+
+export type AuroraIntensity = keyof typeof AURORA_INTENSITIES;
+
+/** La intensidad de producción: cambiarla aquí basta para cambiar el sitio. */
+export const AURORA_INTENSITY_DEFAULT: AuroraIntensity = 'tranquila';
+
+/** En móvil, la amplitud se multiplica además por este factor. */
+export const AURORA_MOBILE_AMPLITUDE = 0.6;
+
+/** Factor de amplitud de una intensidad en una pantalla de `w` px de ancho. */
+export function amplitudeFor(intensity: AuroraIntensity, w: number): number {
+  return AURORA_INTENSITIES[intensity] * (w < AURORA_MOBILE_MAX_PX ? AURORA_MOBILE_AMPLITUDE : 1);
+}
+
+/** Opacidad de la mancha entera: va y vuelve entre `min` y 1 junto con la escala. */
+export const AURORA_BLOB_OPACITY = { min: 0.8 } as const;
 
 /**
  * Caída de la opacidad de una mancha o de un óvalo del resplandor, del
@@ -97,12 +127,14 @@ export const TONES = {
 
 const { ambar, coral, magenta, violeta } = TONES;
 
+const ALPHA = { light: 0.5, dark: 0.45, mobileLight: 0.5, mobileDark: 0.45 };
+
 export const AURORA_BLOBS: readonly AuroraBlob[] = [
-  { name: 'abajo-izquierda', tone: ambar, mobile: true, alpha: { light: 0.5, dark: 0.45, mobileLight: 0.5, mobileDark: 0.45 }, size: 70, maxSizeVh: 110, x: -2, y: 88, drift: 14, rise: -8, scale: 1.1, duration: 23 },
-  { name: 'izquierda', tone: coral, mobile: false, alpha: { light: 0.5, dark: 0.45, mobileLight: 0.5, mobileDark: 0.45 }, size: 52, maxSizeVh: 84, x: 2, y: 48, drift: 12, rise: 10, scale: 1.08, duration: 29 },
-  { name: 'abajo-derecha', tone: magenta, mobile: true, alpha: { light: 0.5, dark: 0.45, mobileLight: 0.5, mobileDark: 0.45 }, size: 66, maxSizeVh: 106, x: 102, y: 92, drift: -15, rise: -6, scale: 1.1, duration: 19 },
-  { name: 'derecha', tone: ambar, mobile: false, alpha: { light: 0.5, dark: 0.45, mobileLight: 0.5, mobileDark: 0.45 }, size: 50, maxSizeVh: 80, x: 98, y: 50, drift: -12, rise: 8, scale: 1.08, duration: 27 },
-  { name: 'abajo-centro', tone: violeta, mobile: true, alpha: { light: 0.5, dark: 0.45, mobileLight: 0.5, mobileDark: 0.45 }, size: 62, maxSizeVh: 92, x: 46, y: 112, drift: 10, rise: -10, scale: 1.1, duration: 16 },
+  { name: 'abajo-izquierda', tone: ambar, mobile: true, alpha: ALPHA, size: 70, maxSizeVh: 110, x: -2, y: 88, drift: { x: [-8, 16], y: [-2, 6] }, breath: 0.06, turn: 8, durations: { x: 41, y: 29, breath: 17, turn: 83 } },
+  { name: 'izquierda', tone: coral, mobile: false, alpha: ALPHA, size: 52, maxSizeVh: 84, x: 2, y: 48, drift: { x: [-6, 12], y: [-8, 4] }, breath: 0.06, turn: 10, durations: { x: 47, y: 59, breath: 67, turn: 89 } },
+  { name: 'abajo-derecha', tone: magenta, mobile: true, alpha: ALPHA, size: 66, maxSizeVh: 106, x: 102, y: 92, drift: { x: [-17, 7], y: [-2, 6] }, breath: 0.06, turn: -8, durations: { x: 43, y: 31, breath: 19, turn: 97 } },
+  { name: 'derecha', tone: ambar, mobile: false, alpha: ALPHA, size: 50, maxSizeVh: 80, x: 98, y: 50, drift: { x: [-12, 6], y: [-8, 4] }, breath: 0.06, turn: -10, durations: { x: 53, y: 61, breath: 73, turn: 101 } },
+  { name: 'abajo-centro', tone: violeta, mobile: true, alpha: ALPHA, size: 62, maxSizeVh: 92, x: 46, y: 112, drift: { x: [-18, 18], y: [-6, 4] }, breath: 0.06, turn: 6, durations: { x: 37, y: 71, breath: 23, turn: 103 } },
 ];
 
 /** Óvalo del resplandor superior: centro en vw/vh y radios en vw/vh. */
@@ -121,6 +153,12 @@ export const GLOW_TONES = {
   magenta: { name: 'magenta', light: '#ffa8d4', dark: '#940a57' },
   violeta: { name: 'violeta', light: '#c6b0ff', dark: '#4a1cc4' },
 } as const satisfies Record<string, AuroraTone>;
+
+/**
+ * Respiración del resplandor (BLOG-165): su opacidad va y vuelve entre `min`
+ * y 1 en `duration` segundos. Nunca pasa de 1: el contraste no empeora.
+ */
+export const AURORA_GLOW_BREATH = { min: 0.8, duration: 79 } as const;
 
 /** El resplandor no llega por debajo de este alto, en vh. */
 export const AURORA_GLOW_MAX_VH = 45;
@@ -179,40 +217,6 @@ export const AURORA_GRAIN = {
 /** Por debajo de este ancho (el `md` de Chakra, 48em) vale el alfa de móvil. */
 export const AURORA_MOBILE_MAX_PX = 768;
 
-/**
- * Opacidad de la mancha entera a lo largo de un ciclo de ida (keyframes
- * `aurora-deriva` del tema): el desplazamiento va de 0 a 1 en todo el ciclo y
- * la opacidad pasa por estos tres puntos (0 %, 50 % y 100 %).
- */
-export const AURORA_KEYFRAMES = { start: 0.75, peak: 1, end: 0.85 } as const;
-
-/** `ease-in-out` de CSS: `cubic-bezier(0.42, 0, 0.58, 1)`. */
-export function easeInOut(x: number): number {
-  let lo = 0;
-  let hi = 1;
-  for (let i = 0; i < 30; i++) {
-    const t = (lo + hi) / 2;
-    const bx = 3 * (1 - t) ** 2 * t * 0.42 + 3 * (1 - t) * t ** 2 * 0.58 + t ** 3;
-    if (bx < x) lo = t;
-    else hi = t;
-  }
-  const t = (lo + hi) / 2;
-
-  return 3 * (1 - t) * t ** 2 + t ** 3;
-}
-
-/**
- * Estado de la mancha en la fracción `p` (0–1) de su ciclo de ida. El
- * transform solo tiene keyframes en 0 % y 100 %: la curva se aplica a todo el
- * ciclo. La opacidad tiene uno más en 50 %: la curva se aplica en cada mitad.
- */
-export function blobState(p: number): { progress: number; opacity: number } {
-  const { start, peak, end } = AURORA_KEYFRAMES;
-  const opacity = p < 0.5 ? start + (peak - start) * easeInOut(p / 0.5) : peak + (end - peak) * easeInOut((p - 0.5) / 0.5);
-
-  return { progress: easeInOut(p), opacity };
-}
-
 export function alphaFor(blob: AuroraBlob, mode: AuroraMode, viewportWidth: number): number {
   const mobile = viewportWidth < AURORA_MOBILE_MAX_PX;
   if (mode === 'light') return mobile ? blob.alpha.mobileLight : blob.alpha.light;
@@ -220,33 +224,38 @@ export function alphaFor(blob: AuroraBlob, mode: AuroraMode, viewportWidth: numb
   return mobile ? blob.alpha.mobileDark : blob.alpha.dark;
 }
 
-const PHASE_SAMPLES = 64;
-
 /**
  * La mayor fracción de su `alpha` con que la mancha puede llegar al punto
- * (px, py) de una pantalla de w × h px: el máximo, en todo su ciclo, de su
- * opacidad por la caída lineal del gradiente. Incluye el reposo quieto de
- * reduced-motion (opacidad 1 sin desplazamiento).
+ * (px, py) de una pantalla de w × h px, con la intensidad dada. Las cuatro
+ * animaciones tienen duraciones primas entre sí, así que cualquier
+ * combinación llega a darse: el centro recorre todo el rectángulo de la
+ * deriva, la opacidad llega a 1 y, como la escala solo achata y el giro solo
+ * orienta el óvalo, basta un círculo con el mayor radio posible, que lo
+ * contiene en cualquier giro. La cobertura cae con la distancia: el máximo
+ * está en el punto del rectángulo más cercano. Incluye el reposo quieto de
+ * reduced-motion.
  */
-export function maxCoverage(blob: AuroraBlob, px: number, py: number, w: number, h: number): number {
+export function maxCoverage(
+  blob: AuroraBlob,
+  px: number,
+  py: number,
+  w: number,
+  h: number,
+  intensity: AuroraIntensity = AURORA_INTENSITY_DEFAULT,
+): number {
   const vw = w / 100;
   const vh = h / 100;
+  const k = amplitudeFor(intensity, w);
   const radius = Math.min(blob.size * vw, blob.maxSizeVh * vh) / 2;
-  const cover = (progress: number, opacity: number) => {
-    const cx = blob.x * vw + blob.drift * vw * progress;
-    const cy = blob.y * vh + blob.rise * vh * progress;
-    const r = radius * (1 + (blob.scale - 1) * progress);
+  const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), hi);
+  const cx = blob.x * vw;
+  const cy = blob.y * vh;
+  const atRest = falloffCss(Math.hypot(px - cx, py - cy) / radius);
+  const nearX = clamp(px, cx + k * blob.drift.x[0] * vw, cx + k * blob.drift.x[1] * vw);
+  const nearY = clamp(py, cy + k * blob.drift.y[0] * vh, cy + k * blob.drift.y[1] * vh);
+  const moving = falloffCss(Math.hypot(px - nearX, py - nearY) / (radius * (1 + blob.breath * k)));
 
-    return opacity * falloffCss(Math.hypot(px - cx, py - cy) / r);
-  };
-
-  let max = cover(0, 1);
-  for (let i = 0; i <= PHASE_SAMPLES; i++) {
-    const { progress, opacity } = blobState(i / PHASE_SAMPLES);
-    max = Math.max(max, cover(progress, opacity));
-  }
-
-  return max;
+  return Math.max(atRest, moving);
 }
 
 export type Rgb = readonly [number, number, number];
@@ -262,6 +271,9 @@ export interface ColorBox {
   lo: Rgb;
   hi: Rgb;
 }
+
+/** Puntos del rango de la respiración del resplandor que mide `colorBox`. */
+const GLOW_BREATH_SAMPLES = 4;
 
 /** Las manchas que se pintan en una pantalla de `w` px de ancho. */
 export function visibleBlobs(w: number): readonly AuroraBlob[] {
@@ -287,24 +299,32 @@ export function colorBox(
   py: number,
   w: number,
   h: number,
+  intensity: AuroraIntensity = AURORA_INTENSITY_DEFAULT,
 ): ColorBox {
-  const lo = [...parseHex(bg)];
-  const hi = [...lo];
+  const bgRgb = parseHex(bg);
+  const lo = [1, 1, 1];
+  const hi = [0, 0, 0];
 
-  // El resplandor es estático: un solo color encima del lienzo.
+  // El resplandor respira: su opacidad va de AURORA_GLOW_BREATH.min a 1. Se
+  // mide en varios puntos de ese rango y se queda el extremo de cada canal.
   const glowAlpha = glowAlphaFor(mode, w);
-  for (const oval of AURORA_GLOW_OVALS) {
-    const a = glowCoverage(oval, px, py, w, h) * glowAlpha;
-    if (a === 0) continue;
-    const tone = parseHex(oval.tone[mode]);
+  for (let i = 0; i <= GLOW_BREATH_SAMPLES; i++) {
+    const breath = AURORA_GLOW_BREATH.min + ((1 - AURORA_GLOW_BREATH.min) * i) / GLOW_BREATH_SAMPLES;
+    const color = [...bgRgb];
+    for (const oval of AURORA_GLOW_OVALS) {
+      const a = glowCoverage(oval, px, py, w, h) * glowAlpha * breath;
+      if (a === 0) continue;
+      const tone = parseHex(oval.tone[mode]);
+      for (let c = 0; c < 3; c++) color[c] = (color[c] ?? 0) * (1 - a) + (tone[c as 0]) * a;
+    }
     for (let c = 0; c < 3; c++) {
-      lo[c] = (lo[c] ?? 0) * (1 - a) + (tone[c as 0]) * a;
-      hi[c] = (hi[c] ?? 0) * (1 - a) + (tone[c as 0]) * a;
+      lo[c] = Math.min(lo[c] ?? 1, color[c] ?? 1);
+      hi[c] = Math.max(hi[c] ?? 0, color[c] ?? 0);
     }
   }
 
   for (const blob of visibleBlobs(w)) {
-    const a = maxCoverage(blob, px, py, w, h) * alphaFor(blob, mode, w);
+    const a = maxCoverage(blob, px, py, w, h, intensity) * alphaFor(blob, mode, w);
     if (a === 0) continue;
     const tone = parseHex(blob.tone[mode]);
     for (let c = 0; c < 3; c++) {
