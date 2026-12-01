@@ -25,10 +25,6 @@ function setHidden(hidden: boolean) {
   document.dispatchEvent(new Event('visibilitychange'));
 }
 
-function intersect(isIntersecting: boolean) {
-  for (const o of observers) o.callback([{ isIntersecting } as IntersectionObserverEntry], {} as IntersectionObserver);
-}
-
 function layer(): HTMLElement {
   const el = document.querySelector<HTMLElement>('.aurora');
   if (!el) throw new Error('sin .aurora');
@@ -68,18 +64,20 @@ describe('AuroraLayer (BLOG-165)', () => {
     expect(layer().hasAttribute('data-pausa')).toBe(false);
   });
 
-  it('se pausa fuera de la pantalla', () => {
+  // Regresión de BLOG-168: la capa es fija y cubre siempre la pantalla; un
+  // IntersectionObserver que la creyera fuera la congelaría.
+  it('no se pausa por un IntersectionObserver: no observa la capa', () => {
     render(<AuroraLayer>{null}</AuroraLayer>);
-    intersect(false);
-    expect(layer().hasAttribute('data-pausa')).toBe(true);
-    intersect(true);
+    expect(observers).toHaveLength(0);
     expect(layer().hasAttribute('data-pausa')).toBe(false);
   });
 
-  it('al desmontarse deja de escuchar', () => {
+  it('al desmontarse deja de escuchar la visibilidad', () => {
     const { unmount } = render(<AuroraLayer>{null}</AuroraLayer>);
+    const el = layer();
     unmount();
-    expect(observers.every((o) => o.disconnected)).toBe(true);
+    setHidden(true);
+    expect(el.hasAttribute('data-pausa')).toBe(false);
   });
 
   it('en desarrollo, ?aurora=viva marca la intensidad', () => {
@@ -107,9 +105,8 @@ describe('devIntensity y shouldPause', () => {
     expect(devIntensity('', 'development')).toBeNull();
   });
 
-  it('se pausa si la pestaña está oculta o la capa no se ve', () => {
-    expect(shouldPause({ hidden: false, onScreen: true })).toBe(false);
-    expect(shouldPause({ hidden: true, onScreen: true })).toBe(true);
-    expect(shouldPause({ hidden: false, onScreen: false })).toBe(true);
+  it('se pausa solo si la pestaña está oculta', () => {
+    expect(shouldPause({ hidden: false })).toBe(false);
+    expect(shouldPause({ hidden: true })).toBe(true);
   });
 });
