@@ -23,7 +23,7 @@ Las obligatorias que faltan se nombran todas juntas al arrancar (`missing requir
 | `JWT_SECRET` | Firma de los tokens de sesión y clave de los tokens de vista previa (HKDF). Mínimo 32 bytes. | **Sí** | SM `jwt-secret` |
 | `ALLOWED_ORIGINS` | Orígenes exactos (`https://…`, sin `*`) que pueden cambiar estado con cookies; CORS y comprobación de `Origin`. | Sí en la práctica | Archivo |
 | `MAX_BODY_BYTES` | Tamaño máximo del cuerpo de una petición JSON. | No (1 MiB) | Archivo |
-| `TRUSTED_PROXIES` | Proxies cuya cabecera `X-Forwarded-For` se cree, para la IP del rate limit. | No (vacía); **sí antes de encender los comentarios** | Archivo (vacía hasta el paso 19 del runbook; el rango del par de Cloud Run, probablemente `169.254.0.0/16`, en el paso 20) |
+| `TRUSTED_PROXIES` | Proxies cuya cabecera `X-Forwarded-For` se cree, para la IP del rate limit. | No (vacía); **sí antes de encender los comentarios** | Archivo: `169.254.0.0/16`, el par de Cloud Run medido en el paso 20 del runbook |
 | `GIN_MODE` | `release` en producción. | No | Archivo |
 | `LOG_FORMAT` | `json` para Cloud Logging (`severity`, `message`, `httpRequest`). | No (`text`) | Archivo |
 | `INITIAL_ADMIN_EMAIL` | Crea el primer admin si no hay usuarios. | No | `gcloud run services update`, solo la primera vez |
@@ -43,9 +43,9 @@ Las obligatorias que faltan se nombran todas juntas al arrancar (`missing requir
 | `ASSISTANT_TIMEOUT_SECONDS` | Tope de una llamada del asistente. | No (30) | Archivo |
 | `ASSISTANT_THINKING_LEVEL` | `minimal`, `low`, `medium` o `high`. | No (`low`) | Archivo |
 | `ASSISTANT_MAX_OUTPUT_TOKENS` | Tope de tokens de respuesta del asistente. | No (16384) | Archivo |
-| `COMMENTS_ENABLED` | Enciende los comentarios públicos (ADR-022). Debe coincidir con la web. Es el interruptor que apaga el envío: con `false` responde 404. | No (`false`) | Archivo (`false` al lanzar; paso 20 del runbook para encenderlos) |
+| `COMMENTS_ENABLED` | Enciende los comentarios públicos (ADR-022). Debe coincidir con la web. Es el interruptor que apaga el envío: con `false` responde 404. | No (`false`) | Archivo (`true` desde el paso 20 del runbook) |
 | `COMMENTS_RATE_LIMIT_MAX`, `COMMENTS_RATE_LIMIT_WINDOW_MINUTES` | Comentarios por IP en la ventana. | No (3 cada 10 min) | Defecto |
-| `COMMENTS_MODERATION_ENABLED` | Moderación con Gemini de los comentarios. | No (`false`) | Archivo (`false` al lanzar) |
+| `COMMENTS_MODERATION_ENABLED` | Moderación con Gemini de los comentarios. | No (`false`) | Archivo (`false`; `true` solo después de `make api-moderation-samples`) |
 | `COMMENTS_MODERATION_MODEL` | Modelo de la moderación. | No (`gemini-3.6-flash`) | Defecto |
 | `COMMENTS_MODERATION_TIMEOUT_SECONDS` | Tope de una moderación. | No (10) | Defecto |
 | `COMMENTS_MODERATION_MAX_OUTPUT_TOKENS` | Tope de tokens de la moderación. | No (512) | Defecto |

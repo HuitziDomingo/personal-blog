@@ -396,13 +396,15 @@ Dos proyectos, plan Hobby, importados del mismo repo (ADR-025, punto 6):
 | Dominio | `huitzi.xyz` (y `www` con redirección) | `admin.huitzi.xyz` |
 | Variables (Production) | ver [docs/deploy/variables.md](../deploy/variables.md#web-vercel-proyecto-appsweb) | ninguna: la URL de la API está en `angular.json` |
 
-**Previews sin la API de producción (ADR-025, punto 6).** No hay API de staging, así que lo más simple es no construir previews. En cada proyecto, *Settings → Git → Ignored Build Step*, comando:
+**Ignored Build Step: `Automatic`.** En cada proyecto, *Settings → Git → Ignored Build Step* queda en **Automatic** (el comportamiento por defecto de Vercel): se construyen producción y previews.
 
-```sh
-[ "$VERCEL_ENV" != "production" ]
-```
+> **No uses el comando `[ "$VERCEL_ENV" != "production" ]`.** Este paso lo recomendaba para no construir previews (Vercel salta el build cuando el comando sale con 0). En la práctica canceló **todos** los builds de producción desde el 25 de noviembre de 2026: ningún merge a `main` llegaba a `huitzi.xyz`. León lo cambió a *Automatic* el 1 de diciembre.
 
-(Vercel salta el build cuando el comando sale con 0.) Si algún día quieres previews, necesitan otra API: la web exige `API_BASE_URL` y el admin tiene `https://api.huitzi.xyz` fijo en el build y en su CSP. Aun sin este paso, una preview del admin no podría iniciar sesión: el origen `*.vercel.app` no está en `ALLOWED_ORIGINS` y las cookies `SameSite=Strict` no viajan entre sitios.
+**Previews contra la API de producción (ADR-025, punto 6).** No hay API de staging: una preview es un build más de la misma app, que lee la API de producción.
+
+- **Web:** necesita `API_BASE_URL` también en el entorno *Preview* (sin ella el build falla) y lee solo los endpoints públicos (posts, comentarios aprobados, CV). El envío de comentarios desde una preview no funciona: su origen no está en `ALLOWED_ORIGINS`.
+- **Admin:** tiene `https://api.huitzi.xyz` fijo en el build y en su CSP, pero **no puede iniciar sesión contra producción**: el origen `*.vercel.app` no está en `ALLOWED_ORIGINS` (la API responde 403 al login por `Origin`) y las cookies `SameSite=Strict` no viajan entre sitios. Es a propósito: no agregues previews a `ALLOWED_ORIGINS`.
+- Las previews tienen la protección de despliegues de Vercel: se abren con tu sesión de Vercel.
 
 Ningún secreto va en Vercel (ADR-025, punto 8): solo la URL pública de la API.
 
@@ -453,7 +455,17 @@ El historial de ejecuciones queda en *Cloud Run → Jobs → mongo-backup*; agre
 ## 19. Verificación del primer despliegue (BLOG-041)
 
 1. **Salud:** `curl -sS https://api.huitzi.xyz/health`.
-2. **IP del cliente y `TRUSTED_PROXIES`:** con `TRUSTED_PROXIES` vacía, la API usa la IP del socket, que en Cloud Run es la del frontend de Google, no la tuya. Haz unas peticiones y revisa en Cloud Logging el campo `remoteIp` del log de acceso (`accesslog.go`; va truncado a /24 en IPv4 y /48 en IPv6, para no guardar datos personales, pero alcanza para ver de qué red llega):
+2. **IP del cliente y `TRUSTED_PROXIES`:** con `TRUSTED_PROXIES` vacía, la API usa la IP del socket, que en Cloud Run es la de su par interno, no la tuya. Haz unas peticiones y revisa en Cloud Logging el campo `remoteIp` del log de acceso (`accesslog.go`; va truncado a /24 en IPv4 y /48 en IPv6, para no guardar datos personales, pero alcanza para ver de qué red llega). La API escribe sus logs a **stderr**, así que su log en Cloud Logging es `run.googleapis.com%2Fstderr`; el de `stdout` está vacío y el de `requests` es el de Cloud Run, que muestra tu IP real:
+
+   ```sh
+   for i in 1 2 3; do curl -sS -o /dev/null https://api.huitzi.xyz/health; done
+   gcloud logging read \
+     "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"api\" AND logName=\"projects/$PROJECT_ID/logs/run.googleapis.com%2Fstderr\" AND httpRequest.requestUrl=\"/health\"" \
+     --freshness=10m --limit=5 --format='value(httpRequest.remoteIp)'
+   ```
+
+   Medido en producción (BLOG-041): `169.254.169.0` en todas las peticiones, así que el rango es `169.254.0.0/16` (paso 20).
+
    - si todas salen con la misma IP interna, el rate limit por IP está agrupando a todos los clientes;
    - decide el rango de confianza según lo que veas (por ejemplo, el de los frontends de Google) y ponlo en `TRUSTED_PROXIES` en `services/api/deploy/production.env.yaml`, en un PR. No confíes en `X-Forwarded-For` sin ese rango: cualquiera podría falsificar su IP.
 3. **Cookies:** inicia sesión en `https://admin.huitzi.xyz` y revisa en DevTools que `access_token` y `refresh_token` lleguen con `Secure`, `HttpOnly`, `SameSite=Strict` y el dominio y path esperados (ADR-005).
@@ -467,12 +479,12 @@ Los comentarios se encienden en dos sitios: la API (el envío) y la web (el form
 
 **Antes de empezar:** el rate limit de comentarios (3 cada 10 minutos por IP) solo sirve si la API ve la IP real del lector. Con `TRUSTED_PROXIES` vacía, detrás de Cloud Run todos los lectores comparten la IP del proxy: el tercer comentario del día de cualquiera bloquea a todos durante 10 minutos, y la API lo avisa al arrancar (`COMMENTS_ENABLED is true without TRUSTED_PROXIES`). Por eso el paso 1 es el punto 2 del paso 19.
 
-1. **Mide la IP que ve la API.** Haz unas peticiones y lee el `remoteIp` que registró la API (el log de la app, `stdout`; no el log de peticiones de Cloud Run, que sí muestra tu IP):
+1. **Mide la IP que ve la API.** Haz unas peticiones y lee el `remoteIp` que registró la API (el log de la app, que va a `stderr`: `run.googleapis.com%2Fstderr`; no el log de peticiones de Cloud Run, `run.googleapis.com%2Frequests`, que sí muestra tu IP):
 
    ```sh
    for i in 1 2 3; do curl -sS -o /dev/null https://api.huitzi.xyz/health; done
    gcloud logging read \
-     "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"api\" AND logName=\"projects/$PROJECT_ID/logs/run.googleapis.com%2Fstdout\" AND httpRequest.requestUrl=\"/health\"" \
+     "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"api\" AND logName=\"projects/$PROJECT_ID/logs/run.googleapis.com%2Fstderr\" AND httpRequest.requestUrl=\"/health\"" \
      --freshness=10m --limit=5 --format='value(httpRequest.remoteIp)'
    ```
 
@@ -498,7 +510,7 @@ Los comentarios se encienden en dos sitios: la API (el envío) y la web (el form
    # La IP que ve ahora la API: la tuya, truncada a /24.
    curl -sS -o /dev/null https://api.huitzi.xyz/health
    gcloud logging read \
-     "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"api\" AND logName=\"projects/$PROJECT_ID/logs/run.googleapis.com%2Fstdout\" AND httpRequest.requestUrl=\"/health\"" \
+     "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"api\" AND logName=\"projects/$PROJECT_ID/logs/run.googleapis.com%2Fstderr\" AND httpRequest.requestUrl=\"/health\"" \
      --freshness=5m --limit=1 --format='value(httpRequest.remoteIp)'
 
    # Límite por IP: 404, 404, 404 y 429, aunque cada envío finja otra IP.
