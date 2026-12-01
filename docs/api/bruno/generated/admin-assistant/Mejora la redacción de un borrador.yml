@@ -222,7 +222,7 @@ examples:
             "instance": ""
           }
   - name: 503 Response
-    description: El asistente está desactivado (ASSISTANT_ENABLED=false), el proveedor falló o agotó su cuota, o devolvió una sugerencia que no cumple las reglas. `detail` dice cuál.
+    description: El asistente está desactivado (ASSISTANT_ENABLED=false), el proveedor falló o agotó su cuota, o devolvió una sugerencia que no cumple las reglas. `detail` dice cuál. Un 503 del proveedor o un error de red transitorio ya se reintentó dentro del timeout (ADR-033).
     request:
       url: "{{baseUrl}}/api/v1/admin/assistant/improve-writing"
       method: POST

@@ -119,7 +119,8 @@ func NewDisabledCovers() *CoverService {
 
 // Preview genera la portada de un post guardado y la devuelve sin guardarla
 // (ADR-026, puntos 1 y 4): primero Gemini propone el tema, después la API lo
-// pone en la plantilla cerrada y llama al generador. Sin reintentos.
+// pone en la plantilla cerrada y llama al generador. El generador no reintenta; la llamada a Gemini
+// reintenta un 503 dentro del timeout (ADR-033).
 func (s *CoverService) Preview(ctx context.Context, userID, postID string) (CoverPreview, error) {
 	if s.deps.Generator == nil {
 		return CoverPreview{}, domain.ErrImagesDisabled

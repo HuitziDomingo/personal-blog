@@ -1229,7 +1229,17 @@ components:
       description: >-
         El asistente está desactivado (ASSISTANT_ENABLED=false), el proveedor
         falló o agotó su cuota, o devolvió una sugerencia que no cumple las
-        reglas. `detail` dice cuál.
+        reglas. `detail` dice cuál. Un 503 del proveedor o un error de red
+        transitorio ya se reintentó dentro del timeout (ADR-033).
+      headers:
+        Retry-After:
+          description: >-
+            Solo cuando el proveedor agotó su cuota (429) y dijo cuándo volver
+            a intentar: segundos de espera, redondeados hacia arriba. Se expone
+            a los orígenes permitidos con Access-Control-Expose-Headers.
+          schema:
+            type: integer
+            minimum: 1
       content:
         application/problem+json:
           schema:
@@ -1244,6 +1254,16 @@ components:
         guardar la portada ("cover storage is unavailable, try again later").
         La vista previa también puede responder con los 503 del asistente, que
         propone el tema.
+      headers:
+        Retry-After:
+          description: >-
+            Solo cuando el proveedor de texto (Gemini) agotó su cuota (429) y
+            dijo cuándo volver a intentar: segundos de espera, redondeados
+            hacia arriba (ADR-033). Se expone a los orígenes permitidos con
+            Access-Control-Expose-Headers.
+          schema:
+            type: integer
+            minimum: 1
       content:
         application/problem+json:
           schema:
@@ -1272,6 +1292,16 @@ components:
         El RAG está desactivado (`detail`: "rag is disabled"), o el proveedor
         de embeddings o el asistente fallaron, agotaron su cuota o devolvieron
         una salida inválida. `detail` dice cuál.
+      headers:
+        Retry-After:
+          description: >-
+            Solo cuando el proveedor de texto (Gemini) agotó su cuota (429) y
+            dijo cuándo volver a intentar: segundos de espera, redondeados
+            hacia arriba (ADR-033). Se expone a los orígenes permitidos con
+            Access-Control-Expose-Headers.
+          schema:
+            type: integer
+            minimum: 1
       content:
         application/problem+json:
           schema:

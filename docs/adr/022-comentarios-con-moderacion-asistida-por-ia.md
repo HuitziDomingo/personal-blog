@@ -1,5 +1,5 @@
 # ADR-022: Comentarios en los Posts con Moderación Asistida por IA
-* Estado: Aprobado
+* Estado: Aprobado — complementado por ADR-033 (reintentos de la moderación)
 * Fecha: 2026-11-11
 * Autor: León Nieves Huitzitzili Domingo
 * Complementa: ADR-010 y ADR-016 (seguridad y rate limit), ADR-017 (web pública), ADR-021 (asistente de escritura y puerto de proveedor)
