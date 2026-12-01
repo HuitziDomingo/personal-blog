@@ -7,6 +7,8 @@ import {
   AURORA_GLOW_MAX_VH,
   AURORA_GLOW_OVALS,
   AURORA_GLOW_BREATH,
+  AURORA_GLOW_DRIFT,
+  AURORA_GLOW_PAD_VH,
   AURORA_GRAIN,
   AURORA_INTENSITIES,
   AURORA_INTENSITY_DEFAULT,
@@ -28,7 +30,7 @@ import {
   parseHex,
   visibleBlobs,
 } from './aurora';
-import { driftTravel, easeInOut } from './aurora-motion';
+import { driftTravel, easeInOut, progressAt } from './aurora-motion';
 import { auditAurora, SURFACES, TEXT_TOKENS, worstContrast } from './aurora-contrast';
 import { palette } from './brand';
 
@@ -103,8 +105,9 @@ describe('fondo aurora v2 (BLOG-150)', () => {
 
   describe('movimiento (BLOG-165)', () => {
     it('cada ida dura de 12 a 40 s (BLOG-168), y las cuatro de una mancha son primos distintos', () => {
+      expect(AURORA_GLOW_DRIFT.duration).not.toBe(AURORA_GLOW_BREATH.duration);
       const prime = (n: number) => n > 1 && Array.from({ length: Math.floor(Math.sqrt(n)) - 1 }, (_, i) => i + 2).every((d) => n % d !== 0);
-      const all = [...AURORA_BLOBS.flatMap((b) => Object.values(b.durations)), AURORA_GLOW_BREATH.duration];
+      const all = [...AURORA_BLOBS.flatMap((b) => Object.values(b.durations)), AURORA_GLOW_BREATH.duration, AURORA_GLOW_DRIFT.duration];
       for (const d of all) {
         expect(d).toBeGreaterThanOrEqual(AURORA_DURATION_RANGE.min);
         expect(d).toBeLessThanOrEqual(AURORA_DURATION_RANGE.max);
@@ -172,6 +175,42 @@ describe('fondo aurora v2 (BLOG-150)', () => {
       }
     });
 
+    // BLOG-170: el vertical casi no se notaba (de 6 a 9 vh en 15 s). Cada
+    // mancha y el resplandor van ahora de 10 a 14 vh hacia cada lado del
+    // centro de su recorrido en escritorio, y en móvil lo proporcional.
+    const verticalAmplitudes = () => [
+      ...AURORA_BLOBS.map((b) => [b.name, b.drift.y, b.durations.y] as const),
+      ['resplandor', AURORA_GLOW_DRIFT.y, AURORA_GLOW_DRIFT.duration] as const,
+    ];
+
+    it.each([
+      [1440, 1],
+      [390, AURORA_MOBILE_AMPLITUDE],
+    ] as const)('en %i px de ancho, la amplitud vertical es de 10 a 14 vh por el factor de pantalla (BLOG-170)', (w, factor) => {
+      for (const [name, [y0, y1]] of verticalAmplitudes()) {
+        const half = (amplitudeFor(AURORA_INTENSITY_DEFAULT, w) * (y1 - y0)) / 2;
+        expect(half, name).toBeGreaterThanOrEqual(10 * factor - 1e-9);
+        expect(half, name).toBeLessThanOrEqual(14 * factor + 1e-9);
+      }
+    });
+
+    it('en 1440×900, cada mancha y el resplandor bajan o suben al menos 10 vh en los primeros 10 s (BLOG-170)', () => {
+      const [w, h] = [1440, 900];
+      for (const [name, [y0, y1], duration] of verticalAmplitudes()) {
+        const span = (amplitudeFor(AURORA_INTENSITY_DEFAULT, w) * (y1 - y0) * h) / 100;
+        let moved = 0;
+        for (let t = 0; t <= 10; t += 0.1) moved = Math.max(moved, span * Math.abs(progressAt(t, duration) - progressAt(0, duration)));
+        expect(moved, name).toBeGreaterThanOrEqual(h * 0.1 - 1e-6);
+      }
+    });
+
+    it('la caja del resplandor cubre su deriva hacia abajo con la intensidad más alta (BLOG-170)', () => {
+      const maxK = Math.max(...Object.values(AURORA_INTENSITIES));
+      expect(AURORA_GLOW_PAD_VH).toBeGreaterThanOrEqual(maxK * AURORA_GLOW_DRIFT.y[1]);
+      expect(AURORA_GLOW_DRIFT.y[0]).toBeLessThanOrEqual(0);
+      expect(AURORA_GLOW_DRIFT.y[1]).toBeGreaterThanOrEqual(0);
+    });
+
     it('el resplandor respira sin pasar de su alfa', () => {
       expect(AURORA_GLOW_BREATH.min).toBeGreaterThan(0.5);
       expect(AURORA_GLOW_BREATH.min).toBeLessThan(1);
@@ -190,7 +229,7 @@ describe('fondo aurora v2 (BLOG-150)', () => {
       expect(falloffCss(0.5)).toBeCloseTo(falloff(0.5), 3);
     });
 
-    it('el resplandor se queda en los primeros 45 vh de cada pantalla', () => {
+    it('el resplandor se queda en los primeros 45 vh de cada pantalla (más su deriva, BLOG-170)', () => {
       for (const [w, h] of AURORA_VIEWPORTS) {
         for (const oval of AURORA_GLOW_OVALS) {
           for (let x = 0; x <= w; x += w / 24) {

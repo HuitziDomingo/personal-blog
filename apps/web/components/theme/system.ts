@@ -3,7 +3,9 @@ import { createSystem, defaultConfig, defineConfig } from '@chakra-ui/react';
 import {
   AURORA_BLOB_OPACITY,
   AURORA_GLOW_BREATH,
+  AURORA_GLOW_DRIFT,
   AURORA_GLOW_MAX_VH,
+  AURORA_GLOW_PAD_VH,
   AURORA_GRAIN,
   AURORA_INTENSITIES,
   AURORA_INTENSITY_DEFAULT,
@@ -156,23 +158,30 @@ const config = defineConfig({
     ...Object.fromEntries(
       Object.entries(AURORA_INTENSITIES).map(([name, k]) => [`.aurora[data-intensidad="${name}"]`, { '--aurora-k': String(k) }]),
     ),
-    // Resplandor superior (BLOG-156): estático, debajo de las manchas, solo en
-    // los primeros AURORA_GLOW_MAX_VH, con el alfa de --aurora-glow-alpha.
+    // Resplandor superior (BLOG-156): debajo de las manchas, en los primeros
+    // AURORA_GLOW_MAX_VH más su deriva, con el alfa de --aurora-glow-alpha.
     '.aurora::before, .aurora::after': {
       content: '""',
       position: 'absolute',
       pointerEvents: 'none',
     },
     '.aurora::before': {
-      top: '0',
+      top: `${String(-AURORA_GLOW_PAD_VH)}vh`,
       left: '0',
       right: '0',
-      height: `${String(AURORA_GLOW_MAX_VH)}vh`,
+      height: `${String(AURORA_GLOW_MAX_VH + AURORA_GLOW_PAD_VH)}vh`,
       background: glowGradient(),
-      // Respira (BLOG-165): solo opacidad, entre AURORA_GLOW_BREATH.min y 1.
+      // Respira (BLOG-165): opacidad entre AURORA_GLOW_BREATH.min y 1. Y deriva
+      // en vertical (BLOG-170) entre los extremos de AURORA_GLOW_DRIFT, con
+      // otra duración y escalada por la intensidad y el factor de móvil.
+      '--aurora-glow-y0': `${String(AURORA_GLOW_DRIFT.y[0])}vh`,
+      '--aurora-glow-y1': `${String(AURORA_GLOW_DRIFT.y[1])}vh`,
       '@media (prefers-reduced-motion: no-preference)': {
-        animation: `aurora-resplandor ${String(AURORA_GLOW_BREATH.duration)}s ease-in-out ${String(-AURORA_GLOW_BREATH.duration * AURORA_START_PHASE)}s infinite alternate`,
-        willChange: 'opacity',
+        animation: [
+          `aurora-resplandor ${String(AURORA_GLOW_BREATH.duration)}s ease-in-out ${String(-AURORA_GLOW_BREATH.duration * AURORA_START_PHASE)}s infinite alternate`,
+          `aurora-resplandor-y ${String(AURORA_GLOW_DRIFT.duration)}s ease-in-out ${String(-AURORA_GLOW_DRIFT.duration * AURORA_START_PHASE)}s infinite alternate`,
+        ].join(', '),
+        willChange: 'opacity, translate',
       },
     },
     '.dark .aurora': {
@@ -295,6 +304,10 @@ const config = defineConfig({
       'aurora-resplandor': {
         from: { opacity: String(AURORA_GLOW_BREATH.min) },
         to: { opacity: '1' },
+      },
+      'aurora-resplandor-y': {
+        from: { translate: '0 calc(var(--aurora-k) * var(--aurora-m) * var(--aurora-glow-y0))' },
+        to: { translate: '0 calc(var(--aurora-k) * var(--aurora-m) * var(--aurora-glow-y1))' },
       },
 
     },

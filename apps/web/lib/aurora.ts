@@ -27,6 +27,10 @@
  *   `.max` segundos y todas arrancan en `AURORA_START_PHASE` de su ida, donde
  *   ease-in-out va más rápido: el movimiento se nota en los primeros segundos
  *   y no arranca quieto en un extremo.
+ * - Vertical (BLOG-170): cada mancha y el resplandor (`AURORA_GLOW_DRIFT`)
+ *   derivan de 10 a 14 vh hacia cada lado en escritorio. Las laterales suben
+ *   más de lo que bajan y las de abajo bajan más de lo que suben: así no
+ *   cubren más la columna de texto y el contraste no empeora.
  * - Dos intensidades (`AURORA_INTENSITIES`): multiplican la amplitud de la
  *   deriva, de la escala y del giro. La de producción es
  *   `AURORA_INTENSITY_DEFAULT` (viva desde BLOG-168).
@@ -149,11 +153,11 @@ const { ambar, coral, magenta, violeta } = TONES;
 const ALPHA = { light: 0.5, dark: 0.45, mobileLight: 0.5, mobileDark: 0.45 };
 
 export const AURORA_BLOBS: readonly AuroraBlob[] = [
-  { name: 'abajo-izquierda', tone: ambar, mobile: true, alpha: ALPHA, size: 70, maxSizeVh: 110, x: -2, y: 88, drift: { x: [-10, 22], y: [-2, 6] }, breath: 0.06, turn: 8, durations: { x: 31, y: 17, breath: 13, turn: 37 } },
-  { name: 'izquierda', tone: coral, mobile: false, alpha: ALPHA, size: 52, maxSizeVh: 84, x: 2, y: 48, drift: { x: [-8, 16], y: [-8, 4] }, breath: 0.06, turn: 10, durations: { x: 23, y: 19, breath: 29, turn: 37 } },
-  { name: 'abajo-derecha', tone: magenta, mobile: true, alpha: ALPHA, size: 66, maxSizeVh: 106, x: 102, y: 92, drift: { x: [-22, 10], y: [-2, 6] }, breath: 0.06, turn: -8, durations: { x: 29, y: 13, breath: 17, turn: 31 } },
-  { name: 'derecha', tone: ambar, mobile: false, alpha: ALPHA, size: 50, maxSizeVh: 80, x: 98, y: 50, drift: { x: [-16, 8], y: [-8, 4] }, breath: 0.06, turn: -10, durations: { x: 19, y: 23, breath: 29, turn: 37 } },
-  { name: 'abajo-centro', tone: violeta, mobile: true, alpha: ALPHA, size: 62, maxSizeVh: 92, x: 46, y: 112, drift: { x: [-20, 20], y: [-6, 4] }, breath: 0.06, turn: 6, durations: { x: 37, y: 29, breath: 19, turn: 23 } },
+  { name: 'abajo-izquierda', tone: ambar, mobile: true, alpha: ALPHA, size: 70, maxSizeVh: 110, x: -2, y: 88, drift: { x: [-10, 22], y: [-2, 10.5] }, breath: 0.06, turn: 8, durations: { x: 31, y: 17, breath: 13, turn: 37 } },
+  { name: 'izquierda', tone: coral, mobile: false, alpha: ALPHA, size: 52, maxSizeVh: 84, x: 2, y: 48, drift: { x: [-8, 16], y: [-14, 3.5] }, breath: 0.06, turn: 10, durations: { x: 23, y: 19, breath: 29, turn: 37 } },
+  { name: 'abajo-derecha', tone: magenta, mobile: true, alpha: ALPHA, size: 66, maxSizeVh: 106, x: 102, y: 92, drift: { x: [-22, 10], y: [-2, 10.5] }, breath: 0.06, turn: -8, durations: { x: 29, y: 13, breath: 17, turn: 31 } },
+  { name: 'derecha', tone: ambar, mobile: false, alpha: ALPHA, size: 50, maxSizeVh: 80, x: 98, y: 50, drift: { x: [-16, 8], y: [-14, 3.5] }, breath: 0.06, turn: -10, durations: { x: 19, y: 17, breath: 29, turn: 37 } },
+  { name: 'abajo-centro', tone: violeta, mobile: true, alpha: ALPHA, size: 62, maxSizeVh: 92, x: 46, y: 112, drift: { x: [-20, 20], y: [-3, 9.5] }, breath: 0.06, turn: 6, durations: { x: 37, y: 17, breath: 19, turn: 23 } },
 ];
 
 /** Óvalo del resplandor superior: centro en vw/vh y radios en vw/vh. */
@@ -179,7 +183,21 @@ export const GLOW_TONES = {
  */
 export const AURORA_GLOW_BREATH = { min: 0.8, duration: 29 } as const;
 
-/** El resplandor no llega por debajo de este alto, en vh. */
+/**
+ * Deriva vertical del resplandor (BLOG-170), en vh con la intensidad 1: va y
+ * vuelve entre `y[0]` y `y[1]` en `duration` segundos, escalada por la
+ * intensidad y por el factor de móvil como la de las manchas.
+ */
+export const AURORA_GLOW_DRIFT = { y: [-8.75, 8.75] as const, duration: 17 } as const;
+
+/**
+ * La caja del resplandor empieza este alto, en vh, por encima de la pantalla
+ * (BLOG-170): al derivar hacia abajo no deja ver su borde superior. Cubre la
+ * deriva hacia abajo de la intensidad más alta.
+ */
+export const AURORA_GLOW_PAD_VH = 20;
+
+/** El resplandor no llega por debajo de este alto, en vh, más su deriva hacia abajo. */
 export const AURORA_GLOW_MAX_VH = 45;
 
 /** De abajo arriba en el orden de pintado. */
@@ -294,6 +312,9 @@ export interface ColorBox {
 /** Puntos del rango de la respiración del resplandor que mide `colorBox`. */
 const GLOW_BREATH_SAMPLES = 4;
 
+/** Puntos de la deriva vertical del resplandor que mide `colorBox`. */
+const GLOW_DRIFT_SAMPLES = 12;
+
 /** Las manchas que se pintan en una pantalla de `w` px de ancho. */
 export function visibleBlobs(w: number): readonly AuroraBlob[] {
   return w < AURORA_MOBILE_MAX_PX ? AURORA_BLOBS.filter((b) => b.mobile) : AURORA_BLOBS;
@@ -326,12 +347,17 @@ export function colorBox(
 
   // El resplandor respira: su opacidad va de AURORA_GLOW_BREATH.min a 1. Se
   // mide en varios puntos de ese rango y se queda el extremo de cada canal.
+  // Y deriva en vertical (BLOG-170): se mide en GLOW_DRIFT_SAMPLES puntos de
+  // su recorrido, todo el resplandor junto.
   const glowAlpha = glowAlphaFor(mode, w);
-  for (let i = 0; i <= GLOW_BREATH_SAMPLES; i++) {
+  const k = amplitudeFor(intensity, w);
+  const [gy0, gy1] = AURORA_GLOW_DRIFT.y;
+  for (let j = 0; j <= GLOW_DRIFT_SAMPLES; j++) for (let i = 0; i <= GLOW_BREATH_SAMPLES; i++) {
+    const dy = (k * (gy0 + ((gy1 - gy0) * j) / GLOW_DRIFT_SAMPLES) * h) / 100;
     const breath = AURORA_GLOW_BREATH.min + ((1 - AURORA_GLOW_BREATH.min) * i) / GLOW_BREATH_SAMPLES;
     const color = [...bgRgb];
     for (const oval of AURORA_GLOW_OVALS) {
-      const a = glowCoverage(oval, px, py, w, h) * glowAlpha * breath;
+      const a = glowCoverage(oval, px, py - dy, w, h) * glowAlpha * breath;
       if (a === 0) continue;
       const tone = parseHex(oval.tone[mode]);
       for (let c = 0; c < 3; c++) color[c] = (color[c] ?? 0) * (1 - a) + (tone[c as 0]) * a;
@@ -391,7 +417,9 @@ export function glowToneVars(mode: AuroraMode): Record<`--${string}`, string> {
 /**
  * Fondo del resplandor, escrito una sola vez: los tonos y el alfa salen de
  * variables CSS (`glowToneVars` y `--aurora-glow-alpha`), que cambian por
- * modo y ancho. El primer óvalo de la lista va arriba en CSS.
+ * modo y ancho. El primer óvalo de la lista va arriba en CSS. La caja
+ * empieza `AURORA_GLOW_PAD_VH` por encima de la pantalla: los centros bajan
+ * eso mismo dentro de ella.
  */
 export function glowGradient(): string {
   return [...AURORA_GLOW_OVALS]
@@ -399,7 +427,7 @@ export function glowGradient(): string {
     .map((oval) => {
       const stops = FALLOFF.map(([t, g]) => `rgb(var(${glowToneVar(oval)}) / calc(var(--aurora-glow-alpha) * ${String(g)})) ${pct(t)}`);
 
-      return `radial-gradient(${String(oval.rx)}vw ${String(oval.ry)}vh at ${String(oval.x)}vw ${String(oval.y)}vh, ${stops.join(', ')})`;
+      return `radial-gradient(${String(oval.rx)}vw ${String(oval.ry)}vh at ${String(oval.x)}vw ${String(oval.y + AURORA_GLOW_PAD_VH)}vh, ${stops.join(', ')})`;
     })
     .join(', ');
 }
