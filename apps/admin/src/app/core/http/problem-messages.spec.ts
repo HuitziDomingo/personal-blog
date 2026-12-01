@@ -107,5 +107,14 @@ describe('problemMessage', () => {
       );
       expect(problemMessage(httpError(503))).toBe('Error inesperado del servidor. Inténtalo de nuevo.');
     });
+
+    it('el 502 y el 504 de un proxy dicen que el asistente no está disponible; fuera del asistente, inesperado', () => {
+      const notAvailable =
+        'El asistente no está disponible ahora (el proveedor falló o agotó su cuota). Inténtalo de nuevo en unos minutos.';
+      expect(problemMessage(httpError(502), 'assistant')).toBe(notAvailable);
+      expect(problemMessage(httpError(504), 'assistant')).toBe(notAvailable);
+      expect(problemMessage(httpError(504), 'rag')).toBe(notAvailable);
+      expect(problemMessage(httpError(504))).toBe('Error inesperado del servidor. Inténtalo de nuevo.');
+    });
   });
 });

@@ -299,7 +299,7 @@ export class PostEditorPage {
   protected readonly limits = POST_LIMITS;
   protected readonly statusLabels = POST_STATUS_LABELS;
   protected readonly form = createPostForm(inject(NonNullableFormBuilder));
-  /** Panel «Asistente»: solo con el flag del build (apagado en producción). */
+  /** Panel «Asistente»: con el flag del build (`ADMIN_ASSISTANT_ENABLED`). */
   protected readonly assistantEnabled = inject(ASSISTANT_ENABLED);
 
   protected readonly post = signal<Post | null>(null);

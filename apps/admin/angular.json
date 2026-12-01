@@ -51,7 +51,7 @@
               "outputHashing": "all",
               "define": {
                 "ADMIN_API_BASE_URL": "'https://api.huitzi.xyz'",
-                "ADMIN_ASSISTANT_ENABLED": "false"
+                "ADMIN_ASSISTANT_ENABLED": "true"
               },
               "security": {
                 "autoCsp": true
