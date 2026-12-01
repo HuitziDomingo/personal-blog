@@ -19,13 +19,17 @@
  * - En móvil (< `AURORA_MOBILE_MAX_PX`) solo se pintan las manchas con
  *   `mobile: true`, con menos amplitud (`AURORA_MOBILE_AMPLITUDE`).
  * - Movimiento (BLOG-165): cuatro animaciones independientes por mancha, cada
- *   una de ida y vuelta y con su propia duración en segundos primos: la deriva
- *   horizontal (en un envoltorio), la vertical, la escala (que achata la
- *   mancha en un óvalo) con la opacidad, y un giro corto del óvalo. Como las
- *   duraciones son primas entre sí, el recorrido no se repite a la vista.
+ *   una de ida y vuelta y con su propia duración: la deriva horizontal (en un
+ *   envoltorio), la vertical, la escala (que achata la mancha en un óvalo) con
+ *   la opacidad, y un giro corto del óvalo. Las cuatro de una mancha duran
+ *   segundos primos distintos, así que su recorrido no se repite a la vista.
+ * - Perceptible (BLOG-168): cada ida dura de `AURORA_DURATION_RANGE.min` a
+ *   `.max` segundos y todas arrancan en `AURORA_START_PHASE` de su ida, donde
+ *   ease-in-out va más rápido: el movimiento se nota en los primeros segundos
+ *   y no arranca quieto en un extremo.
  * - Dos intensidades (`AURORA_INTENSITIES`): multiplican la amplitud de la
  *   deriva, de la escala y del giro. La de producción es
- *   `AURORA_INTENSITY_DEFAULT`.
+ *   `AURORA_INTENSITY_DEFAULT` (viva desde BLOG-168).
  * - Con prefers-reduced-motion se queda quieta en su reposo con opacidad 1:
  *   visible, sin movimiento.
  * - `alpha` es por modo y por ancho: en móvil (< `AURORA_MOBILE_MAX_PX`) puede
@@ -73,7 +77,22 @@ export const AURORA_INTENSITIES = { tranquila: 1, viva: 1.6 } as const;
 export type AuroraIntensity = keyof typeof AURORA_INTENSITIES;
 
 /** La intensidad de producción: cambiarla aquí basta para cambiar el sitio. */
-export const AURORA_INTENSITY_DEFAULT: AuroraIntensity = 'tranquila';
+export const AURORA_INTENSITY_DEFAULT: AuroraIntensity = 'viva';
+
+/** Duración de cada ida, en segundos (BLOG-168): ni tan corta que distraiga ni tan larga que parezca quieta. */
+export const AURORA_DURATION_RANGE = { min: 12, max: 40 } as const;
+
+/**
+ * Fracción de su ida en la que arranca cada animación (BLOG-168), con un
+ * `animation-delay` negativo: a mitad de camino, donde ease-in-out va más
+ * rápido. Sin ella todas arrancaban quietas en su extremo `from`.
+ */
+export const AURORA_START_PHASE = 0.5;
+
+/** `animation-delay` de una animación cuya duración está en la variable CSS `durVar`. */
+export function startDelay(durVar: `--${string}`): string {
+  return `calc(var(${durVar}) * -${String(AURORA_START_PHASE)})`;
+}
 
 /** En móvil, la amplitud se multiplica además por este factor. */
 export const AURORA_MOBILE_AMPLITUDE = 0.6;
@@ -130,11 +149,11 @@ const { ambar, coral, magenta, violeta } = TONES;
 const ALPHA = { light: 0.5, dark: 0.45, mobileLight: 0.5, mobileDark: 0.45 };
 
 export const AURORA_BLOBS: readonly AuroraBlob[] = [
-  { name: 'abajo-izquierda', tone: ambar, mobile: true, alpha: ALPHA, size: 70, maxSizeVh: 110, x: -2, y: 88, drift: { x: [-8, 16], y: [-2, 6] }, breath: 0.06, turn: 8, durations: { x: 41, y: 29, breath: 17, turn: 83 } },
-  { name: 'izquierda', tone: coral, mobile: false, alpha: ALPHA, size: 52, maxSizeVh: 84, x: 2, y: 48, drift: { x: [-6, 12], y: [-8, 4] }, breath: 0.06, turn: 10, durations: { x: 47, y: 59, breath: 67, turn: 89 } },
-  { name: 'abajo-derecha', tone: magenta, mobile: true, alpha: ALPHA, size: 66, maxSizeVh: 106, x: 102, y: 92, drift: { x: [-17, 7], y: [-2, 6] }, breath: 0.06, turn: -8, durations: { x: 43, y: 31, breath: 19, turn: 97 } },
-  { name: 'derecha', tone: ambar, mobile: false, alpha: ALPHA, size: 50, maxSizeVh: 80, x: 98, y: 50, drift: { x: [-12, 6], y: [-8, 4] }, breath: 0.06, turn: -10, durations: { x: 53, y: 61, breath: 73, turn: 101 } },
-  { name: 'abajo-centro', tone: violeta, mobile: true, alpha: ALPHA, size: 62, maxSizeVh: 92, x: 46, y: 112, drift: { x: [-18, 18], y: [-6, 4] }, breath: 0.06, turn: 6, durations: { x: 37, y: 71, breath: 23, turn: 103 } },
+  { name: 'abajo-izquierda', tone: ambar, mobile: true, alpha: ALPHA, size: 70, maxSizeVh: 110, x: -2, y: 88, drift: { x: [-10, 22], y: [-2, 6] }, breath: 0.06, turn: 8, durations: { x: 31, y: 17, breath: 13, turn: 37 } },
+  { name: 'izquierda', tone: coral, mobile: false, alpha: ALPHA, size: 52, maxSizeVh: 84, x: 2, y: 48, drift: { x: [-8, 16], y: [-8, 4] }, breath: 0.06, turn: 10, durations: { x: 23, y: 19, breath: 29, turn: 37 } },
+  { name: 'abajo-derecha', tone: magenta, mobile: true, alpha: ALPHA, size: 66, maxSizeVh: 106, x: 102, y: 92, drift: { x: [-22, 10], y: [-2, 6] }, breath: 0.06, turn: -8, durations: { x: 29, y: 13, breath: 17, turn: 31 } },
+  { name: 'derecha', tone: ambar, mobile: false, alpha: ALPHA, size: 50, maxSizeVh: 80, x: 98, y: 50, drift: { x: [-16, 8], y: [-8, 4] }, breath: 0.06, turn: -10, durations: { x: 19, y: 23, breath: 29, turn: 37 } },
+  { name: 'abajo-centro', tone: violeta, mobile: true, alpha: ALPHA, size: 62, maxSizeVh: 92, x: 46, y: 112, drift: { x: [-20, 20], y: [-6, 4] }, breath: 0.06, turn: 6, durations: { x: 37, y: 29, breath: 19, turn: 23 } },
 ];
 
 /** Óvalo del resplandor superior: centro en vw/vh y radios en vw/vh. */
@@ -158,7 +177,7 @@ export const GLOW_TONES = {
  * Respiración del resplandor (BLOG-165): su opacidad va y vuelve entre `min`
  * y 1 en `duration` segundos. Nunca pasa de 1: el contraste no empeora.
  */
-export const AURORA_GLOW_BREATH = { min: 0.8, duration: 79 } as const;
+export const AURORA_GLOW_BREATH = { min: 0.8, duration: 29 } as const;
 
 /** El resplandor no llega por debajo de este alto, en vh. */
 export const AURORA_GLOW_MAX_VH = 45;

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   AURORA_BLOBS,
+  AURORA_DURATION_RANGE,
   AURORA_GLOW_ALPHA,
   AURORA_GLOW_MAX_VH,
   AURORA_GLOW_OVALS,
@@ -11,6 +12,7 @@ import {
   AURORA_INTENSITY_DEFAULT,
   AURORA_MOBILE_AMPLITUDE,
   AURORA_MOBILE_MAX_PX,
+  AURORA_START_PHASE,
   AURORA_VIEWPORTS,
   FALLOFF,
   alphaFor,
@@ -26,6 +28,7 @@ import {
   parseHex,
   visibleBlobs,
 } from './aurora';
+import { driftTravel, easeInOut } from './aurora-motion';
 import { auditAurora, SURFACES, TEXT_TOKENS, worstContrast } from './aurora-contrast';
 import { palette } from './brand';
 
@@ -99,20 +102,58 @@ describe('fondo aurora v2 (BLOG-150)', () => {
   });
 
   describe('movimiento (BLOG-165)', () => {
-    it('las duraciones son primas y ninguna se repite en toda la aurora: el recorrido no se repite a la vista', () => {
-      const all = [...AURORA_BLOBS.flatMap((b) => Object.values(b.durations)), AURORA_GLOW_BREATH.duration];
-      expect(new Set(all).size).toBe(all.length);
+    it('cada ida dura de 12 a 40 s (BLOG-168), y las cuatro de una mancha son primos distintos', () => {
       const prime = (n: number) => n > 1 && Array.from({ length: Math.floor(Math.sqrt(n)) - 1 }, (_, i) => i + 2).every((d) => n % d !== 0);
-      for (const d of all) expect(prime(d), String(d)).toBe(true);
+      const all = [...AURORA_BLOBS.flatMap((b) => Object.values(b.durations)), AURORA_GLOW_BREATH.duration];
+      for (const d of all) {
+        expect(d).toBeGreaterThanOrEqual(AURORA_DURATION_RANGE.min);
+        expect(d).toBeLessThanOrEqual(AURORA_DURATION_RANGE.max);
+      }
+      expect(AURORA_DURATION_RANGE).toEqual({ min: 12, max: 40 });
+      for (const blob of AURORA_BLOBS) {
+        const own = Object.values(blob.durations);
+        expect(new Set(own).size, blob.name).toBe(own.length);
+        for (const d of own) expect(prime(d), `${blob.name} ${String(d)}`).toBe(true);
+      }
     });
 
-    it('la deriva horizontal es claramente mayor que la de v3 (10–15 vw): de 18 a 36 vw en tranquila', () => {
+    it('la deriva horizontal es mayor que la de BLOG-165: de 24 a 40 vw con la intensidad 1', () => {
       for (const blob of AURORA_BLOBS) {
         const [x0, x1] = blob.drift.x;
         expect(x0).toBeLessThan(x1);
-        expect((x1 - x0) * AURORA_INTENSITIES.tranquila).toBeGreaterThanOrEqual(18);
-        expect((x1 - x0) * AURORA_INTENSITIES.tranquila).toBeLessThanOrEqual(36);
+        expect(x1 - x0).toBeGreaterThanOrEqual(24);
+        expect(x1 - x0).toBeLessThanOrEqual(40);
       }
+    });
+
+    it('la intensidad de producción es viva (BLOG-168)', () => {
+      expect(AURORA_INTENSITY_DEFAULT).toBe('viva');
+    });
+
+    // Regresión de BLOG-168: con BLOG-165 cada ida duraba de 37 a 103 s y
+    // todas arrancaban quietas en su extremo (ease-in-out sin fase): en los
+    // primeros segundos las manchas se movían de 1 a 13 px y la aurora
+    // parecía estática. Ahora cada mancha recorre al menos el 4 % del ancho
+    // en sus primeros 3 s, en escritorio y en móvil.
+    it.each([
+      [1440, 900],
+      [390, 844],
+    ] as const)('en %i×%i cada mancha se nota en movimiento en sus primeros 3 s', (w, h) => {
+      for (const blob of visibleBlobs(w)) {
+        const { x } = driftTravel(blob, 3, w, h);
+        expect(x, blob.name).toBeGreaterThanOrEqual(w * 0.04);
+      }
+    });
+
+    it('el modelo reproduce lo que se veía quieto: sin fase de arranque y con las duraciones de BLOG-165', () => {
+      const [blob] = AURORA_BLOBS;
+      if (!blob) throw new Error('sin manchas');
+      const before = { ...blob, drift: { x: [-8, 16] as const, y: blob.drift.y }, durations: { ...blob.durations, x: 41 } };
+      expect(driftTravel(before, 3, 1440, 900, 'tranquila', 0).x).toBeLessThan(1440 * 0.01);
+      expect(easeInOut(0)).toBeCloseTo(0);
+      expect(easeInOut(1)).toBeCloseTo(1);
+      expect(easeInOut(0.5)).toBeCloseTo(0.5);
+      expect(AURORA_START_PHASE).toBe(0.5);
     });
 
     it('viva tiene más amplitud que tranquila, y móvil menos que escritorio', () => {

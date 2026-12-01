@@ -50,16 +50,39 @@ describe('Aurora', () => {
   it('cuatro animaciones por mancha, con sus duraciones y los extremos de su deriva', () => {
     expect(css['.aurora > span']?.['@media (prefers-reduced-motion: no-preference)']).toMatchObject({
       animation: 'aurora-deriva-x var(--aurora-dur-x) ease-in-out infinite alternate',
+      animationDelay: 'calc(var(--aurora-dur-x) * -0.5)',
     });
     expect(css['.aurora > span > span']?.['@media (prefers-reduced-motion: no-preference)']).toMatchObject({
       animationName: 'aurora-deriva-y, aurora-respira, aurora-giro',
       animationDuration: 'var(--aurora-dur-y), var(--aurora-dur-breath), var(--aurora-dur-turn)',
+      animationDelay: 'calc(var(--aurora-dur-y) * -0.5), calc(var(--aurora-dur-breath) * -0.5), calc(var(--aurora-dur-turn) * -0.5)',
     });
     for (const blob of AURORA_BLOBS) {
       expect(html).toContain(`--aurora-x0:${String(blob.drift.x[0])}vw;--aurora-x1:${String(blob.drift.x[1])}vw`);
       expect(html).toContain(`--aurora-y0:${String(blob.drift.y[0])}vh;--aurora-y1:${String(blob.drift.y[1])}vh`);
       for (const [name, d] of Object.entries(blob.durations)) expect(html).toContain(`--aurora-dur-${name}:${String(d)}s`);
     }
+  });
+
+  // Regresión de BLOG-168: cada animation-name de la aurora tiene sus
+  // keyframes en el tema (si no, el navegador no anima nada) y lee solo
+  // variables que el CSS o el HTML definen.
+  it('cada animación de la aurora tiene sus keyframes y sus variables definidas', () => {
+    const keyframes = system._config.theme?.keyframes ?? {};
+    const used = new Set<string>();
+    for (const [selector, rule] of Object.entries(css)) {
+      if (!selector.startsWith('.aurora')) continue;
+      const motion = (rule['@media (prefers-reduced-motion: no-preference)'] ?? {}) as Record<string, string>;
+      const names = motion.animationName ?? motion.animation?.split(' ')[0];
+      for (const name of names?.split(',').map((n) => n.trim()) ?? []) used.add(name);
+    }
+    expect([...used].sort()).toEqual(['aurora-deriva-x', 'aurora-deriva-y', 'aurora-giro', 'aurora-respira', 'aurora-resplandor']);
+    for (const name of used) expect(keyframes, name).toHaveProperty([name]);
+
+    const defined = new Set([...html.matchAll(/(--aurora-[\w-]+):/g), ...JSON.stringify(css).matchAll(/"(--aurora-[\w-]+)":/g)].map((m) => m[1]));
+    const read = JSON.stringify(keyframes).match(/var\((--aurora-[\w-]+)\)/g) ?? [];
+    expect(read.length).toBeGreaterThan(0);
+    for (const ref of read) expect(defined, ref).toContain(ref.slice(4, -1));
   });
 
   it('pasa a CSS los tonos y alfas de cada modo y de móvil', () => {

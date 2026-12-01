@@ -9,10 +9,12 @@ import {
   AURORA_INTENSITY_DEFAULT,
   AURORA_MOBILE_AMPLITUDE,
   AURORA_MOBILE_MAX_PX,
+  AURORA_START_PHASE,
   blobGradient,
   glowAlphaFor,
   glowGradient,
   glowToneVars,
+  startDelay,
 } from '@/lib/aurora';
 import { accentButtonText, palette } from '@/lib/brand';
 import { GLASS, HEADER_GLASS } from '@/lib/glass';
@@ -84,8 +86,8 @@ const config = defineConfig({
     // es un gradiente radial que ya nace borroso; se anima solo translate,
     // scale, rotate y opacity, nunca filter. Quieta en su reposo con
     // prefers-reduced-motion. En móvil solo se pintan 3 manchas, con menos
-    // amplitud. data-pausa (components/aurora-motion.tsx) la congela con la
-    // pestaña oculta o fuera de la pantalla.
+    // amplitud. data-pausa (components/aurora-layer.tsx) la congela con la
+    // pestaña oculta.
     '.aurora': {
       // Tonos y alfa del resplandor (BLOG-156); los lee .aurora::before.
       ...glowToneVars('light'),
@@ -114,6 +116,8 @@ const config = defineConfig({
       '--aurora-f': 'calc(var(--aurora-k) * var(--aurora-m))',
       '@media (prefers-reduced-motion: no-preference)': {
         animation: 'aurora-deriva-x var(--aurora-dur-x) ease-in-out infinite alternate',
+        // Arranca a mitad de su ida (BLOG-168): se mueve desde el primer segundo.
+        animationDelay: startDelay('--aurora-dur-x'),
         willChange: 'translate',
       },
     },
@@ -136,6 +140,7 @@ const config = defineConfig({
         animationTimingFunction: 'ease-in-out',
         animationIterationCount: 'infinite',
         animationDirection: 'alternate',
+        animationDelay: [startDelay('--aurora-dur-y'), startDelay('--aurora-dur-breath'), startDelay('--aurora-dur-turn')].join(', '),
         willChange: 'translate, scale, rotate, opacity',
       },
     },
@@ -166,7 +171,7 @@ const config = defineConfig({
       background: glowGradient(),
       // Respira (BLOG-165): solo opacidad, entre AURORA_GLOW_BREATH.min y 1.
       '@media (prefers-reduced-motion: no-preference)': {
-        animation: `aurora-resplandor ${String(AURORA_GLOW_BREATH.duration)}s ease-in-out infinite alternate`,
+        animation: `aurora-resplandor ${String(AURORA_GLOW_BREATH.duration)}s ease-in-out ${String(-AURORA_GLOW_BREATH.duration * AURORA_START_PHASE)}s infinite alternate`,
         willChange: 'opacity',
       },
     },
@@ -188,7 +193,7 @@ const config = defineConfig({
     '.aurora > span[data-desktop]': {
       '@media (max-width: 767.98px)': { display: 'none' },
     },
-    // Pestaña oculta o capa fuera de la pantalla: congelada donde esté.
+    // Pestaña oculta: congelada donde esté.
     '.aurora[data-pausa] > span, .aurora[data-pausa] > span > span, .aurora[data-pausa]::before': {
       animationPlayState: 'paused',
     },
