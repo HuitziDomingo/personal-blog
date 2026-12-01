@@ -3,6 +3,8 @@ import { HttpErrorResponse } from '@angular/common/http';
 export type ProblemContext = 'login' | 'post' | 'assistant' | 'rag' | 'comment' | 'cv' | 'password' | 'generic';
 
 const UNEXPECTED = 'Error inesperado del servidor. Inténtalo de nuevo.';
+const ASSISTANT_NOT_AVAILABLE =
+  'El asistente no está disponible ahora (el proveedor falló o agotó su cuota). Inténtalo de nuevo en unos minutos.';
 
 /**
  * Traduce un error de la API a un mensaje en español. La API responde
@@ -54,6 +56,13 @@ export function problemMessage(error: unknown, context: ProblemContext = 'generi
       return context === 'cv' ? 'El PDF pesa más de 2 MB.' : 'Los datos enviados son demasiado grandes.';
     case 429:
       return tooManyRequests(error.headers.get('Retry-After'), context);
+    case 502:
+    case 504:
+      // Un proxy delante de la API cortó o no la alcanzó: el asistente no llegó a responder.
+      if (context === 'assistant' || context === 'rag') {
+        return ASSISTANT_NOT_AVAILABLE;
+      }
+      return UNEXPECTED;
     case 503:
       if (context === 'assistant' || context === 'rag') {
         return assistantUnavailable(error);
@@ -104,7 +113,7 @@ function assistantUnavailable(error: HttpErrorResponse): string {
     case RAG_DISABLED:
       return 'El contexto de tus posts está desactivado en la API (RAG_ENABLED=false).';
     default:
-      return 'El asistente no está disponible ahora (el proveedor falló o agotó su cuota). Inténtalo de nuevo en unos minutos.';
+      return ASSISTANT_NOT_AVAILABLE;
   }
 }
 

@@ -134,7 +134,8 @@ export function toContextSuggestion(
 
 /**
  * El build lo reemplaza con el `define` de la configuración activa en
- * `angular.json`: true en development y false en production.
+ * `angular.json`: true en development y en production (ADR-025, punto 10).
+ * Si la API tiene el asistente apagado, el panel lo dice con su 503.
  */
 declare const ADMIN_ASSISTANT_ENABLED: boolean | undefined;
 

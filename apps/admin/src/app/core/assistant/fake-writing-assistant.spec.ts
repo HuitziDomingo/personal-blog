@@ -55,8 +55,8 @@ describe('FakeWritingAssistant', () => {
 describe('ASSISTANT_ENABLED', () => {
   const configurations = angularJson.projects.admin.architect.build.configurations;
 
-  it('production lo apaga', () => {
-    expect(configurations.production.define.ADMIN_ASSISTANT_ENABLED).toBe('false');
+  it('production lo enciende (ADR-025, punto 10)', () => {
+    expect(configurations.production.define.ADMIN_ASSISTANT_ENABLED).toBe('true');
   });
 
   it('toma el valor del define de development (la configuración de los tests)', () => {

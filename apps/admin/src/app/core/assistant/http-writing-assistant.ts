@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable, Provider } from '@angular/core';
-import { catchError, defer, map, Observable, of, throwError } from 'rxjs';
+import { catchError, defer, map, Observable, of, throwError, timeout } from 'rxjs';
 
 import { AssistantDraft, AssistantMetadata, ContextDraft, ContextualSuggestion, CoverSuggestion, ImprovedWriting, RagStatus } from '../api/api-types';
 import { API_BASE_URL } from '../config/api-config';
@@ -19,6 +19,15 @@ import {
 
 /** Máximo de `content` en AssistantDraft (openapi.yaml), en caracteres. */
 export const MAX_ASSISTANT_CONTENT = 50000;
+
+/**
+ * Lo más que el admin espera una sugerencia. La API corta antes: el timeout del
+ * proveedor (30 s), más el embedding en «mejorar con contexto» (10 s) y su
+ * margen de escritura (10 s). Esto solo cubre una respuesta que nunca llega.
+ */
+export const ASSISTANT_CLIENT_TIMEOUT_MS = 60_000;
+
+const ASSISTANT_TOO_SLOW = 'El asistente tardó demasiado en responder. Inténtalo de nuevo en unos minutos.';
 
 /**
  * WritingAssistant contra las operaciones del asistente de la API (ADR-021).
@@ -78,7 +87,10 @@ export class HttpWritingAssistant implements WritingAssistant {
       }
 
       // Solo el título y el contenido (ADR-021): nada más del formulario.
-      return this.http.post<T>(`${this.baseUrl}${path}`, body);
+      // Al vencer, cancela la petición y deja el panel listo para reintentar.
+      return this.http.post<T>(`${this.baseUrl}${path}`, body).pipe(
+        timeout({ first: ASSISTANT_CLIENT_TIMEOUT_MS, with: () => throwError(() => new AssistantError(ASSISTANT_TOO_SLOW)) }),
+      );
     }).pipe(
       catchError((error: unknown) =>
         throwError(() => (error instanceof AssistantError ? error : new AssistantError(ApiError.from(error, 'assistant').message))),

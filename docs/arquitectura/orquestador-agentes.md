@@ -16,7 +16,7 @@ Ni la especificación de Obsidian ni el roadmap definen todavía un orquestador:
 ```mermaid
 flowchart LR
   subgraph BO["Back office: apps/admin (Angular)"]
-    ED["Editor: panel «Asistente»<br/>(solo build development)"]
+    ED["Editor: panel «Asistente»"]
     AJ["Ajustes: estado RAG<br/>y «Reindexar todo»"]
     CO["Cola de comentarios:<br/>veredicto, aprobar, rechazar,<br/>volver a analizar, responder"]
   end
@@ -114,7 +114,7 @@ Los rate limits viven en memoria de cada instancia de Cloud Run: con más de una
 
 | Pantalla | Qué usa | Qué ve León | En producción |
 |---|---|---|---|
-| Editor de posts → panel «Asistente» (`apps/admin/src/app/features/posts/assistant-panel.ts`) | mejorar redacción, metadatos, idea de portada y «Mejorar con mi contexto» | La sugerencia renderizada con el sanitizador de `packages/markdown`, el Markdown, los posts usados como contexto con su link; aplicar o descartar. Nada se guarda solo. | **Oculto.** El panel depende de `ADMIN_ASSISTANT_ENABLED`, que el build de producción fija en `false` (`apps/admin/angular.json:54`; `true` solo en development, `:66`; `core/assistant/writing-assistant.ts:139-148`; `post-editor.page.ts:191`). |
+| Editor de posts → panel «Asistente» (`apps/admin/src/app/features/posts/assistant-panel.ts`) | mejorar redacción, metadatos, idea de portada y «Mejorar con mi contexto» | La sugerencia renderizada con el sanitizador de `packages/markdown`, el Markdown, los posts usados como contexto con su link; aplicar o descartar. Nada se guarda solo. | Visible desde BLOG-169: `ADMIN_ASSISTANT_ENABLED` es `true` también en el build de producción (`apps/admin/angular.json`). Antes estaba oculto. |
 | Ajustes → «Contexto del asistente» (`features/settings/settings.page.ts`) | `GET /admin/rag/status`, `POST /admin/rag/reindex` | Estado del índice; si el RAG está apagado lo dice (`settings.page.ts:61`); reindexar pide confirmación | Visible; con `RAG_ENABLED=false` muestra el aviso de apagado |
 | Comentarios (`features/comments/comment-card.ts`) | cola, aprobar, rechazar, «Volver a analizar», responder | Veredicto con ícono y tono, «Motivo del modelo», modelo y fecha del análisis (`comment-card.ts:107-117`); `prompt_injection` y `personal_data` siempre marcados como revisión humana | Visible; vacía mientras los comentarios estén apagados |
 | Portada generada (BLOG-113) | `cover/preview` y `cover` | — | **No existe**: la API tiene los endpoints, el admin no tiene la UI |
@@ -135,14 +135,14 @@ Lo que se sabe desde el repo (la configuración real de Cloud Run y Vercel no se
 
 | Variable | Valor en `production.env.yaml` | Efecto |
 |---|---|---|
-| `ASSISTANT_ENABLED` | `"true"` (`:26`) | Los 3 endpoints del asistente responden con Gemini real. Pero el panel del admin está oculto en el build de producción: solo se pueden llamar a mano con la cookie de sesión. |
+| `ASSISTANT_ENABLED` | `"true"` (`:26`) | Los 3 endpoints del asistente responden con Gemini real, desde el panel del editor (visible en producción desde BLOG-169). |
 | `GEMINI_MODEL` | No está en el archivo: lo agrega `deploy-api.yml:107-114` desde la variable de GitHub `GEMINI_MODEL` | Desconocido desde el repo |
 | `COMMENTS_ENABLED`, `COMMENTS_MODERATION_ENABLED` | `"false"` (`:33-34`) | Envío responde 404, sin moderación |
 | `RAG_ENABLED` | `"false"` (`:35`) | «Mejorar con contexto» y reindexar responden 503 |
 | `IMAGES_ENABLED` | `"false"` (`:36`) | Portadas desactivadas |
 | MCP | No se despliega | Solo existe en local |
 
-ADR-025 punto 10 dice «asistente de escritura encendido (solo el admin)», pero el build de producción del admin lo oculta. Es una contradicción entre el ADR y `angular.json` que León tiene que resolver: o se enciende `ADMIN_ASSISTANT_ENABLED` en producción, o se apaga `ASSISTANT_ENABLED` en la API hasta usarlo.
+ADR-025 punto 10 dice «asistente de escritura encendido (solo el admin)». Hasta BLOG-169 el build de producción del admin ocultaba el panel; ahora `ADMIN_ASSISTANT_ENABLED` es `true` en producción y coincide con el ADR.
 
 ## 4. Flujo de datos y seguridad
 
@@ -180,7 +180,7 @@ ADR-025 punto 10 dice «asistente de escritura encendido (solo el admin)», pero
 | Pieza | Estado | Detalle |
 |---|---|---|
 | Asistente (3 operaciones) en la API | Real | Gemini real, encendido en producción |
-| Panel del asistente en el admin | Real en local, oculto en producción | `ADMIN_ASSISTANT_ENABLED=false` en el build de producción |
+| Panel del asistente en el admin | Real | Visible en producción desde BLOG-169 |
 | `FakeWritingAssistant` del admin | Simulado | Solo en tests (`core/assistant/fake-writing-assistant.ts`) |
 | Fakes de Go (asistente, moderador, embedder, generador) | Simulado | Solo en tests (ADR-015); la API no arranca con fakes |
 | Moderación de comentarios | Real, apagada | Lista en código; PR #182 abierto para encender comentarios |

@@ -4,7 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { firstValueFrom, Observable } from 'rxjs';
 
 import { API_BASE_URL } from '../config/api-config';
-import { HttpWritingAssistant, MAX_ASSISTANT_CONTENT, provideHttpWritingAssistant } from './http-writing-assistant';
+import { ASSISTANT_CLIENT_TIMEOUT_MS, HttpWritingAssistant, MAX_ASSISTANT_CONTENT, provideHttpWritingAssistant } from './http-writing-assistant';
 import { AssistantError, DraftInput, WritingAssistant } from './writing-assistant';
 
 const API = 'http://api.test';
@@ -100,6 +100,38 @@ describe('HttpWritingAssistant', () => {
     const error = await result;
     expect(error).toBeInstanceOf(AssistantError);
     expect((error as AssistantError).message).toContain('No se pudo conectar');
+  });
+
+  describe('sin respuesta', () => {
+    beforeEach(() => vi.useFakeTimers());
+    afterEach(() => vi.useRealTimers());
+
+    it('al vencer el tiempo cancela la petición y falla con un AssistantError', async () => {
+      const { assistant, httpMock } = setup();
+      // Más que lo que espera la API: 30 s del proveedor, 10 s del embedding y 10 s de margen.
+      expect(ASSISTANT_CLIENT_TIMEOUT_MS).toBeGreaterThan(50_000);
+
+      const result = failure(assistant.improveWithContext({ ...draft, postId: null }));
+      const request = httpMock.expectOne(CONTEXT);
+      await vi.advanceTimersByTimeAsync(ASSISTANT_CLIENT_TIMEOUT_MS - 1);
+      expect(request.cancelled).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+
+      const error = await result;
+      expect(request.cancelled).toBe(true);
+      expect(error).toBeInstanceOf(AssistantError);
+      expect((error as AssistantError).message).toBe('El asistente tardó demasiado en responder. Inténtalo de nuevo en unos minutos.');
+    });
+
+    it('una respuesta lenta pero a tiempo llega igual', async () => {
+      const { assistant, httpMock } = setup();
+
+      const result = firstValueFrom(assistant.improveWriting(draft));
+      await vi.advanceTimersByTimeAsync(ASSISTANT_CLIENT_TIMEOUT_MS - 1);
+      httpMock.expectOne(IMPROVE).flush({ content: 'a tiempo' });
+
+      expect(await result).toBe('a tiempo');
+    });
   });
 
   it('no envía un borrador vacío ni uno más largo que el contrato', async () => {
