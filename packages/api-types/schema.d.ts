@@ -141,7 +141,7 @@ export interface paths {
         };
         /**
          * Lista los comentarios aprobados de un post.
-         * @description Solo los comentarios aprobados de un post publicado, del más antiguo al más reciente, sin datos de moderación. Una respuesta tiene `parentId` y solo aparece si su comentario padre está aprobado; `total` cuenta lo mismo que se lista.
+         * @description Solo los comentarios aprobados de un post publicado, del más antiguo al más reciente, sin datos de moderación. Una respuesta tiene `parentId` y solo aparece si su comentario padre está aprobado; `total` cuenta lo mismo que se lista. `aiModeration` dice si un modelo de IA analiza los comentarios nuevos, para el aviso del formulario.
          */
         get: operations["listPostComments"];
         put?: never;
@@ -906,6 +906,8 @@ export interface components {
             createdAt: string;
         };
         PublicCommentPage: {
+            /** @description true si un modelo de IA (Gemini) analiza cada comentario antes de la revisión del autor (COMMENTS_MODERATION_ENABLED). La web ajusta con esto el aviso del formulario. */
+            aiModeration: boolean;
             items: components["schemas"]["PublicComment"][];
             /**
              * Format: int64

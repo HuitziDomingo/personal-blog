@@ -53,9 +53,21 @@ const fieldStyles = {
  * llega como `children`, ya renderizada en el servidor con el ISR del post;
  * sus botones «Responder» usan este contexto para elegir a quién responder.
  * Nada se guarda en el navegador: el «pendiente» vive solo en esta página
- * (ADR-022, punto 6).
+ * (ADR-022, punto 6). `aiModeration` viene de la API
+ * (COMMENTS_MODERATION_ENABLED) y elige el aviso: solo menciona la IA y Google
+ * si el texto de verdad se les envía.
  */
-export function CommentsClient({ apiBaseUrl, slug, children }: { apiBaseUrl: string; slug: string; children: ReactNode }) {
+export function CommentsClient({
+  apiBaseUrl,
+  slug,
+  aiModeration,
+  children,
+}: {
+  apiBaseUrl: string;
+  slug: string;
+  aiModeration: boolean;
+  children: ReactNode;
+}) {
   const ids = { name: useId(), content: useId(), counter: useId(), website: useId(), notice: useId() };
   const [name, setName] = useState('');
   const [content, setContent] = useState('');
@@ -225,9 +237,15 @@ export function CommentsClient({ apiBaseUrl, slug, children }: { apiBaseUrl: str
               <ShieldIcon />
             </Box>
             <Text>
-              Tu comentario lo revisa primero un modelo de IA (Gemini) para filtrar spam y abuso, y después yo. Se envía a Google,
-              en su plan gratuito, que puede usar el texto para mejorar sus productos: no incluyas datos personales. No pedimos tu
-              correo.{' '}
+              {aiModeration ? (
+                <>
+                  Tu comentario lo revisa primero un modelo de IA (Gemini) para filtrar spam y abuso, y después yo. Se envía a
+                  Google, en su plan gratuito, que puede usar el texto para mejorar sus productos: no incluyas datos personales. No
+                  pedimos tu correo.
+                </>
+              ) : (
+                <>León revisa cada comentario antes de publicarlo. No incluyas datos personales. No pedimos tu correo.</>
+              )}{' '}
               <Link asChild color="brand.link" textDecoration="underline">
                 <NextLink href={RULES_PATH}>Reglas de los comentarios</NextLink>
               </Link>

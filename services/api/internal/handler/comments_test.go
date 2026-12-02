@@ -2,6 +2,7 @@ package handler
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -44,6 +45,8 @@ type fakeComments struct {
 	replyParent string
 	replyBody   string
 	analyzed    []string
+
+	aiModeration bool
 }
 
 func newFakeComments() *fakeComments {
@@ -128,6 +131,10 @@ func (f *fakeComments) Analyze(_ context.Context, id string) (*domain.Comment, e
 	f.mu.Unlock()
 
 	return f.review(id)
+}
+
+func (f *fakeComments) AIModeration() bool {
+	return f.aiModeration
 }
 
 func (f *fakeComments) review(id string) (*domain.Comment, error) {
@@ -373,10 +380,30 @@ func TestListPostCommentsHidesModeration(t *testing.T) {
 		}],
 		"total": 1,
 		"limit": 20,
-		"offset": 0
+		"offset": 0,
+		"aiModeration": false
 	}`, response.Body.String())
 	assert.Equal(t, []int{5, 10}, comments.listArgs)
 	assert.Equal(t, "hola-mundo", comments.submitSlug)
+}
+
+// aiModeration le dice a la web qué aviso mostrar en el formulario.
+func TestListPostCommentsSaysWhetherAIModerates(t *testing.T) {
+	for _, aiModeration := range []bool{false, true} {
+		comments := newFakeComments()
+		comments.aiModeration = aiModeration
+		router := commentsRouter(t, comments)
+
+		response := get(router, commentsPath)
+
+		require.Equal(t, http.StatusOK, response.Code)
+		var body struct {
+			AIModeration *bool `json:"aiModeration"`
+		}
+		require.NoError(t, json.Unmarshal(response.Body.Bytes(), &body))
+		require.NotNil(t, body.AIModeration)
+		assert.Equal(t, aiModeration, *body.AIModeration)
+	}
 }
 
 func TestListPostCommentsOfAMissingPost(t *testing.T) {

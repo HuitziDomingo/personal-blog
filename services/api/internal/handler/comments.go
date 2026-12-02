@@ -31,6 +31,7 @@ type Comments interface {
 	Reject(ctx context.Context, id string) (*domain.Comment, error)
 	Reply(ctx context.Context, parentID, content string) (*domain.Comment, error)
 	Analyze(ctx context.Context, id string) (*domain.Comment, error)
+	AIModeration() bool
 }
 
 // SubmitComment guarda el comentario de un lector en revisión. La respuesta
@@ -52,7 +53,7 @@ func (s server) SubmitComment(ctx context.Context, request gen.SubmitCommentRequ
 }
 
 // ListPostComments devuelve los comentarios aprobados de un post publicado,
-// sin datos de moderación.
+// sin datos de moderación. aiModeration le dice a la web qué aviso mostrar.
 func (s server) ListPostComments(ctx context.Context, request gen.ListPostCommentsRequestObject) (gen.ListPostCommentsResponseObject, error) {
 	params := request.Params
 
@@ -74,10 +75,11 @@ func (s server) ListPostComments(ctx context.Context, request gen.ListPostCommen
 	}
 
 	return gen.ListPostComments200JSONResponse{
-		Items:  items,
-		Total:  page.Total,
-		Limit:  int32(page.Limit),  //nolint:gosec // El service lo acota a MaxPostLimit.
-		Offset: int32(page.Offset), //nolint:gosec // El service lo acota a MaxPostOffset.
+		Items:        items,
+		Total:        page.Total,
+		Limit:        int32(page.Limit),  //nolint:gosec // El service lo acota a MaxPostLimit.
+		Offset:       int32(page.Offset), //nolint:gosec // El service lo acota a MaxPostOffset.
+		AiModeration: s.comments.AIModeration(),
 	}, nil
 }
 
