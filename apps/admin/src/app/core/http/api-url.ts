@@ -1,4 +1,10 @@
-/** Rutas de la API que el admin usa, relativas a `API_BASE_URL`. */
+import type { paths } from '@personal-blog/api-types';
+
+/**
+ * Rutas de la API que el admin usa, relativas a `API_BASE_URL`. `satisfies`
+ * las ata a las rutas del contrato: si una no existe en `openapi.yaml`, el
+ * admin no compila.
+ */
 export const API_PATHS = {
   login: '/api/v1/auth/login',
   refresh: '/api/v1/auth/refresh',
@@ -14,7 +20,7 @@ export const API_PATHS = {
   improveWithContext: '/api/v1/admin/assistant/improve-with-context',
   ragStatus: '/api/v1/admin/rag/status',
   ragReindex: '/api/v1/admin/rag/reindex',
-} as const;
+} as const satisfies Record<string, keyof paths>;
 
 /**
  * Resuelve `url` como lo hace el navegador: una URL relativa se resuelve

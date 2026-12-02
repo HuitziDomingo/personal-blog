@@ -39,6 +39,10 @@ describe('problemMessage', () => {
     expect(problemMessage(withDetail('invalid request body'), 'password')).toBe(
       'Revisa los datos: la contraseña nueva debe tener entre 14 y 72 caracteres.',
     );
+    expect(problemMessage(httpError(404), 'password')).toBe(
+      'No se pudo cambiar la contraseña: el servicio no está disponible. Inténtalo más tarde.',
+    );
+    expect(problemMessage(httpError(404), 'password')).not.toContain('No se encontró');
     expect(problemMessage(httpError(429, { 'Retry-After': '600' }), 'password')).toBe(
       'Demasiados intentos de cambiar la contraseña. Inténtalo de nuevo en 10 minutos.',
     );
