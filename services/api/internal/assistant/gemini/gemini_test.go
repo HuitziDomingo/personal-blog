@@ -110,6 +110,7 @@ func newTestAssistant(t *testing.T, fake *fakeGemini) *Assistant {
 		Model:      testModel,
 		BaseURL:    fake.server.URL + "/",
 		HTTPClient: fake.server.Client(),
+		retry:      fastRetries(),
 	})
 	require.NoError(t, err)
 
@@ -329,7 +330,7 @@ func TestClassifyProviderErrorsAndInvalidOutput(t *testing.T) {
 		_, err := newTestAssistant(t, fake).Classify(t.Context(), comment)
 
 		require.ErrorIs(t, err, domain.ErrAssistantUnavailable)
-		assert.Equal(t, int32(1), fake.hits.Load(), "sin reintentos")
+		assert.Equal(t, int32(3), fake.hits.Load(), "el intento y 2 reintentos (ADR-033)")
 	})
 
 	t.Run("no es JSON", func(t *testing.T) {
@@ -341,16 +342,18 @@ func TestClassifyProviderErrorsAndInvalidOutput(t *testing.T) {
 	})
 }
 
-// Un 429 por cuota o un 503 del proveedor: ErrAssistantUnavailable, una sola
-// petición (sin reintentos) y un error sin el mensaje del proveedor.
-func TestProviderErrorsAreUnavailableWithoutRetries(t *testing.T) {
+// Un 429 por cuota o un 503 del proveedor: ErrAssistantUnavailable y un error
+// sin el mensaje del proveedor. El 429 no se reintenta; el 503 sí, 2 veces
+// (ADR-033).
+func TestProviderErrorsAreUnavailable(t *testing.T) {
 	for _, tt := range []struct {
 		fixture string
 		status  int
 		want    string
+		hits    int32
 	}{
-		{fixture: "quota_exhausted.json", status: http.StatusTooManyRequests, want: "gemini responded 429 RESOURCE_EXHAUSTED"},
-		{fixture: "unavailable.json", status: http.StatusServiceUnavailable, want: "gemini responded 503 UNAVAILABLE"},
+		{fixture: "quota_exhausted.json", status: http.StatusTooManyRequests, want: "gemini responded 429 RESOURCE_EXHAUSTED", hits: 1},
+		{fixture: "unavailable.json", status: http.StatusServiceUnavailable, want: "gemini responded 503 UNAVAILABLE", hits: 3},
 	} {
 		t.Run(tt.fixture, func(t *testing.T) {
 			fake := newFakeGemini(t, tt.status, tt.fixture)
@@ -362,7 +365,7 @@ func TestProviderErrorsAreUnavailableWithoutRetries(t *testing.T) {
 			assert.NotContains(t, err.Error(), "Texto privado")
 			assert.NotContains(t, err.Error(), "overloaded")
 			assert.NotContains(t, err.Error(), testKey)
-			assert.Equal(t, int32(1), fake.hits.Load(), "sin reintentos (ADR-021, punto 7)")
+			assert.Equal(t, tt.hits, fake.hits.Load())
 		})
 	}
 }

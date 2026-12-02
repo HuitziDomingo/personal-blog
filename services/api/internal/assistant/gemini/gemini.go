@@ -30,10 +30,15 @@ type Config struct {
 	MaxOutputTokens int32
 	BaseURL         string
 	HTTPClient      *http.Client
+
+	// retry es la política de reintentos; nil es la de ADR-033. Solo los
+	// tests la cambian, para no esperar segundos.
+	retry *retryPolicy
 }
 
-// Assistant llama a Gemini: una petición por operación, sin herramientas y sin
-// reintentos.
+// Assistant llama a Gemini: una petición por operación, sin herramientas. Un
+// 503 o un error de red transitorio se reintenta hasta 2 veces dentro del
+// timeout de la operación (ADR-033).
 type Assistant struct {
 	models    *genai.Models
 	model     string
@@ -52,21 +57,17 @@ func New(ctx context.Context, cfg Config) (*Assistant, error) {
 		return nil, errors.New("gemini: api key and model are required")
 	}
 
-	httpClient := cfg.HTTPClient
-	if httpClient == nil {
-		httpClient = &http.Client{}
-	}
-
 	noRetries := int32(1)
 	client, err := genai.NewClient(ctx, &genai.ClientConfig{
 		APIKey: cfg.APIKey,
 		// Explícito: sin Backend, el SDK elige Vertex AI si el entorno tiene
 		// GOOGLE_GENAI_USE_VERTEXAI.
 		Backend:    genai.BackendGeminiAPI,
-		HTTPClient: httpClient,
+		HTTPClient: retryingClient(cfg.HTTPClient, cfg.retry),
 		HTTPOptions: genai.HTTPOptions{
 			BaseURL: cfg.BaseURL,
-			// Sin reintentos (ADR-021). Hoy es el valor por defecto con
+			// Los reintentos del SDK, apagados: los hace retryTransport, con
+			// la política de ADR-033. Hoy es el valor por defecto con
 			// RetryOptions nil; explícito, no depende de que siga así.
 			RetryOptions: &genai.HTTPRetryOptions{Attempts: &noRetries},
 		},
@@ -246,6 +247,7 @@ func (a *Assistant) generate(ctx context.Context, instruction string, schema map
 		return usage, fmt.Errorf("gemini: encode input: %w", err)
 	}
 
+	ctx, call := withCallInfo(ctx)
 	response, err := a.models.GenerateContent(ctx, a.model, []*genai.Content{
 		genai.NewContentFromText(string(data), genai.RoleUser),
 	}, &genai.GenerateContentConfig{
@@ -256,7 +258,7 @@ func (a *Assistant) generate(ctx context.Context, instruction string, schema map
 		MaxOutputTokens:    a.maxOutput,
 	})
 	if err != nil {
-		return usage, providerError(ctx, err)
+		return usage, providerError(ctx, call, err)
 	}
 
 	usage = usageOf(response, a.model)
@@ -282,10 +284,35 @@ func (a *Assistant) generate(ctx context.Context, instruction string, schema map
 	return usage, nil
 }
 
-// providerError clasifica un error del SDK sin copiar su texto.
-func providerError(ctx context.Context, err error) error {
+// retryingClient devuelve una copia del cliente HTTP con retryTransport
+// delante de su transporte. No modifica el cliente que recibe.
+func retryingClient(httpClient *http.Client, policy *retryPolicy) *http.Client {
+	client := &http.Client{}
+	if httpClient != nil {
+		copied := *httpClient
+		client = &copied
+	}
+
+	retry := defaultRetryPolicy()
+	if policy != nil {
+		retry = *policy
+	}
+
+	client.Transport = newRetryTransport(client.Transport, retry)
+
+	return client
+}
+
+// providerError clasifica un error del SDK sin copiar su texto. Un 429 con
+// Retry-After lleva esa espera en un domain.ProviderRetryAfterError.
+func providerError(ctx context.Context, call *callInfo, err error) error {
 	var apiErr genai.APIError
 	switch {
+	case errors.As(err, &apiErr) && apiErr.Code == http.StatusTooManyRequests && call != nil && call.retryAfter > 0:
+		return &domain.ProviderRetryAfterError{
+			Err:        fmt.Errorf("%w: gemini responded %d %s", domain.ErrAssistantUnavailable, apiErr.Code, apiErr.Status),
+			RetryAfter: call.retryAfter,
+		}
 	case ctx.Err() != nil:
 		return fmt.Errorf("%w: %w", domain.ErrAssistantUnavailable, ctx.Err())
 	case errors.As(err, &apiErr) && apiErr.Code == http.StatusGatewayTimeout:

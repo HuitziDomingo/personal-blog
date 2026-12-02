@@ -32,10 +32,14 @@ type EmbedderConfig struct {
 	Model      string
 	BaseURL    string
 	HTTPClient *http.Client
+
+	// retry es la política de reintentos; nil es la de ADR-033 (solo tests).
+	retry *retryPolicy
 }
 
 // Embedder implementa domain.Embedder con los embeddings de Gemini (ADR-027,
-// punto 2): vectores de domain.EmbeddingDimensions, sin reintentos.
+// punto 2): vectores de domain.EmbeddingDimensions. Reintenta como el
+// asistente (ADR-033).
 type Embedder struct {
 	models *genai.Models
 	model  string
@@ -49,16 +53,11 @@ func NewEmbedder(ctx context.Context, cfg EmbedderConfig) (*Embedder, error) {
 		return nil, errors.New("gemini embedder: api key and model are required")
 	}
 
-	httpClient := cfg.HTTPClient
-	if httpClient == nil {
-		httpClient = &http.Client{}
-	}
-
 	noRetries := int32(1)
 	client, err := genai.NewClient(ctx, &genai.ClientConfig{
 		APIKey:     cfg.APIKey,
 		Backend:    genai.BackendGeminiAPI,
-		HTTPClient: httpClient,
+		HTTPClient: retryingClient(cfg.HTTPClient, cfg.retry),
 		HTTPOptions: genai.HTTPOptions{
 			BaseURL:      cfg.BaseURL,
 			RetryOptions: &genai.HTTPRetryOptions{Attempts: &noRetries},
@@ -149,9 +148,10 @@ func (e *Embedder) embed(ctx context.Context, texts []string, task string) ([][]
 		config.TaskType = task
 	}
 
+	ctx, call := withCallInfo(ctx)
 	response, err := e.models.EmbedContent(ctx, e.model, contents, config)
 	if err != nil {
-		return nil, providerError(ctx, err)
+		return nil, providerError(ctx, call, err)
 	}
 
 	if len(response.Embeddings) != len(texts) {

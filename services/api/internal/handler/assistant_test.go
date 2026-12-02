@@ -262,3 +262,23 @@ func withOrigin(headers map[string]string, origin string) map[string]string {
 
 	return headers
 }
+
+// Sin cuota y con la espera que dio el proveedor: 503 con Retry-After en
+// segundos, redondeado hacia arriba (ADR-033). Sin esa espera, sin cabecera.
+func TestAssistantQuotaPassesTheProviderRetryAfter(t *testing.T) {
+	quota := fmt.Errorf("%w: gemini responded 429 RESOURCE_EXHAUSTED", domain.ErrAssistantUnavailable)
+
+	for _, path := range []string{improvePath, metadataPath, coverPath} {
+		t.Run(path, func(t *testing.T) {
+			err := &domain.ProviderRetryAfterError{Err: quota, RetryAfter: 6500 * time.Millisecond}
+			response := send(assistantRouter(t, &fakeAssistant{err: err}), http.MethodPost, path, draftBody, adminSession())
+
+			requireProblem(t, response, http.StatusServiceUnavailable)
+			assert.Equal(t, "7", response.Header().Get("Retry-After"))
+		})
+	}
+
+	response := send(assistantRouter(t, &fakeAssistant{err: quota}), http.MethodPost, improvePath, draftBody, adminSession())
+	requireProblem(t, response, http.StatusServiceUnavailable)
+	assert.Empty(t, response.Header().Get("Retry-After"))
+}

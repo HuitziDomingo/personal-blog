@@ -80,6 +80,7 @@ func requestError(c *gin.Context, err error) {
 // 409, y los del asistente, la moderación y las portadas, a 503.
 func handlerError(c *gin.Context, err error) {
 	var tooMany *service.TooManyAttemptsError
+	var providerRetryAfter *domain.ProviderRetryAfterError
 
 	switch {
 	case errors.Is(err, errNotImplemented):
@@ -138,7 +139,12 @@ func handlerError(c *gin.Context, err error) {
 		writeProblem(c, http.StatusServiceUnavailable, detailAssistantInvalidOutput)
 	case errors.Is(err, domain.ErrAssistantUnavailable):
 		// El service ya dejó el log con el resultado; el error no lleva el
-		// borrador ni la key, pero tampoco hace falta repetirlo.
+		// borrador ni la key, pero tampoco hace falta repetirlo. Con la cuota
+		// agotada, el Retry-After del proveedor pasa al cliente (ADR-033).
+		if errors.As(err, &providerRetryAfter) {
+			c.Header("Retry-After", strconv.Itoa(retryAfterSeconds(providerRetryAfter.RetryAfter)))
+		}
+
 		writeProblem(c, http.StatusServiceUnavailable, detailAssistantUnavailable)
 	case errors.Is(err, domain.ErrInvalidCVFile):
 		writeProblem(c, http.StatusBadRequest, detailInvalidCVFile)
