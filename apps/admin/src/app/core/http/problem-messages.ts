@@ -3,6 +3,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 export type ProblemContext = 'login' | 'post' | 'assistant' | 'rag' | 'comment' | 'cv' | 'password' | 'generic';
 
 const UNEXPECTED = 'Error inesperado del servidor. Inténtalo de nuevo.';
+const PASSWORD_UNAVAILABLE = 'No se pudo cambiar la contraseña: el servicio no está disponible. Inténtalo más tarde.';
 const ASSISTANT_NOT_AVAILABLE =
   'El asistente no está disponible ahora (el proveedor falló o agotó su cuota). Inténtalo de nuevo en unos minutos.';
 
@@ -44,6 +45,11 @@ export function problemMessage(error: unknown, context: ProblemContext = 'generi
       }
       if (context === 'cv') {
         return 'Esa versión del CV ya no existe. Recarga la lista.';
+      }
+      if (context === 'password') {
+        // La sesión es válida, así que el 404 es la ruta: la API desplegada
+        // todavía no tiene el endpoint. No hay nada «que buscar».
+        return PASSWORD_UNAVAILABLE;
       }
       return context === 'post'
         ? 'El post no existe o ya no está disponible.'

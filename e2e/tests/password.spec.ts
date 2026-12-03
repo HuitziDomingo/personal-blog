@@ -56,11 +56,21 @@ test('cambiar la contraseña cierra las otras sesiones y deja abierta la actual 
       extraHTTPHeaders: { Cookie: `refresh_token=${otherRefresh?.value}`, Origin: adminOrigin },
     });
     try {
-      // Que la contraseña anterior ya no entra lo prueban los tests de Go: aquí
-      // un login más agotaría el límite por IP que comparte toda la suite.
       expect((await attacker.post(`${run.apiUrl}/api/v1/auth/refresh`)).status()).toBe(401);
     } finally {
       await attacker.dispose();
+    }
+
+    // La anterior ya no entra y la nueva sí. Son 2 logins más: la suite queda
+    // en 8, dentro de la ráfaga de 10 que run.mjs le da a E2E.
+    const fresh = await playwright.request.newContext({ extraHTTPHeaders: { Origin: adminOrigin } });
+    try {
+      const loginWith = (password: string) =>
+        fresh.post(`${run.apiUrl}/api/v1/auth/login`, { data: { email: run.email, password } });
+      expect((await loginWith(run.password)).status(), 'old password').toBe(401);
+      expect((await loginWith(newPassword)).status(), 'new password').toBe(200);
+    } finally {
+      await fresh.dispose();
     }
   } finally {
     await other.close();
