@@ -80,6 +80,9 @@ test('comentarios: envío en la web, cola del admin y publicación', async ({ pa
     await reader.goto(postUrl);
     await expect(comments.getByRole('heading', { name: 'Comentarios (0)' })).toBeVisible();
     await expect(form).toContainText('No pedimos tu correo.');
+    // La API de E2E corre con COMMENTS_MODERATION_ENABLED=false.
+    await expect(form).toContainText('León revisa cada comentario antes de publicarlo.');
+    await expect(form).not.toContainText('Gemini');
   });
 
   await test.step('un comentario en español queda en revisión', async () => {
@@ -158,6 +161,7 @@ test('comentarios: envío en la web, cola del admin y publicación', async ({ pa
     const response = await reader.request.get(`${run.apiUrl}/api/v1/posts/${slug}/comments`);
     const body = (await response.json()) as PublicCommentPage;
     expect(body.total).toBe(1);
+    expect(body.aiModeration).toBe(false);
     expect(Object.keys(body.items[0] ?? {}).sort()).toEqual(['byAuthor', 'content', 'createdAt', 'id', 'name']);
   });
 

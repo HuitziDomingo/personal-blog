@@ -124,6 +124,12 @@ func (s *CommentService) Submit(ctx context.Context, slug string, input CommentS
 	return nil
 }
 
+// AIModeration dice si un modelo de IA analiza los comentarios nuevos
+// (COMMENTS_MODERATION_ENABLED). La web lo usa para el aviso del formulario.
+func (s *CommentService) AIModeration() bool {
+	return s.moderation != nil
+}
+
 // ListApproved devuelve los comentarios aprobados de un post publicado.
 func (s *CommentService) ListApproved(ctx context.Context, slug string, limit, offset int) (CommentPage, error) {
 	post, err := s.posts.GetPublished(ctx, slug)

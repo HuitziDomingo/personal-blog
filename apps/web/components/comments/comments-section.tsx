@@ -8,7 +8,9 @@ import { CommentsClient } from './comments-client';
 /**
  * Sección de comentarios al final de un post (ADR-022). `comments` es null si
  * la API no respondió: el formulario sigue disponible y la lista dice que no
- * se pudo cargar, sin tirar la página del post.
+ * se pudo cargar, sin tirar la página del post. Sin respuesta de la API no se
+ * sabe si la moderación con IA está encendida: el aviso la menciona, porque
+ * avisar de más sobre dónde va el texto es mejor que avisar de menos.
  */
 export function CommentsSection({
   slug,
@@ -35,7 +37,7 @@ export function CommentsSection({
         </Text>
       </HStack>
 
-      <CommentsClient apiBaseUrl={apiBaseUrl} slug={slug}>
+      <CommentsClient apiBaseUrl={apiBaseUrl} slug={slug} aiModeration={comments?.aiModeration ?? true}>
         {comments ? (
           <CommentList comments={comments.items} />
         ) : (

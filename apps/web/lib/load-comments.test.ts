@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { ApiUnavailableError, type PublicCommentPage } from './api';
 import { loadApprovedComments } from './load-comments';
 
-const page: PublicCommentPage = { items: [], total: 0, limit: 100, offset: 0 };
+const page: PublicCommentPage = { items: [], total: 0, limit: 100, offset: 0, aiModeration: false };
 
 describe('loadApprovedComments: la página del post nunca cae por los comentarios', () => {
   it('devuelve la página de la API', async () => {

@@ -35,6 +35,10 @@ runtime:
           }
         });
 
+        test("says whether AI moderates new comments", function () {
+          expect(res.body.aiModeration).to.be.a("boolean");
+        });
+
 settings:
   encodeUrl: true
   timeout: 0
