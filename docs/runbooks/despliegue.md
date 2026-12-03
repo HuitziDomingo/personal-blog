@@ -536,7 +536,17 @@ Los comentarios se encienden en dos sitios: la API (el envío) y la web (el form
    curl -sSI https://huitzi.xyz/blog/<un-slug> | grep -i '^content-security-policy'   # incluye connect-src 'self' https://api.huitzi.xyz
    ```
 
-   Abre un post, envía un comentario de prueba: debe decir «Tu comentario está en revisión». En el admin, *Comentarios → Pendientes*, apruébalo. La página del post se regenera con ISR: aparece en uno o dos recargas pasado un minuto. Después recházalo (desaparece igual) y queda en *Rechazados*, que se borran solos a los 30 días.
+   Abre un post, envía un comentario de prueba: debe decir «Tu comentario está en revisión». En el admin, *Comentarios → Pendientes*, apruébalo. La página del post se regenera con ISR (60 s): pasado el minuto, la primera visita recibe la página vieja (`x-vercel-cache: STALE`) y dispara la regeneración; la siguiente ya lo muestra (`HIT`). Medido en el peor caso, aprobando justo después de una regeneración: 71 s, con recargas cada 10 s (BLOG-179).
+
+   ```sh
+   # Repite pasado un minuto: STALE y después HIT, con «Comentarios (N)» actualizado.
+   curl -sS -D - -o /tmp/post.html https://huitzi.xyz/blog/<un-slug> | grep -i '^x-vercel-cache\|^age'
+   perl -0ne 'print "Comentarios ($1)\n" if /Comentarios<!-- --> <span[^>]*>\(<!-- -->(\d+)/' /tmp/post.html
+   ```
+
+   Si sigue en `STALE` con un `age` que crece más allá de unos minutos, la regeneración está fallando: busca el error en *Vercel → Logs* filtrando por la ruta del post y reprodúcelo con `make web-build` y `make web-runtime-check`.
+
+   Después recházalo (desaparece en el mismo tiempo) y queda en *Rechazados*, que se borran solos a los 30 días.
 
 ### Apagar los comentarios (spam o abuso)
 
