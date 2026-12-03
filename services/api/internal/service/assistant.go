@@ -68,22 +68,42 @@ const (
 type AssistantService struct {
 	provider domain.WritingAssistant
 	timeout  time.Duration
-	logger   *slog.Logger
-	now      func() time.Time
+	// improveTimeout es el de «Mejorar redacción», que genera el post
+	// completo (ADR-034, punto 4). Sin WithImproveWritingTimeout es timeout.
+	improveTimeout time.Duration
+	logger         *slog.Logger
+	now            func() time.Time
+}
+
+// AssistantOption configura un AssistantService.
+type AssistantOption func(*AssistantService)
+
+// WithImproveWritingTimeout da a «Mejorar redacción» su propio timeout.
+func WithImproveWritingTimeout(timeout time.Duration) AssistantOption {
+	return func(s *AssistantService) { s.improveTimeout = timeout }
 }
 
 // NewAssistantService crea el service sobre un proveedor. Un timeout de cero
 // o menos es un error: la llamada quedaría sin límite.
-func NewAssistantService(provider domain.WritingAssistant, timeout time.Duration, logger *slog.Logger, now func() time.Time) (*AssistantService, error) {
+func NewAssistantService(provider domain.WritingAssistant, timeout time.Duration, logger *slog.Logger, now func() time.Time, options ...AssistantOption) (*AssistantService, error) {
 	if provider == nil {
 		return nil, errors.New("assistant service needs a provider")
 	}
 
-	if timeout <= 0 {
-		return nil, fmt.Errorf("assistant timeout must be positive: %s", timeout)
+	service := &AssistantService{provider: provider, timeout: timeout, improveTimeout: timeout, logger: logger, now: now}
+	for _, option := range options {
+		option(service)
 	}
 
-	return &AssistantService{provider: provider, timeout: timeout, logger: logger, now: now}, nil
+	if service.timeout <= 0 {
+		return nil, fmt.Errorf("assistant timeout must be positive: %s", service.timeout)
+	}
+
+	if service.improveTimeout <= 0 {
+		return nil, fmt.Errorf("improve writing timeout must be positive: %s", service.improveTimeout)
+	}
+
+	return service, nil
 }
 
 // NewDisabledAssistant es el asistente con ASSISTANT_ENABLED=false: toda
@@ -100,7 +120,7 @@ func (s *AssistantService) ImproveWriting(ctx context.Context, draft domain.Draf
 		return "", domain.ErrAssistantDisabled
 	}
 
-	result, err := call(ctx, s, "improve_writing", draft, s.provider.ImproveWriting,
+	result, err := call(ctx, s, "improve_writing", s.improveTimeout, draft, s.provider.ImproveWriting,
 		func(r domain.ImprovedWriting) domain.AssistantUsage { return r.Usage },
 		func(r domain.ImprovedWriting) error {
 			if strings.TrimSpace(r.Content) == "" {
@@ -128,7 +148,7 @@ func (s *AssistantService) SuggestMetadata(ctx context.Context, draft domain.Dra
 		return domain.MetadataSuggestion{}, domain.ErrAssistantDisabled
 	}
 
-	result, err := call(ctx, s, "suggest_metadata", draft, s.provider.SuggestMetadata,
+	result, err := call(ctx, s, "suggest_metadata", s.timeout, draft, s.provider.SuggestMetadata,
 		func(r domain.MetadataSuggestion) domain.AssistantUsage { return r.Usage },
 		func(r domain.MetadataSuggestion) error { return validateMetadata(normalizeMetadata(r)) })
 	if err != nil {
@@ -146,7 +166,7 @@ func (s *AssistantService) SuggestCover(ctx context.Context, draft domain.Draft)
 		return domain.CoverSuggestion{}, domain.ErrAssistantDisabled
 	}
 
-	result, err := call(ctx, s, "suggest_cover", draft, s.provider.SuggestCover,
+	result, err := call(ctx, s, "suggest_cover", s.timeout, draft, s.provider.SuggestCover,
 		func(r domain.CoverSuggestion) domain.AssistantUsage { return r.Usage },
 		func(r domain.CoverSuggestion) error { return validateCover(normalizeCover(r)) })
 	if err != nil {
@@ -174,7 +194,7 @@ func (s *AssistantService) ImproveWithContext(ctx context.Context, draft domain.
 		known[chunk.Slug] = struct{}{}
 	}
 
-	result, err := call(ctx, s, "improve_with_context", draft, do,
+	result, err := call(ctx, s, "improve_with_context", s.timeout, draft, do,
 		func(r domain.ContextualSuggestion) domain.AssistantUsage { return r.Usage },
 		func(r domain.ContextualSuggestion) error { return validateContextual(normalizeContextual(r), known) })
 	if err != nil {
@@ -191,12 +211,13 @@ func call[T any](
 	ctx context.Context,
 	s *AssistantService,
 	operation string,
+	timeout time.Duration,
 	draft domain.Draft,
 	do func(context.Context, domain.Draft) (T, error),
 	usageOf func(T) domain.AssistantUsage,
 	validate func(T) error,
 ) (T, error) {
-	ctx, cancel := context.WithTimeout(ctx, s.timeout)
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
 	start := s.now()

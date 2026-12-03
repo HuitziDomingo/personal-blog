@@ -50,6 +50,14 @@ func (c Config) Warnings() []string {
 		warnings = append(warnings, "GEMINI_API_KEY is set but ASSISTANT_ENABLED is not true: the writing assistant responds 503 and the key is not used")
 	}
 
+	if c.Assistant.Enabled && c.Assistant.GeminiFallbackModel != "" && c.Assistant.GeminiFallbackModel == c.Assistant.GeminiModel {
+		warnings = append(warnings, "GEMINI_FALLBACK_MODEL is the same as GEMINI_MODEL: the writing assistant has no fallback; use a different model or leave it empty")
+	}
+
+	if c.Assistant.Enabled && c.Assistant.ImproveTimeout < c.Assistant.Timeout {
+		warnings = append(warnings, fmt.Sprintf("ASSISTANT_IMPROVE_TIMEOUT_SECONDS (%s) is shorter than ASSISTANT_TIMEOUT_SECONDS (%s): improve writing generates the whole post and is the slowest operation", c.Assistant.ImproveTimeout, c.Assistant.Timeout))
+	}
+
 	if c.Files.Store == FilesStoreLocal && c.GinMode == GinModeRelease {
 		warnings = append(warnings, "FILES_STORE=local in release mode: the API serves uploaded files from its own origin under /media/; production uses the storage bucket")
 	}
