@@ -67,7 +67,7 @@ describe('CommentList: solo texto (ADR-022, punto 2)', () => {
 
 describe('CommentsClient', () => {
   const out = markup(
-    <CommentsClient apiBaseUrl="http://api.test" slug="mi-post">
+    <CommentsClient apiBaseUrl="http://api.test" slug="mi-post" aiModeration>
       <p>lista</p>
     </CommentsClient>,
   );
@@ -99,6 +99,26 @@ describe('CommentsClient', () => {
     expect(out).toContain('no incluyas datos personales');
   });
 
+  it('con la moderación con IA apagada, el aviso dice que León revisa y no menciona IA ni Google', () => {
+    const off = markup(
+      <CommentsClient apiBaseUrl="http://api.test" slug="mi-post" aiModeration={false}>
+        <p>lista</p>
+      </CommentsClient>,
+    );
+
+    expect(off).toContain('León revisa cada comentario antes de publicarlo');
+    expect(off).not.toMatch(/Gemini|Google|\bIA\b|plan gratuito/);
+    expect(off.indexOf('León revisa')).toBeLessThan(off.indexOf('Enviar comentario'));
+    expect(off).toContain('Reglas de los comentarios');
+  });
+
+  it('con la moderación con IA encendida, el aviso nombra a Gemini y a Google', () => {
+    expect(out).toContain('modelo de IA (Gemini)');
+    expect(out).toContain('Se envía a');
+    expect(out).toContain('Google');
+    expect(out).not.toContain('León revisa');
+  });
+
   it('la lista del servidor llega como children', () => {
     expect(out).toContain('<p>lista</p>');
   });
@@ -112,12 +132,30 @@ describe('CommentsSection', () => {
     expect(out).toContain('Enviar comentario');
   });
 
+  function page(aiModeration: boolean) {
+    return { items: [comment('a')], total: 1, limit: 100, offset: 0, aiModeration };
+  }
+
   it('el total de aprobados en el título', () => {
-    const out = markup(
-      <CommentsSection slug="mi-post" apiBaseUrl="http://api.test" comments={{ items: [comment('a')], total: 1, limit: 100, offset: 0 }} />,
-    );
+    const out = markup(<CommentsSection slug="mi-post" apiBaseUrl="http://api.test" comments={page(false)} />);
 
     expect(out).toMatch(/Comentarios[\s\S]*\(1\)/);
+  });
+
+  it.each([
+    [false, 'León revisa cada comentario', 'Gemini'],
+    [true, 'Gemini', 'León revisa cada comentario'],
+  ])('el aviso sigue a aiModeration=%s de la API', (aiModeration, shown, hidden) => {
+    const out = markup(<CommentsSection slug="mi-post" apiBaseUrl="http://api.test" comments={page(aiModeration)} />);
+
+    expect(out).toContain(shown);
+    expect(out).not.toContain(hidden);
+  });
+
+  it('sin respuesta de la API, el aviso menciona la IA por si acaso', () => {
+    const out = markup(<CommentsSection slug="mi-post" apiBaseUrl="http://api.test" comments={null} />);
+
+    expect(out).toContain('Gemini');
   });
 });
 

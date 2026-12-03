@@ -186,6 +186,16 @@ func newModeratedCommentService(enabled bool, moderation *ModerationService) (*C
 	return NewCommentService(repository, posts, moderation, enabled, func() time.Time { return commentNow }), repository
 }
 
+// AIModeration sigue a COMMENTS_MODERATION_ENABLED: sin moderador es false.
+func TestAIModerationFollowsTheModerator(t *testing.T) {
+	withoutModeration, _ := newTestCommentService(true)
+	assert.False(t, withoutModeration.AIModeration())
+
+	moderation, _ := newTestModeration(t, &fakeModerator{}, time.Second)
+	withModeration, _ := newModeratedCommentService(true, moderation)
+	assert.True(t, withModeration.AIModeration())
+}
+
 func TestSubmitSavesAPendingCommentWithoutAnalysis(t *testing.T) {
 	comments, repository := newTestCommentService(true)
 

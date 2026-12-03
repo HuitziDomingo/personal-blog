@@ -243,7 +243,8 @@ paths:
         Solo los comentarios aprobados de un post publicado, del más antiguo al
         más reciente, sin datos de moderación. Una respuesta tiene `parentId`
         y solo aparece si su comentario padre está aprobado; `total` cuenta lo
-        mismo que se lista.
+        mismo que se lista. `aiModeration` dice si un modelo de IA analiza los
+        comentarios nuevos, para el aviso del formulario.
       security: []
       parameters:
         - $ref: "#/components/parameters/Limit"
@@ -1981,8 +1982,14 @@ components:
 
     PublicCommentPage:
       type: object
-      required: [items, total, limit, offset]
+      required: [items, total, limit, offset, aiModeration]
       properties:
+        aiModeration:
+          type: boolean
+          description: >-
+            true si un modelo de IA (Gemini) analiza cada comentario antes de
+            la revisión del autor (COMMENTS_MODERATION_ENABLED). La web ajusta
+            con esto el aviso del formulario.
         items:
           type: array
           items:

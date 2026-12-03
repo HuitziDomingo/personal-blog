@@ -156,10 +156,11 @@ export function createPostsApi(deps: ApiDeps): PostsApi {
    * Los comentarios aprobados de un post publicado (ADR-022, punto 6), con la
    * misma caché de Next que el post. Una sola página de 100: más que eso en un
    * post es improbable, y el total permite decir cuántos quedan fuera. Un 404
-   * (post no publicado) da una página vacía.
+   * (post no publicado) da una página vacía, que no sabe si la moderación con
+   * IA está encendida: dice que sí, para que el aviso avise de más.
    */
   async function approvedComments(slug: string): Promise<PublicCommentPage> {
-    const empty: PublicCommentPage = { items: [], total: 0, limit: MAX_LIMIT, offset: 0 };
+    const empty: PublicCommentPage = { items: [], total: 0, limit: MAX_LIMIT, offset: 0, aiModeration: true };
     if (!isValidSlug(slug) || deps.baseUrl === null) {
       return empty;
     }
