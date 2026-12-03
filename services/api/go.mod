@@ -20,7 +20,7 @@ require (
 	golang.org/x/text v0.44.0
 	golang.org/x/time v0.16.0
 	google.golang.org/api v0.316.0
-	google.golang.org/genai v1.79.1
+	google.golang.org/genai v1.77.0
 )
 
 require (
