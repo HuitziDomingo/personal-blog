@@ -239,6 +239,7 @@ Los valores de producción son los previstos; el despliegue está pendiente (BLO
 | `make api-test-integration` | Levanta MongoDB y corre los tests de `internal/repository` y de `cmd/reset-admin-password` contra él |
 | `make api-moderation-samples` | Corre los comentarios de ejemplo de la moderación contra Gemini real (`gemini-3.6-flash`). Gasta cuota: nunca en CI |
 | `make api-migrate-covers` | Asigna la portada a los 2 posts migrados (`arreglos` y `backend-api`). Pide `MIGRATE_MONGO_URI` en el entorno (nunca la toma de `.env`), `MIGRATE_DB` y `SITE_URL`; `DRY_RUN=1` solo informa. Idempotente. Ver «Portadas de los posts migrados» |
+| `make api-migrate-inline-images` | Copia al bucket las imágenes en línea de los posts que apuntan a `/img/...` de la web y reescribe sus URLs (BLOG-181). Pide `MIGRATE_MONGO_URI` en el entorno (nunca de `.env`), `MIGRATE_DB` y `BUCKET`; sube con tu sesión de `gcloud`. Simulacro salvo con `DRY_RUN=0` |
 | `make prod-migrate-content` | Copia los posts de Mongo local a otra base (Atlas) y sus portadas de `FILES_LOCAL_DIR` al bucket, con las URLs reescritas (BLOG-159). Pide `TARGET_MONGO_URI` en el entorno (nunca de `.env`), `TARGET_DB` y `TARGET_BUCKET`; simulacro salvo con `DRY_RUN=0`. `SLUGS` y `STATUSES` eligen los posts. Idempotente. Lo corre León: ver «Migrar el contenido local a producción» |
 | `make reset-admin-password` | Restablece la contraseña de un admin y revoca todas sus sesiones (ADR-032, BLOG-163). Lee el email y la contraseña nueva de la terminal sin eco (nunca por argumento ni variable de entorno) y no arranca con stdin en tubería. Pide `TARGET_MONGO_URI` en el entorno (nunca de `.env`) y `TARGET_DB`; simulacro salvo con `DRY_RUN=0`. Procedimiento: [runbook de recuperación](runbooks/recuperar-acceso-admin.md) |
 | `make api-import-old-posts` | Importa los 2 posts de la web anterior (`docs/web/posts-migrados/`) al Mongo local de `.env`, publicados con sus fechas originales y con la portada en `FILES_LOCAL_DIR` (BLOG-076). Autor: `INITIAL_ADMIN_EMAIL` de `.env`, o `AUTHOR_ID`. Simulacro salvo con `DRY_RUN=0`. Idempotente; rechaza una URI que no sea de esta máquina. Ver «Portadas de los posts migrados» |
@@ -855,6 +856,24 @@ Los 2 artículos de `docs/web/posts-migrados/` usan como portada la imagen que y
 
   Y lo mismo sin `DRY_RUN=1`.
 - **Ojo:** la web solo muestra portadas bajo `COVER_IMAGES_BASE_URL` (el bucket). Para que muestre estas, que están en su propio origen, la web tiene que aceptar también `/img/blog/` (pendiente en el PR de la web).
+
+### Imágenes en línea de los posts migrados
+
+`backend-api` trae de la web anterior 4 imágenes con rutas del sitio (`![…](/img/blog/init.webp)`). En `huitzi.xyz` cargan, porque `apps/web/public/img/blog/` las sirve, pero en el admin la ruta resuelve a `admin.huitzi.xyz/img/blog/…`, que responde el `index.html` de la SPA, y la vista previa muestra el texto alternativo (BLOG-181). `make api-migrate-inline-images` las pasa al bucket:
+
+- **Qué toca:** solo imágenes (Markdown `![…](…)` y `<img src>`) con una ruta absoluta del sitio (`/…`), sin host, consulta ni ancla. Un link con la misma ruta, una URL con host o una ruta relativa (`img/…`) no cambian.
+- **Clave:** `posts/<id del post>/<24 hex del SHA-256>.<ext>`, con el mismo `Content-Type`, `Cache-Control` inmutable y `Content-Disposition: inline` que las portadas. Comprueba que el contenido del archivo coincida con su extensión.
+- **Idempotente y sin escrituras a medias:** si falta un archivo en `apps/web/public`, no sube ni escribe nada. Sube con `--no-clobber` y reescribe el contenido solo si no cambió desde que lo leyó (si lo editaste mientras corría, no lo pisa: vuelve a correrlo). No cambia `updated_at`. Una segunda corrida dice «nada que hacer».
+- **Prueba en local sin GCS:** `go run ./cmd/migrate-inline-images ... -target-files-dir <dir> -dry-run=false` copia a un directorio en lugar del bucket.
+- **En producción** (León, a mano; ver el paso 12 del runbook):
+
+  ```sh
+  MIGRATE_MONGO_URI="$(gcloud secrets versions access latest --secret=mongo-uri)" \
+    make api-migrate-inline-images MIGRATE_DB=personal_blog BUCKET=<FILES_BUCKET>
+  ```
+
+  Revisa el simulacro y repite con `DRY_RUN=0`.
+- **RAG:** el índice guarda el texto con las URLs viejas; no afecta a las respuestas, pero *Ajustes → Reindexar todo* lo deja al día.
 
 ## Comentarios
 
