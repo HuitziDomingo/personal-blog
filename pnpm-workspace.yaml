@@ -21,6 +21,18 @@ overrides:
   "axios@>=1.0.0 <1.20.0": 1.20.0
   "form-data@>=4.0.0 <4.0.6": 4.0.6
   "js-yaml@>=4.0.0 <4.3.2": 4.3.2
+  # BLOG-183. @usebruno/js 0.55.0 pide uuid ^10 (GHSA-w5hq-g745-h8pq) y
+  # @usebruno/cli 4.3.0 pide csv-parse ^5 (GHSA-8cw4-87c7-c6xx); no hay parche
+  # en esas líneas. Las dos versiones siguen exponiendo CommonJS.
+  "uuid@<11.1.1": 11.1.1
+  "csv-parse@<7.0.2": 7.0.3
+  # BLOG-183. Estos dos sí llegan al admin servido (editor @milkdown/crepe).
+  # crepe 7.23.0 quedó resuelto con dompurify 3.4.17 (GHSA-qm7q-q8h9-jg8q);
+  # 3.5.0 es la que ya usa packages/markdown.
+  "dompurify@<3.4.18": 3.5.0
+  # micromark-extension-math 3.1.0 (vía remark-math, en crepe) pide katex
+  # ^0.16 (GHSA-238p-pmpm-9mq7). 0.19.1 es la que crepe ya usa directamente.
+  "katex@>=0.11.0 <0.18.2": 0.19.1
 
 # Dependencias cuyo script de instalación no se ejecuta, y pnpm deja de avisar.
 # lmdb es una caché opcional de @angular/build y ya trae binarios precompilados
