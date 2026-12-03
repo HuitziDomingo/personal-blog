@@ -1031,9 +1031,11 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
-        /** @description El asistente está desactivado (ASSISTANT_ENABLED=false), el proveedor falló o agotó su cuota, o devolvió una sugerencia que no cumple las reglas. `detail` dice cuál. */
+        /** @description El asistente está desactivado (ASSISTANT_ENABLED=false), el proveedor falló o agotó su cuota, o devolvió una sugerencia que no cumple las reglas. `detail` dice cuál. Un 503 del proveedor o un error de red transitorio ya se reintentó dentro del timeout (ADR-033). */
         AssistantUnavailable: {
             headers: {
+                /** @description Solo cuando el proveedor agotó su cuota (429) y dijo cuándo volver a intentar: segundos de espera, redondeados hacia arriba. Se expone a los orígenes permitidos con Access-Control-Expose-Headers. */
+                "Retry-After"?: number;
                 [name: string]: unknown;
             };
             content: {
@@ -1043,6 +1045,8 @@ export interface components {
         /** @description La generación de portadas está desactivada (`detail`: "image generation is disabled"), se agotó la cuota diaria del proveedor ("image generation quota exhausted, try again tomorrow"), el proveedor falló, agotó su tiempo o devolvió una imagen inválida ("image generation is unavailable, try again later"), o no se pudo guardar la portada ("cover storage is unavailable, try again later"). La vista previa también puede responder con los 503 del asistente, que propone el tema. */
         ImagesUnavailable: {
             headers: {
+                /** @description Solo cuando el proveedor de texto (Gemini) agotó su cuota (429) y dijo cuándo volver a intentar: segundos de espera, redondeados hacia arriba (ADR-033). Se expone a los orígenes permitidos con Access-Control-Expose-Headers. */
+                "Retry-After"?: number;
                 [name: string]: unknown;
             };
             content: {
@@ -1070,6 +1074,8 @@ export interface components {
         /** @description El RAG está desactivado (`detail`: "rag is disabled"), o el proveedor de embeddings o el asistente fallaron, agotaron su cuota o devolvieron una salida inválida. `detail` dice cuál. */
         RagUnavailable: {
             headers: {
+                /** @description Solo cuando el proveedor de texto (Gemini) agotó su cuota (429) y dijo cuándo volver a intentar: segundos de espera, redondeados hacia arriba (ADR-033). Se expone a los orígenes permitidos con Access-Control-Expose-Headers. */
+                "Retry-After"?: number;
                 [name: string]: unknown;
             };
             content: {

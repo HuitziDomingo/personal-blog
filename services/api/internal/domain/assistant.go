@@ -3,6 +3,7 @@ package domain
 import (
 	"context"
 	"errors"
+	"time"
 )
 
 // Errores del asistente de escritura (ADR-021). Los tres se responden con 503:
@@ -20,6 +21,18 @@ var (
 	// sugerencia que no cumple las reglas de un post.
 	ErrAssistantInvalidOutput = errors.New("writing assistant returned an invalid suggestion")
 )
+
+// ProviderRetryAfterError es un ErrAssistantUnavailable por cuota en que el
+// proveedor dijo cuándo volver a intentar (ADR-033, punto 3). No se reintenta:
+// la API lo devuelve al cliente en la cabecera Retry-After.
+type ProviderRetryAfterError struct {
+	Err        error
+	RetryAfter time.Duration
+}
+
+func (e *ProviderRetryAfterError) Error() string { return e.Err.Error() }
+
+func (e *ProviderRetryAfterError) Unwrap() error { return e.Err }
 
 // Draft es lo único que se envía al proveedor: el título y el contenido de un
 // borrador. Nunca datos de usuarios, secretos ni otros posts (ADR-021).

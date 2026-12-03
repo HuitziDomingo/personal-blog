@@ -1,5 +1,5 @@
 # ADR-027: RAG sobre los Posts del Autor para el Asistente de Escritura
-* Estado: Aprobado
+* Estado: Aprobado — punto 10 parcialmente reemplazado por ADR-033 (reintentos acotados)
 * Fecha: 2026-11-19
 * Autor: León Nieves Huitzitzili Domingo
 * Complementa: ADR-021 (asistente de escritura y puerto de proveedor) y ADR-019 (servidor MCP)

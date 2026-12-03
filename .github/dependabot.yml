@@ -15,6 +15,12 @@ updates:
     open-pull-requests-limit: 5
     cooldown:
       default-days: 7
+    ignore:
+      # Desde 1.79 el SDK usa v1 en lugar de v1beta por defecto y rompió main
+      # (#188). Se quita al retomarlo en BLOG-176 (#196).
+      - dependency-name: google.golang.org/genai
+        versions:
+          - ">=1.78.0"
     commit-message:
       prefix: chore(deps)
     groups:
@@ -41,6 +47,11 @@ updates:
       - dependency-name: typescript
         update-types:
           - version-update:semver-major
+      # 4.4 cambia la carpeta de salida de bru import y rompió main (#190). Se
+      # quita al retomarlo en BLOG-177 (#197).
+      - dependency-name: "@usebruno/cli"
+        versions:
+          - ">=4.4.0"
     commit-message:
       prefix: chore(deps)
     groups:

@@ -778,7 +778,8 @@ Las tres reciben `{ "title", "content" }`: hasta 200 y 50 000 caracteres. Solo e
   - `alt`: de 1 a 250 caracteres (los lectores de pantalla leen bien unos 125); lo mismo, más `" ¿ ? ¡ ! « » ’ “ ” – — / % &`.
   - Ningún otro carácter: ni saltos de línea, tabuladores o caracteres de control, ni otros espacios (no separable, de ancho cero), ni emojis, ni símbolos de Markdown o HTML (`#`, `*`, `<`, `[`, `{`, `` ` ``). Si el modelo devuelve algo así, responde 503 por sugerencia inválida y el log dice el campo y el código del carácter (por ejemplo `U+000A`), nunca el texto.
   - Usa el mismo `ASSISTANT_ENABLED`, timeout, nivel de razonamiento, límite de salida y bucket por usuario que las otras dos.
-- **Errores:** todos responden 503 con problem+json, sin reintentos y con el `detail` en inglés:
+- **Reintentos (ADR-033):** el adaptador de Gemini reintenta un `503` o un error de red transitorio hasta 2 veces, a ~1 s y ~3 s con jitter, sin pasarse del timeout de la operación. Nunca reintenta un `429` ni otro 4xx. Cada reintento deja un log con el número de intento (`gemini call failed, retrying`), sin el contenido. Aplica también a la moderación, a la idea de la portada y al RAG; la imagen de Cloudflare no se reintenta.
+- **Errores:** todos responden 503 con problem+json y el `detail` en inglés. Con la cuota agotada, si Gemini dice cuándo volver, la respuesta lleva `Retry-After` en segundos:
   - asistente apagado: `writing assistant is disabled`;
   - el proveedor falló, venció el timeout o se agotó la cuota: `writing assistant is unavailable, try again later`;
   - el modelo respondió algo que no cumple las reglas: `writing assistant returned an invalid suggestion, try again`.
@@ -869,7 +870,7 @@ ADR-022. Los lectores comentan los posts publicados sin cuenta, y nada se public
 - **Producción:** se encienden y se apagan con el paso 20 del [runbook de despliegue](runbooks/despliegue.md), primero la API y después la web. Antes hace falta `TRUSTED_PROXIES`: sin ella, detrás de Cloud Run todos los lectores comparten un mismo cupo de 3 comentarios cada 10 minutos, y la API lo avisa al arrancar.
 - **Moderación con LLM (BLOG-091):** con `COMMENTS_MODERATION_ENABLED=true`, el envío pide a Gemini una sugerencia antes de guardar: `verdict` (`approve`, `reject` o `review`), `category` (`none`, `spam`, `abuse`, `off_topic`, `prompt_injection` o `personal_data`) y `reason`, una frase corta. Se guarda en `moderation`.
   - **Nunca publica:** el comentario queda `pending` diga lo que diga el modelo. `prompt_injection` y `personal_data` se guardan siempre como `review`.
-  - **Si falla:** con un error, una salida inválida o el timeout (10 s, sin reintentos), el comentario se guarda sin `moderation` y el log dice la causa, nunca el texto del comentario.
+  - **Si falla:** con un error, una salida inválida o el timeout (10 s en total, con los reintentos de ADR-033 dentro), el comentario se guarda sin `moderation` y el log dice la causa, nunca el texto del comentario.
   - **Datos al modelo:** solo el título del post, el nombre y el texto, como JSON separado de las instrucciones. El puerto es `domain.CommentModerator`; el adaptador es el mismo de Gemini del asistente, con su propio modelo (`gemini-3.6-flash`) y límite de salida (512).
   - **Calidad con el modelo real:** `internal/assistant/gemini/testdata/moderation_samples.json` tiene comentarios de ejemplo con su categoría esperada. Nunca corre en CI; para revisarlo a mano, con `GEMINI_API_KEY` en `.env`:
 
