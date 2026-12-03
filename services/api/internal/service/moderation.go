@@ -17,7 +17,7 @@ import (
 const MaxModerationReasonLength = 300
 
 // ModerationService aplica las reglas de la moderación con LLM (ADR-022,
-// puntos 4 y 5) sobre un clasificador: timeout por llamada, sin reintentos,
+// puntos 4 y 5) sobre un clasificador: timeout total por llamada (los reintentos de ADR-033 caben dentro),
 // validación de la salida, revisión humana obligatoria para prompt_injection y
 // personal_data, y un log por llamada sin el texto del comentario.
 type ModerationService struct {

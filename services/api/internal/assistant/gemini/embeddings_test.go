@@ -84,6 +84,7 @@ func newTestEmbedder(t *testing.T, fake *fakeEmbeddings, model string) *Embedder
 		Model:      model,
 		BaseURL:    fake.server.URL + "/",
 		HTTPClient: fake.server.Client(),
+		retry:      fastRetries(),
 	})
 	require.NoError(t, err)
 
