@@ -12,7 +12,8 @@
     "start": "next start --port 3000",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "check:runtime": "node scripts/check-vercel-runtime.ts"
   },
   "dependencies": {
     "@chakra-ui/react": "3.38.0",

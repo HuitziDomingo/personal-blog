@@ -248,6 +248,7 @@ Los valores de producción son los previstos; el despliegue está pendiente (BLO
 | `make web-dev` | Levanta `apps/web` con `next dev` en `http://localhost:3000`; con `WEB_API_BASE_URL=<origen>` usa otra API |
 | `make web-build` | Build de producción de la web contra la API local (o `WEB_API_BASE_URL`) |
 | `make web-start` | Sirve el build de producción de la web en `http://localhost:3000`, con ISR y cabeceras |
+| `make web-runtime-check` | Sobre el build de la web, renderiza un post en el servidor como en Vercel (`--no-experimental-require-module`) contra una API falsa; falla si un módulo del render no carga o el HTML no sale sanitizado |
 | `make web-lint` | ESLint de la web |
 | `make web-typecheck` | `tsc --noEmit` de la web |
 | `make web-test` | Tests de la web con Vitest |
@@ -350,6 +351,7 @@ El sitio público ([ADR-017](adr/017-arquitectura-de-la-web-publica-nextjs.md)):
 make web-dev        # next dev en http://localhost:3000, contra la API de make api-run
 make web-build      # build de producción contra la API local (WEB_API_BASE_URL=<origen> para otra)
 make web-start      # sirve ese build: reproduce el ISR y las cabeceras de producción
+make web-runtime-check  # sobre ese build: renderiza un post como en Vercel, sin require de ESM
 make web-lint       # ESLint con typescript-eslint estricto
 make web-typecheck  # tsc --noEmit
 make web-test       # Vitest de lib/

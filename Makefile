@@ -2,7 +2,7 @@ API_DIR := services/api
 # Swagger UI para ver el contrato en local; fijada por tag y digest.
 SWAGGER_UI_IMAGE := swaggerapi/swagger-ui:v5.33.3@sha256:b26661cd754a7efbb2e1aab419ffb5603320d8f35f0bd086d1d7506e23934d23
 
-.PHONY: web-dev web-lint web-typecheck web-test web-build web-start e2e e2e-clean admin-dev admin-lint admin-test admin-build admin-preview admin-csp-test api-run api-watch api-test api-test-integration api-moderation-samples api-rag-eval api-cover-sample api-migrate-covers prod-migrate-content reset-admin-password api-import-old-posts api-lint api-build mcp-build api-docker-build api-docs api-flows generate db-up db-down db-logs db-reset docs-architecture
+.PHONY: web-dev web-lint web-typecheck web-test web-build web-start web-runtime-check e2e e2e-clean admin-dev admin-lint admin-test admin-build admin-preview admin-csp-test api-run api-watch api-test api-test-integration api-moderation-samples api-rag-eval api-cover-sample api-migrate-covers prod-migrate-content reset-admin-password api-import-old-posts api-lint api-build mcp-build api-docker-build api-docs api-flows generate db-up db-down db-logs db-reset docs-architecture
 
 api-run:
 	@test -f .env || { echo "Falta .env: copia .env.example a .env"; exit 1; }
@@ -133,6 +133,11 @@ web-build:
 
 web-start:
 	API_BASE_URL=$(or $(WEB_API_BASE_URL),http://localhost:8080) pnpm --filter @personal-blog/web start
+
+# Sobre el build de web-build: renderiza un post con el runtime de Vercel
+# (require de ESM desactivado) contra una API falsa. Lo corre el CI.
+web-runtime-check:
+	pnpm --filter @personal-blog/web check:runtime
 
 # Con ADMIN_API_BASE_URL=<origen> apunta el admin a otra API; sin ella usa el
 # define de development en angular.json.

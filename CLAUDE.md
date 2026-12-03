@@ -46,6 +46,7 @@ No inventes comandos. Cuando exista uno real, sustituye su TODO.
 - Levantar el admin: `make admin-dev`
 - Levantar la web: `make web-dev` (puerto 3000)
 - Build de la web y servirlo con ISR: `make web-build` y `make web-start`
+- Render de un post con el runtime de Vercel, sobre ese build: `make web-runtime-check`
 - Lint y tipos de web: `make web-lint` y `make web-typecheck`
 - Tests de web: `make web-test`
 - Build del admin: `make admin-build`
