@@ -28,6 +28,8 @@ type fakeProvider struct {
 	err    error
 	// block hace que la llamada espere a que venza el contexto.
 	block bool
+	// deadline es el plazo del contexto de la última llamada.
+	deadline time.Time
 }
 
 var _ domain.WritingAssistant = (*fakeProvider)(nil)
@@ -70,6 +72,7 @@ func (f *fakeProvider) ImproveWithContext(ctx context.Context, draft domain.Draf
 }
 
 func (f *fakeProvider) wait(ctx context.Context) error {
+	f.deadline, _ = ctx.Deadline()
 	if !f.block {
 		return nil
 	}
@@ -100,6 +103,42 @@ func TestNewAssistantServiceRejectsMissingProviderOrTimeout(t *testing.T) {
 
 	_, err = NewAssistantService(&fakeProvider{}, 0, slog.Default(), time.Now)
 	require.Error(t, err)
+
+	_, err = NewAssistantService(&fakeProvider{}, time.Second, slog.Default(), time.Now, WithImproveWritingTimeout(0))
+	require.Error(t, err)
+}
+
+// «Mejorar redacción» genera el post completo y tiene su propio timeout
+// (ADR-034, punto 4); las demás operaciones siguen con el general.
+func TestImproveWritingHasItsOwnTimeout(t *testing.T) {
+	provider := &fakeProvider{
+		improved: domain.ImprovedWriting{Content: "Texto", Usage: testUsage},
+		metadata: domain.MetadataSuggestion{Title: "Título", Excerpt: "Extracto", Tags: []string{"go"}},
+	}
+	assistant, err := NewAssistantService(provider, 30*time.Second, slog.Default(), time.Now, WithImproveWritingTimeout(90*time.Second))
+	require.NoError(t, err)
+
+	start := time.Now()
+	_, err = assistant.ImproveWriting(t.Context(), testDraft)
+	require.NoError(t, err)
+	assert.WithinDuration(t, start.Add(90*time.Second), provider.deadline, time.Second)
+
+	start = time.Now()
+	_, err = assistant.SuggestMetadata(t.Context(), testDraft)
+	require.NoError(t, err)
+	assert.WithinDuration(t, start.Add(30*time.Second), provider.deadline, time.Second)
+}
+
+func TestImproveWritingTimeoutDefaultsToTheGeneralOne(t *testing.T) {
+	provider := &fakeProvider{improved: domain.ImprovedWriting{Content: "Texto", Usage: testUsage}}
+	assistant, logs := newTestAssistant(t, provider, 30*time.Second)
+
+	start := time.Now()
+	_, err := assistant.ImproveWriting(t.Context(), testDraft)
+
+	require.NoError(t, err)
+	assert.NotEmpty(t, logs.String())
+	assert.WithinDuration(t, start.Add(30*time.Second), provider.deadline, time.Second)
 }
 
 func TestDisabledAssistantNeverCallsAProvider(t *testing.T) {

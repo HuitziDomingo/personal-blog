@@ -4,7 +4,13 @@ import { TestBed } from '@angular/core/testing';
 import { firstValueFrom, Observable } from 'rxjs';
 
 import { API_BASE_URL } from '../config/api-config';
-import { ASSISTANT_CLIENT_TIMEOUT_MS, HttpWritingAssistant, MAX_ASSISTANT_CONTENT, provideHttpWritingAssistant } from './http-writing-assistant';
+import {
+  ASSISTANT_CLIENT_TIMEOUT_MS,
+  HttpWritingAssistant,
+  IMPROVE_WRITING_CLIENT_TIMEOUT_MS,
+  MAX_ASSISTANT_CONTENT,
+  provideHttpWritingAssistant,
+} from './http-writing-assistant';
 import { AssistantError, DraftInput, WritingAssistant } from './writing-assistant';
 
 const API = 'http://api.test';
@@ -126,11 +132,29 @@ describe('HttpWritingAssistant', () => {
     it('una respuesta lenta pero a tiempo llega igual', async () => {
       const { assistant, httpMock } = setup();
 
-      const result = firstValueFrom(assistant.improveWriting(draft));
+      const result = firstValueFrom(assistant.suggestMetadata(draft));
       await vi.advanceTimersByTimeAsync(ASSISTANT_CLIENT_TIMEOUT_MS - 1);
-      httpMock.expectOne(IMPROVE).flush({ content: 'a tiempo' });
+      httpMock.expectOne(METADATA).flush({ title: 'Hola', excerpt: 'Extracto', tags: ['go'] });
 
-      expect(await result).toBe('a tiempo');
+      expect((await result).title).toBe('Hola');
+    });
+
+    it('«Mejorar redacción» espera más: genera el post completo (ADR-034)', async () => {
+      const { assistant, httpMock } = setup();
+      // Más que lo que espera la API: 90 s de su timeout propio y 10 s de margen.
+      expect(IMPROVE_WRITING_CLIENT_TIMEOUT_MS).toBeGreaterThan(100_000);
+
+      const slow = firstValueFrom(assistant.improveWriting(draft));
+      await vi.advanceTimersByTimeAsync(IMPROVE_WRITING_CLIENT_TIMEOUT_MS - 1);
+      httpMock.expectOne(IMPROVE).flush({ content: 'a tiempo' });
+      expect(await slow).toBe('a tiempo');
+
+      const late = failure(assistant.improveWriting(draft));
+      const request = httpMock.expectOne(IMPROVE);
+      await vi.advanceTimersByTimeAsync(IMPROVE_WRITING_CLIENT_TIMEOUT_MS);
+      const error = await late;
+      expect(request.cancelled).toBe(true);
+      expect(error).toBeInstanceOf(AssistantError);
     });
   });
 

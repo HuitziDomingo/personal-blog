@@ -66,6 +66,10 @@ func newRetryTransport(base http.RoundTripper, policy retryPolicy) *retryTranspo
 func (t *retryTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	ctx := req.Context()
 	attempts := len(t.policy.backoffs) + 1
+	// La llamada al modelo de respaldo es un solo intento (ADR-034).
+	if ctx.Value(noRetriesKey{}) != nil {
+		attempts = 1
+	}
 
 	for attempt := 1; ; attempt++ {
 		try, err := t.request(req, attempt)

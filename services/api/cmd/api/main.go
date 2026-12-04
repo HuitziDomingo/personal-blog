@@ -144,8 +144,9 @@ func run(logger *slog.Logger) error {
 		WriteDeadlines: handler.WriteDeadlines{
 			// «Mejorar con contexto» genera el embedding de la consulta y
 			// después llama al asistente.
-			Assistant: cfg.Assistant.Timeout + cfg.RAG.EmbedTimeout,
-			Reindex:   cfg.RAG.ReindexTimeout,
+			Assistant:      cfg.Assistant.Timeout + cfg.RAG.EmbedTimeout,
+			ImproveWriting: cfg.Assistant.ImproveTimeout,
+			Reindex:        cfg.RAG.ReindexTimeout,
 		},
 		// La vista previa espera a Gemini y después al generador.
 		CoverPreviewTimeout: cfg.Assistant.Timeout + cfg.Images.Timeout,
@@ -225,6 +226,7 @@ func newAssistant(ctx context.Context, cfg config.Assistant, logger *slog.Logger
 	provider, err := gemini.New(ctx, gemini.Config{
 		APIKey:          cfg.GeminiAPIKey.Reveal(),
 		Model:           cfg.GeminiModel,
+		FallbackModel:   cfg.GeminiFallbackModel,
 		ThinkingLevel:   cfg.ThinkingLevel,
 		MaxOutputTokens: cfg.MaxOutputTokens,
 	})
@@ -232,14 +234,17 @@ func newAssistant(ctx context.Context, cfg config.Assistant, logger *slog.Logger
 		return nil, fmt.Errorf("create writing assistant: %w", err)
 	}
 
-	assistant, err := service.NewAssistantService(provider, cfg.Timeout, logger, time.Now)
+	assistant, err := service.NewAssistantService(provider, cfg.Timeout, logger, time.Now,
+		service.WithImproveWritingTimeout(cfg.ImproveTimeout))
 	if err != nil {
 		return nil, fmt.Errorf("create writing assistant: %w", err)
 	}
 
 	slog.Info("writing assistant enabled",
 		"model", cfg.GeminiModel,
+		"fallback_model", cfg.GeminiFallbackModel,
 		"timeout", cfg.Timeout,
+		"improve_timeout", cfg.ImproveTimeout,
 		"thinking_level", cfg.ThinkingLevel,
 		"max_output_tokens", cfg.MaxOutputTokens,
 	)
@@ -379,7 +384,8 @@ func waitForIndexing(ctx context.Context, rag *service.RAGService) {
 
 // newModeration arma el clasificador de comentarios sobre Gemini, con el mismo
 // nivel de razonamiento que el asistente y su propio límite de salida, o nil si
-// COMMENTS_MODERATION_ENABLED no es true (ADR-022).
+// COMMENTS_MODERATION_ENABLED no es true (ADR-022). Usa el mismo modelo de
+// respaldo que el asistente (ADR-034, punto 1).
 func newModeration(ctx context.Context, cfg config.Config, logger *slog.Logger) (*service.ModerationService, error) {
 	if !cfg.Comments.ModerationEnabled {
 		return nil, nil
@@ -388,6 +394,7 @@ func newModeration(ctx context.Context, cfg config.Config, logger *slog.Logger) 
 	provider, err := gemini.New(ctx, gemini.Config{
 		APIKey:          cfg.Comments.GeminiAPIKey.Reveal(),
 		Model:           cfg.Comments.ModerationModel,
+		FallbackModel:   cfg.Assistant.GeminiFallbackModel,
 		ThinkingLevel:   cfg.Assistant.ThinkingLevel,
 		MaxOutputTokens: cfg.Comments.ModerationMaxOutputTokens,
 	})
@@ -402,6 +409,7 @@ func newModeration(ctx context.Context, cfg config.Config, logger *slog.Logger) 
 
 	slog.Info("comment moderation enabled",
 		"model", cfg.Comments.ModerationModel,
+		"fallback_model", cfg.Assistant.GeminiFallbackModel,
 		"timeout", cfg.Comments.ModerationTimeout,
 		"thinking_level", cfg.Assistant.ThinkingLevel,
 		"max_output_tokens", cfg.Comments.ModerationMaxOutputTokens,
