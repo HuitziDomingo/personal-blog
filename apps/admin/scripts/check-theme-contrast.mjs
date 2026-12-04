@@ -24,7 +24,8 @@
 //
 // Uso: node scripts/check-theme-contrast.mjs [--table | --suggest] [ruta de styles.css]
 //   --table   tabla en Markdown: fondo × modo × zona × color → contraste.
-//   --suggest el tinte mínimo de cada fondo que cumple AA, con margen.
+//   --suggest el tinte de cada fondo: el mínimo que cumple AA, con margen, más
+//             CARD_GLASS_EXTRA (BLOG-189).
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -51,6 +52,15 @@ export const CARD_GLASS_MIN_ALPHA = 0.35;
 
 /** Margen sobre el tinte mínimo que cumple AA, para --suggest. */
 const CARD_GLASS_MARGIN = 0.02;
+
+/**
+ * Tinte que se suma al mínimo con margen (BLOG-189): sobre fondos con mucho
+ * detalle, el mínimo que da AA en los extremos medidos deja ver demasiado el
+ * dibujo detrás del texto. Con tope en CARD_GLASS_MAX_ALPHA, para que la card
+ * siga siendo de vidrio.
+ */
+export const CARD_GLASS_EXTRA = 0.1;
+export const CARD_GLASS_MAX_ALPHA = 0.85;
 
 /**
  * Colores más oscuro y más claro de cada fondo, ya desenfocado, medidos con
@@ -300,7 +310,11 @@ export function cardRows({ vars, mode }, css, extremes = EXTREMES) {
   return rows;
 }
 
-/** El tinte mínimo de cada fondo de este modo que cumple AA, con margen y redondeado a 5 %. */
+/**
+ * El tinte de cada fondo de este modo: el mínimo que cumple AA, con margen y
+ * redondeado a 5 %, más CARD_GLASS_EXTRA (BLOG-189), con tope en
+ * CARD_GLASS_MAX_ALPHA.
+ */
 export function suggestCardAlphas({ vars, mode }, extremes = EXTREMES) {
   const tint = oklchToLinearSrgb(vars['--glass-tint']);
   const surfaces = cardSurfaces(vars, mode);
@@ -317,7 +331,8 @@ export function suggestCardAlphas({ vars, mode }, extremes = EXTREMES) {
       while (alpha < 1 && !passes(alpha)) {
         alpha = Math.round((alpha + 0.01) * 100) / 100;
       }
-      const suggested = Math.min(1, Math.max(CARD_GLASS_MIN_ALPHA, Math.ceil((alpha + CARD_GLASS_MARGIN) * 20) / 20));
+      const minimum = Math.min(1, Math.max(CARD_GLASS_MIN_ALPHA, Math.ceil((alpha + CARD_GLASS_MARGIN) * 20) / 20));
+      const suggested = Math.max(minimum, Math.min(CARD_GLASS_MAX_ALPHA, Math.round((minimum + CARD_GLASS_EXTRA) * 100) / 100));
       return [backdrop, { needed: alpha, suggested }];
     }),
   );

@@ -3,7 +3,21 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 import { ACCENTS } from '../src/app/core/theme/theme.ts';
-import { cardAlphas, cardRows, checks, composite, contrast, luminance, oklchAlpha, oklchToLinearSrgb, themes, variablesOf } from './check-theme-contrast.mjs';
+import {
+  CARD_GLASS_EXTRA,
+  CARD_GLASS_MAX_ALPHA,
+  cardAlphas,
+  cardRows,
+  checks,
+  composite,
+  contrast,
+  luminance,
+  oklchAlpha,
+  oklchToLinearSrgb,
+  suggestCardAlphas,
+  themes,
+  variablesOf,
+} from './check-theme-contrast.mjs';
 
 const STYLES = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
 
@@ -89,6 +103,17 @@ test('lee la opacidad de un oklch con alfa', () => {
 test('el tinte de respaldo de cada modo es el mayor de sus fondos (BLOG-143)', () => {
   for (const { fallback, backdrops } of Object.values(cardAlphas(STYLES))) {
     assert.equal(fallback, Math.max(...Object.values(backdrops)));
+  }
+});
+
+test('cada fondo usa el tinte sugerido: el mínimo con AA más 10 puntos, con tope (BLOG-189)', () => {
+  assert.equal(CARD_GLASS_EXTRA, 0.1);
+  const alphas = cardAlphas(STYLES);
+  for (const theme of themes(STYLES).themes.filter((t) => t.accent === 'neutral')) {
+    for (const [backdrop, { suggested }] of Object.entries(suggestCardAlphas(theme))) {
+      assert.equal(alphas[theme.mode].backdrops[backdrop], suggested, `${backdrop}-${theme.mode}`);
+      assert.ok(suggested <= CARD_GLASS_MAX_ALPHA);
+    }
   }
 });
 
