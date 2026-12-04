@@ -359,6 +359,16 @@ Después:
 - **RAG:** si `RAG_ENABLED=true`, entra al admin y usa *Ajustes → Reindexar todo*: el índice no se copia.
 - **Autor:** `author_id` es el id de tu administrador local, que no existe en Atlas. Ninguna regla de la API depende de él; solo se devuelve en las respuestas.
 - **Portadas de los posts de la web anterior** (`arreglos` y `backend-api`, BLOG-076): si en local apuntan a `http://localhost:3000/img/blog/...`, el comando lo reporta como problema. Excluye esos slugs con `SLUGS` y asígnales la portada en producción con `make api-migrate-covers` y `SITE_URL=https://huitzi.xyz` (ver `docs/development.md`, «Portadas de los posts migrados»).
+- **Imágenes en línea de los posts de la web anterior** (`backend-api`, BLOG-181): apuntan a `/img/blog/...`, que solo sirve `huitzi.xyz`; en la vista previa del admin se ven rotas. Pásalas al bucket (primero el simulacro, que no escribe nada):
+
+  ```sh
+  MIGRATE_MONGO_URI="$(gcloud secrets versions access latest --secret=mongo-uri)" \
+    make api-migrate-inline-images MIGRATE_DB=personal_blog BUCKET=<FILES_BUCKET>
+  MIGRATE_MONGO_URI="$(gcloud secrets versions access latest --secret=mongo-uri)" \
+    make api-migrate-inline-images MIGRATE_DB=personal_blog BUCKET=<FILES_BUCKET> DRY_RUN=0
+  ```
+
+  Debe decir «4 URLs reescritas» en `backend-api`. Comprueba: `curl -sS https://api.huitzi.xyz/api/v1/posts/backend-api | grep -o 'storage.googleapis.com[^)]*' | head`, cada URL con `curl -sSI` (200, `image/webp`), la vista previa del admin y, en un minuto, `huitzi.xyz/blog/backend-api`.
 - **Revertir:** si Atlas ya tenía posts, respáldalo antes (paso 18 o `mongodump`). Un post migrado por error se borra desde el admin.
 
 ## 13. Verificación del dominio
