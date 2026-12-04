@@ -127,6 +127,7 @@ describe('AssistantPanel', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Mejorar redacción' }));
     assistant.improve.next(markdown);
     fixture.detectChanges();
+    await fireEvent.click(screen.getByRole('button', { name: 'Vista previa' }));
 
     const preview = screen.getByTestId('suggestion-preview');
     expect(preview.querySelector('h2')?.textContent).toBe('Mejor');
@@ -135,27 +136,107 @@ describe('AssistantPanel', () => {
     expect(preview.innerHTML).not.toContain('onerror');
     expect(preview.innerHTML).not.toContain('alert(1)');
 
-    await fireEvent.click(screen.getByRole('button', { name: 'Ver Markdown' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Markdown' }));
     expect(screen.queryByTestId('suggestion-preview')).toBeNull();
     expect(screen.getByText(/## Mejor/).tagName).toBe('PRE');
+    expect(screen.getByRole('button', { name: 'Markdown' }).getAttribute('aria-pressed')).toBe('true');
 
-    await fireEvent.click(screen.getByRole('button', { name: 'Ver vista previa' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Vista previa' }));
     expect(screen.getByTestId('suggestion-preview')).toBeTruthy();
   });
 
-  it('cada sugerencia nueva empieza en la vista previa', async () => {
+  it('cada sugerencia nueva empieza en los cambios', async () => {
     const { assistant, fixture } = await renderPanel();
 
     await fireEvent.click(screen.getByRole('button', { name: 'Mejorar redacción' }));
     assistant.improve.next('## Uno');
     fixture.detectChanges();
-    await fireEvent.click(screen.getByRole('button', { name: 'Ver Markdown' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Markdown' }));
     await fireEvent.click(screen.getByRole('button', { name: 'Descartar' }));
     await fireEvent.click(screen.getByRole('button', { name: 'Mejorar redacción' }));
     assistant.improve.next('## Dos');
     fixture.detectChanges();
 
-    expect(screen.getByTestId('suggestion-preview').querySelector('h2')?.textContent).toBe('Dos');
+    expect(screen.getByRole('button', { name: 'Cambios' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByTestId('suggestion-diff')).toBeTruthy();
+  });
+
+  describe('diff antes de aplicar (BLOG-185)', () => {
+    async function suggest(current: string, suggestion: string) {
+      const rendered = await renderPanel();
+      rendered.host.content.set(current);
+      rendered.fixture.detectChanges();
+      await fireEvent.click(screen.getByRole('button', { name: 'Mejorar redacción' }));
+      rendered.assistant.improve.next(suggestion);
+      rendered.fixture.detectChanges();
+      return rendered;
+    }
+
+    const summary = () => screen.getByTestId('suggestion-diff-summary').textContent?.trim();
+
+    it('marca lo agregado con <ins> y lo quitado con <del>, con etiquetas para el lector de pantalla', async () => {
+      await suggest('El agente responde lento.', 'El agente responde rápido y bien.');
+
+      const diff = screen.getByTestId('suggestion-diff');
+      const removed = [...diff.querySelectorAll('del')];
+      const added = [...diff.querySelectorAll('ins')];
+      expect(removed.map((element) => element.textContent)).toEqual(['[quitado: lento]']);
+      expect(added.map((element) => element.textContent)).toEqual(['[agregado: rápido y bien]']);
+      expect(removed[0].classList).toContain('diff-removed');
+      expect(added[0].classList).toContain('diff-added');
+      expect(removed[0].querySelector('.sr-only')?.textContent).toBe('[quitado: ');
+      // El texto igual queda fuera de <ins> y <del>.
+      expect(diff.textContent).toContain('El agente responde ');
+      expect(summary()).toBe('1 cambio: 3 palabras agregadas y 1 palabra quitada.');
+      expect(diff.getAttribute('aria-describedby')).toBe('suggestion-diff-summary');
+    });
+
+    it('dice cuando la sugerencia no cambia nada', async () => {
+      await suggest('# Igual', '# Igual');
+
+      expect(summary()).toBe('Sin cambios: la sugerencia es igual al contenido actual.');
+      expect(screen.queryByTestId('suggestion-diff')).toBeNull();
+    });
+
+    it('un bloque de código cambiado sale entero, en <pre>, como quitado y agregado', async () => {
+      const before = 'Corre:\n\n```sh\nmake  test\n```\n';
+      const after = 'Corre:\n\n```sh\nmake  api-test\n```\n';
+      await suggest(before, after);
+
+      const diff = screen.getByTestId('suggestion-diff');
+      const removed = diff.querySelector('del.diff-code');
+      const added = diff.querySelector('ins.diff-code');
+      expect(removed?.querySelector('pre')?.textContent).toBe('```sh\nmake  test\n```\n');
+      expect(added?.querySelector('pre')?.textContent).toBe('```sh\nmake  api-test\n```\n');
+      expect(removed?.textContent).toContain('Bloque de código quitado');
+      expect(added?.textContent).toContain('Bloque de código agregado');
+      expect(summary()).toBe('1 cambio: 4 palabras agregadas y 3 palabras quitadas.');
+    });
+
+    it('un cambio que solo es un salto de línea lleva marca visible y etiqueta', async () => {
+      await suggest('Una. Dos.', 'Una.\nDos.');
+
+      const added = screen.getByTestId('suggestion-diff').querySelector('ins');
+      expect(added?.querySelector('[aria-hidden="true"]')?.textContent).toBe('↵');
+      expect(added?.textContent).toContain('salto de línea');
+    });
+
+    it('compara contra el contenido actual aunque el autor lo edite con la sugerencia abierta', async () => {
+      const { host, fixture } = await suggest('Hola mundo', 'Hola mundo');
+      expect(summary()).toContain('Sin cambios');
+
+      host.content.set('Hola');
+      fixture.detectChanges();
+      expect(summary()).toBe('1 cambio: 1 palabra agregada y 0 palabras quitadas.');
+    });
+
+    it('aplicar desde los cambios reemplaza el contenido con la sugerencia', async () => {
+      const { host } = await suggest('Texto viejo.', 'Texto nuevo.');
+
+      await fireEvent.click(screen.getByRole('button', { name: 'Aplicar' }));
+      expect(host.content()).toBe('Texto nuevo.');
+      expect(status().textContent?.trim()).toBe('Redacción aplicada.');
+    });
   });
 
   it('deshace la redacción aplicada, pero no después de editarla', async () => {
