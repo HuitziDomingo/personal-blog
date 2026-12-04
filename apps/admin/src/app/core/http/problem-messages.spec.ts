@@ -121,4 +121,40 @@ describe('problemMessage', () => {
       expect(problemMessage(httpError(504))).toBe('Error inesperado del servidor. Inténtalo de nuevo.');
     });
   });
+
+  describe('portadas (ADR-026)', () => {
+    const problem = (status: number, detail?: string) =>
+      problemMessage(new HttpErrorResponse({ status, error: detail === undefined ? null : { status, detail } }), 'cover');
+
+    it('distingue los 503 por el detail del problem', () => {
+      expect(problem(503, 'image generation is disabled')).toBe(
+        'Las portadas con IA están desactivadas en la API (IMAGES_ENABLED=false).',
+      );
+      expect(problem(503, 'image generation quota exhausted, try again tomorrow')).toBe(
+        'Se agotó la cuota diaria de imágenes del proveedor. Inténtalo de nuevo mañana.',
+      );
+      expect(problem(503, 'cover storage is unavailable, try again later')).toContain('No se pudo guardar la portada');
+      expect(problem(503, 'writing assistant is disabled')).toContain('sin él no hay idea para la portada');
+      const notAvailable =
+        'No se pudo generar la portada ahora (el proveedor falló o tardó demasiado). Inténtalo de nuevo en unos minutos.';
+      expect(problem(503, 'image generation is unavailable, try again later')).toBe(notAvailable);
+      expect(problem(503)).toBe(notAvailable);
+      expect(problem(504)).toBe(notAvailable);
+    });
+
+    it('el 400 distingue la vista previa vencida del texto alternativo rechazado', () => {
+      expect(problem(400, 'invalid or expired cover preview')).toBe(
+        'La vista previa venció (dura 30 minutos) o ya no es válida. Genera otra.',
+      );
+      expect(problem(400, 'request body has an error')).toContain('Revisa el texto alternativo');
+    });
+
+    it('el 429 dice que fueron demasiadas portadas y el 404 que el post no existe', () => {
+      expect(problemMessage(httpError(429, { 'Retry-After': '30' }), 'cover')).toBe(
+        'Generaste demasiadas portadas seguidas. Inténtalo de nuevo en 30 segundos.',
+      );
+      expect(problem(404)).toBe('El post no existe o ya no está disponible.');
+      expect(problem(413)).toBe('La imagen de la vista previa es demasiado grande para guardarla.');
+    });
+  });
 });
