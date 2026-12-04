@@ -1,5 +1,5 @@
 # ADR-021: Asistente de Escritura con IA (v1) como Workflow sobre un Puerto de Proveedor
-* Estado: Aprobado — punto 7 parcialmente reemplazado por ADR-033 (reintentos acotados)
+* Estado: Aprobado — punto 7 parcialmente reemplazado por ADR-033 (reintentos acotados) y por ADR-034 (timeout de «mejorar redacción»)
 * Fecha: 2026-11-09
 * Autor: León Nieves Huitzitzili Domingo
 * Complementa: ADR-002 y ADR-006 (arquitectura hexagonal), ADR-010 y ADR-016 (seguridad y rate limit), ADR-019 (MCP)

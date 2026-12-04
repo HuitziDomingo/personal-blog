@@ -22,6 +22,10 @@ import (
 type Config struct {
 	APIKey string
 	Model  string
+	// FallbackModel es el modelo de respaldo (ADR-034): si Model agota sus
+	// reintentos con 503, responde 504 o se queda sin su parte del tiempo, se
+	// prueba una vez con este. Vacío o igual a Model, no hay respaldo.
+	FallbackModel string
 	// ThinkingLevel limita el razonamiento del modelo: MINIMAL, LOW, MEDIUM o
 	// HIGH. Vacío deja el del modelo.
 	ThinkingLevel string
@@ -38,10 +42,12 @@ type Config struct {
 
 // Assistant llama a Gemini: una petición por operación, sin herramientas. Un
 // 503 o un error de red transitorio se reintenta hasta 2 veces dentro del
-// timeout de la operación (ADR-033).
+// timeout de la operación (ADR-033). Con modelo de respaldo, un fallo por
+// saturación o por tiempo del principal se prueba una vez con él (ADR-034).
 type Assistant struct {
 	models    *genai.Models
 	model     string
+	fallback  string
 	thinking  *genai.ThinkingConfig
 	maxOutput int32
 }
@@ -79,6 +85,9 @@ func New(ctx context.Context, cfg Config) (*Assistant, error) {
 	}
 
 	assistant := &Assistant{models: client.Models, model: cfg.Model, maxOutput: cfg.MaxOutputTokens}
+	if cfg.FallbackModel != cfg.Model {
+		assistant.fallback = cfg.FallbackModel
+	}
 	if cfg.ThinkingLevel != "" {
 		assistant.thinking = &genai.ThinkingConfig{ThinkingLevel: genai.ThinkingLevel(cfg.ThinkingLevel)}
 	}
@@ -247,8 +256,7 @@ func (a *Assistant) generate(ctx context.Context, instruction string, schema map
 		return usage, fmt.Errorf("gemini: encode input: %w", err)
 	}
 
-	ctx, call := withCallInfo(ctx)
-	response, err := a.models.GenerateContent(ctx, a.model, []*genai.Content{
+	response, model, err := a.generateContent(ctx, []*genai.Content{
 		genai.NewContentFromText(string(data), genai.RoleUser),
 	}, &genai.GenerateContentConfig{
 		SystemInstruction:  genai.NewContentFromText(instruction, genai.RoleUser),
@@ -258,10 +266,10 @@ func (a *Assistant) generate(ctx context.Context, instruction string, schema map
 		MaxOutputTokens:    a.maxOutput,
 	})
 	if err != nil {
-		return usage, providerError(ctx, call, err)
+		return domain.AssistantUsage{Model: model}, err
 	}
 
-	usage = usageOf(response, a.model)
+	usage = usageOf(response, model)
 
 	if response.PromptFeedback != nil && response.PromptFeedback.BlockReason != "" {
 		return usage, fmt.Errorf("%w: prompt blocked: %s", domain.ErrAssistantInvalidOutput, response.PromptFeedback.BlockReason)

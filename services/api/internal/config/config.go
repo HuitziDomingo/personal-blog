@@ -24,6 +24,10 @@ const (
 	// defaultAssistantTimeout es el timeout de una llamada al proveedor del
 	// asistente (ADR-021).
 	defaultAssistantTimeoutSeconds = 30
+	// defaultAssistantImproveTimeoutSeconds es el timeout de «Mejorar
+	// redacción», que genera el post completo (ADR-034, punto 4): un borrador
+	// del tamaño máximo son unos 15 000 tokens de salida.
+	defaultAssistantImproveTimeoutSeconds = 90
 	// defaultAssistantThinkingLevel es bajo porque corregir la redacción y
 	// sugerir metadatos no necesitan razonar; con el del modelo, cada
 	// llamada tardaba de 20 s a más de 3 min. MINIMAL sería menor, pero no
@@ -496,14 +500,20 @@ type Assistant struct {
 	Enabled      bool
 	GeminiAPIKey Secret
 	GeminiModel  string
-	Timeout      time.Duration
+	// GeminiFallbackModel es el modelo de respaldo (ADR-034). Vacío, no hay
+	// respaldo. Lo usan el asistente y la moderación.
+	GeminiFallbackModel string
+	Timeout             time.Duration
+	// ImproveTimeout es el timeout de «Mejorar redacción» (ADR-034, punto 4).
+	ImproveTimeout time.Duration
 	// ThinkingLevel es MINIMAL, LOW, MEDIUM o HIGH.
 	ThinkingLevel   string
 	MaxOutputTokens int32
 }
 
 // loadAssistant lee ASSISTANT_ENABLED, GEMINI_API_KEY, GEMINI_MODEL,
-// ASSISTANT_TIMEOUT_SECONDS, ASSISTANT_THINKING_LEVEL y
+// GEMINI_FALLBACK_MODEL, ASSISTANT_TIMEOUT_SECONDS,
+// ASSISTANT_IMPROVE_TIMEOUT_SECONDS, ASSISTANT_THINKING_LEVEL y
 // ASSISTANT_MAX_OUTPUT_TOKENS. Encendido sin key o sin modelo, la API no arranca:
 // falla cerrado (ADR-021, punto 8).
 func loadAssistant() (Assistant, error) {
@@ -513,6 +523,11 @@ func loadAssistant() (Assistant, error) {
 	}
 
 	timeoutSeconds, err := positiveInt("ASSISTANT_TIMEOUT_SECONDS", defaultAssistantTimeoutSeconds)
+	if err != nil {
+		return Assistant{}, err
+	}
+
+	improveTimeoutSeconds, err := positiveInt("ASSISTANT_IMPROVE_TIMEOUT_SECONDS", defaultAssistantImproveTimeoutSeconds)
 	if err != nil {
 		return Assistant{}, err
 	}
@@ -528,12 +543,14 @@ func loadAssistant() (Assistant, error) {
 	}
 
 	assistant := Assistant{
-		Enabled:         enabled,
-		GeminiAPIKey:    Secret(os.Getenv("GEMINI_API_KEY")),
-		GeminiModel:     strings.TrimSpace(os.Getenv("GEMINI_MODEL")),
-		Timeout:         time.Duration(timeoutSeconds) * time.Second,
-		ThinkingLevel:   thinkingLevel,
-		MaxOutputTokens: maxOutputTokens,
+		Enabled:             enabled,
+		GeminiAPIKey:        Secret(os.Getenv("GEMINI_API_KEY")),
+		GeminiModel:         strings.TrimSpace(os.Getenv("GEMINI_MODEL")),
+		GeminiFallbackModel: strings.TrimSpace(os.Getenv("GEMINI_FALLBACK_MODEL")),
+		Timeout:             time.Duration(timeoutSeconds) * time.Second,
+		ImproveTimeout:      time.Duration(improveTimeoutSeconds) * time.Second,
+		ThinkingLevel:       thinkingLevel,
+		MaxOutputTokens:     maxOutputTokens,
 	}
 
 	if !enabled {
