@@ -40,7 +40,7 @@ Las obligatorias que faltan se nombran todas juntas al arrancar (`missing requir
 | `ASSISTANT_ENABLED` | Enciende el asistente de escritura del admin. | No (`false`) | Archivo (`true`, ADR-025 punto 10) |
 | `GEMINI_API_KEY` | Clave de Gemini, de un proyecto sin facturación (ADR-021). | Con el asistente, la moderación o el RAG | SM `gemini-api-key` |
 | `GEMINI_MODEL` | Modelo del asistente. | Con el asistente | GitHub `GEMINI_MODEL` |
-| `GEMINI_FALLBACK_MODEL` | Modelo de respaldo del asistente y la moderación (ADR-034). | No (vacía: sin respaldo) | Archivo (pendiente de agregar: hasta entonces, sin respaldo) |
+| `GEMINI_FALLBACK_MODEL` | Modelo de respaldo del asistente y la moderación (ADR-034). | No (vacía: sin respaldo) | Archivo (`gemini-3.6-flash`) |
 | `ASSISTANT_TIMEOUT_SECONDS` | Tope de una llamada del asistente. | No (30) | Archivo |
 | `ASSISTANT_IMPROVE_TIMEOUT_SECONDS` | Tope de «Mejorar redacción», que genera el post completo (ADR-034). | No (90) | Defecto |
 | `ASSISTANT_THINKING_LEVEL` | `minimal`, `low`, `medium` o `high`. | No (`low`) | Archivo |
