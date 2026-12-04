@@ -33,12 +33,13 @@ import { HlmInputImports } from '@spartan-ng/helm/input';
 import { HlmTextareaImports } from '@spartan-ng/helm/textarea';
 import { finalize, Observable, Subject, Subscription } from 'rxjs';
 
-import { Post, PostStatus } from '../../core/api/api-types';
+import { Cover, Post, PostStatus } from '../../core/api/api-types';
 import { PostsApi } from '../../core/api/posts-api';
 import { ApiError } from '../../core/http/api-error';
 import { ASSISTANT_ENABLED, MetadataSuggestion } from '../../core/assistant/writing-assistant';
 import { MarkdownEditor } from '../../shared/markdown-editor/markdown-editor';
 import { AssistantPanel } from './assistant-panel';
+import { CoverPanel } from './cover-panel';
 import { POST_STATUS_LABELS } from './post-display';
 import { createPostForm, formValueOf, isSlugEditable, POST_LIMITS, toPostWrite } from './post-form';
 
@@ -79,6 +80,7 @@ const SLUG_CONFLICTS: Record<string, string> = {
     NgIcon,
     MarkdownEditor,
     AssistantPanel,
+    CoverPanel,
     HlmAlertDialogImports,
     HlmBadgeImports,
     HlmButtonImports,
@@ -198,6 +200,14 @@ const SLUG_CONFLICTS: Record<string, string> = {
             (applyMetadata)="applyMetadata($event)"
           />
         }
+
+        <app-cover-panel
+          [postId]="post()?.id ?? null"
+          [cover]="post()?.cover"
+          [dirty]="form.dirty"
+          [disabled]="saving()"
+          (coverChange)="setCover($event)"
+        />
 
         <fieldset hlmFieldSet formGroupName="seo">
           <legend hlmFieldLegend>SEO</legend>
@@ -433,6 +443,17 @@ export class PostEditorPage {
     tags.setValue(metadata.tags.join(', '));
     for (const control of [title, excerpt, tags]) {
       control.markAsDirty();
+    }
+  }
+
+  /**
+   * La API ya guardó (o quitó) la portada: solo cambia el post cargado, no el
+   * formulario, para no perder lo que el autor no guardó todavía.
+   */
+  protected setCover(cover: Cover | null): void {
+    const current = this.post();
+    if (current) {
+      this.post.set({ ...current, cover: cover ?? undefined });
     }
   }
 

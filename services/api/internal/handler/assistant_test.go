@@ -45,6 +45,7 @@ func (f *fakeAssistant) ImproveWriting(_ context.Context, draft domain.Draft) (s
 
 func (f *fakeAssistant) SuggestMetadata(_ context.Context, draft domain.Draft) (domain.MetadataSuggestion, error) {
 	f.drafts = append(f.drafts, draft)
+	time.Sleep(f.wait)
 
 	return f.metadata, f.err
 }
@@ -255,6 +256,42 @@ func TestAssistantOutlivesTheServerWriteTimeout(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusOK, response.StatusCode)
 	assert.JSONEq(t, `{"content":"ok"}`, string(body))
+}
+
+// «Mejorar redacción» alarga el deadline con su propio timeout (ADR-034,
+// punto 4); las otras rutas del asistente, no.
+func TestImproveWritingHasItsOwnWriteDeadline(t *testing.T) {
+	cfg := testRouterConfig()
+	cfg.Assistant = &fakeAssistant{improved: "ok", metadata: domain.MetadataSuggestion{Title: "Hola", Excerpt: "Extracto", Tags: []string{"go"}}, wait: 300 * time.Millisecond}
+	cfg.WriteDeadlines = WriteDeadlines{ImproveWriting: time.Second}
+	router := newTestRouterWith(t, cfg)
+
+	server := httptest.NewUnstartedServer(router)
+	server.Config.WriteTimeout = 100 * time.Millisecond
+	server.Start()
+	t.Cleanup(server.Close)
+
+	post := func(path string) (*http.Response, error) {
+		request, err := http.NewRequestWithContext(t.Context(), http.MethodPost, server.URL+path, strings.NewReader(draftBody))
+		require.NoError(t, err)
+		request.Header.Set("Content-Type", "application/json")
+		for name, value := range adminSession() {
+			request.Header.Set(name, value)
+		}
+
+		return server.Client().Do(request)
+	}
+
+	response, err := post(improvePath)
+	require.NoError(t, err)
+	_ = response.Body.Close()
+	assert.Equal(t, http.StatusOK, response.StatusCode)
+
+	response, err = post(metadataPath)
+	if err == nil {
+		_ = response.Body.Close()
+	}
+	require.Error(t, err, "sugerir metadatos no alarga el deadline: el servidor cierra la conexión")
 }
 
 func withOrigin(headers map[string]string, origin string) map[string]string {

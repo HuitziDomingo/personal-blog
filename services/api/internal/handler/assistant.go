@@ -10,6 +10,7 @@ import (
 
 const (
 	assistantPathPrefix = "/api/v1/admin/assistant/"
+	improveWritingPath  = assistantPathPrefix + "improve-writing"
 
 	detailAssistantDisabled      = "writing assistant is disabled"
 	detailAssistantUnavailable   = "writing assistant is unavailable, try again later"

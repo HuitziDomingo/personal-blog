@@ -679,6 +679,35 @@ paths:
         default:
           $ref: "#/components/responses/UnexpectedError"
 
+  /api/v1/admin/covers/status:
+    get:
+      tags: [admin-posts]
+      operationId: getCoverStatus
+      summary: Dice si las portadas con IA están encendidas.
+      description: >-
+        Responde `enabled: true` solo si la API arrancó con IMAGES_ENABLED=true
+        y su generador de imágenes y su almacén configurados (ADR-026, punto
+        10). Con las portadas apagadas responde 200 con `enabled: false`, no un
+        error: el admin lo usa para mostrar u ocultar «Generar portada». No
+        llama a ningún proveedor ni gasta cuota.
+      security:
+        - accessCookie: []
+      responses:
+        "200":
+          description: Estado de las portadas.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CoverStatus"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/UnexpectedError"
+
   /api/v1/admin/posts/{id}/cover/preview:
     parameters:
       - $ref: "#/components/parameters/PostId"
@@ -1618,6 +1647,14 @@ components:
             Placeholder diminuto (16 px de ancho, PNG en base64) que la web
             muestra borroso mientras carga la portada. Falta en portadas
             guardadas antes de que existiera.
+
+    CoverStatus:
+      type: object
+      required: [enabled]
+      properties:
+        enabled:
+          type: boolean
+          description: Si se pueden generar y aceptar portadas con IA.
 
     CoverPreview:
       type: object

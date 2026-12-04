@@ -22,6 +22,8 @@ func TestLoadAssistantIsDisabledByDefault(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, cfg.Assistant.Enabled)
 	assert.Equal(t, 30*time.Second, cfg.Assistant.Timeout)
+	assert.Equal(t, 90*time.Second, cfg.Assistant.ImproveTimeout)
+	assert.Empty(t, cfg.Assistant.GeminiFallbackModel, "sin respaldo por defecto")
 	assert.Equal(t, "LOW", cfg.Assistant.ThinkingLevel)
 	assert.Equal(t, int32(16384), cfg.Assistant.MaxOutputTokens)
 }
@@ -31,7 +33,9 @@ func TestLoadAssistantEnabled(t *testing.T) {
 	t.Setenv("ASSISTANT_ENABLED", "true")
 	t.Setenv("GEMINI_API_KEY", fakeGeminiKey)
 	t.Setenv("GEMINI_MODEL", " gemini-test ")
+	t.Setenv("GEMINI_FALLBACK_MODEL", " gemini-test-lite ")
 	t.Setenv("ASSISTANT_TIMEOUT_SECONDS", "12")
+	t.Setenv("ASSISTANT_IMPROVE_TIMEOUT_SECONDS", "45")
 	t.Setenv("ASSISTANT_THINKING_LEVEL", " minimal ")
 	t.Setenv("ASSISTANT_MAX_OUTPUT_TOKENS", "4096")
 
@@ -41,7 +45,9 @@ func TestLoadAssistantEnabled(t *testing.T) {
 	assert.True(t, cfg.Assistant.Enabled)
 	assert.Equal(t, fakeGeminiKey, cfg.Assistant.GeminiAPIKey.Reveal())
 	assert.Equal(t, "gemini-test", cfg.Assistant.GeminiModel)
+	assert.Equal(t, "gemini-test-lite", cfg.Assistant.GeminiFallbackModel)
 	assert.Equal(t, 12*time.Second, cfg.Assistant.Timeout)
+	assert.Equal(t, 45*time.Second, cfg.Assistant.ImproveTimeout)
 	assert.Equal(t, "MINIMAL", cfg.Assistant.ThinkingLevel)
 	assert.Equal(t, int32(4096), cfg.Assistant.MaxOutputTokens)
 }
@@ -74,6 +80,8 @@ func TestLoadRejectsInvalidAssistantSettings(t *testing.T) {
 	for _, tt := range []struct{ key, value string }{
 		{"ASSISTANT_ENABLED", "yes"},
 		{"ASSISTANT_TIMEOUT_SECONDS", "0"},
+		{"ASSISTANT_IMPROVE_TIMEOUT_SECONDS", "0"},
+		{"ASSISTANT_IMPROVE_TIMEOUT_SECONDS", "noventa"},
 		{"ASSISTANT_THINKING_LEVEL", "none"},
 		{"ASSISTANT_THINKING_LEVEL", "1024"},
 		{"ASSISTANT_MAX_OUTPUT_TOKENS", "0"},

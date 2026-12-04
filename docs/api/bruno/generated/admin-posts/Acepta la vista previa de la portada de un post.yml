@@ -1,7 +1,7 @@
 info:
   name: Acepta la vista previa de la portada de un post
   type: http
-  seq: 7
+  seq: 8
   tags:
     - admin-posts
 

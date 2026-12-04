@@ -1,7 +1,7 @@
 info:
   name: Genera la vista previa de la portada de un post
   type: http
-  seq: 6
+  seq: 7
   tags:
     - admin-posts
 

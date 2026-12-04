@@ -1,5 +1,5 @@
 # ADR-033: Reintentos Acotados en las Llamadas a Gemini
-* Estado: Propuesto
+* Estado: Propuesto — complementado por ADR-034 (modelo de respaldo)
 * Fecha: 2026-12-01
 * Autor: León Nieves Huitzitzili Domingo (borrador de Claude para su revisión)
 * Reemplaza: ADR-021, punto 7 («sin reintentos automáticos»); ADR-027, punto 10 («sin reintentos»); ADR-026, punto 1, solo para la llamada a Gemini («sin reintentos»)

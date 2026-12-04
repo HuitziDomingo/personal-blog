@@ -27,6 +27,13 @@ export const MAX_ASSISTANT_CONTENT = 50000;
  */
 export const ASSISTANT_CLIENT_TIMEOUT_MS = 60_000;
 
+/**
+ * Lo más que el admin espera «Mejorar redacción», que devuelve el post completo.
+ * La API corta antes: su timeout propio (90 s, ADR-034) más el margen de
+ * escritura (10 s).
+ */
+export const IMPROVE_WRITING_CLIENT_TIMEOUT_MS = 120_000;
+
 const ASSISTANT_TOO_SLOW = 'El asistente tardó demasiado en responder. Inténtalo de nuevo en unos minutos.';
 
 /**
@@ -44,7 +51,9 @@ export class HttpWritingAssistant implements WritingAssistant {
     'Sugerencias de Gemini en su plan gratuito: Google puede usar el borrador para mejorar sus modelos. No lo uses con borradores privados.';
 
   improveWriting(draft: DraftInput): Observable<string> {
-    return this.post<ImprovedWriting>(API_PATHS.improveWriting, draft).pipe(map((improved) => improved.content));
+    return this.post<ImprovedWriting>(API_PATHS.improveWriting, draft, undefined, IMPROVE_WRITING_CLIENT_TIMEOUT_MS).pipe(
+      map((improved) => improved.content),
+    );
   }
 
   suggestMetadata(draft: DraftInput): Observable<MetadataSuggestion> {
@@ -79,7 +88,12 @@ export class HttpWritingAssistant implements WritingAssistant {
     );
   }
 
-  private post<T>(path: string, draft: DraftInput, body: AssistantDraft | ContextDraft = { title: draft.title, content: draft.content }): Observable<T> {
+  private post<T>(
+    path: string,
+    draft: DraftInput,
+    body: AssistantDraft | ContextDraft = { title: draft.title, content: draft.content },
+    timeoutMs = ASSISTANT_CLIENT_TIMEOUT_MS,
+  ): Observable<T> {
     return defer(() => {
       const problem = draftProblem(draft);
       if (problem !== null) {
@@ -89,7 +103,7 @@ export class HttpWritingAssistant implements WritingAssistant {
       // Solo el título y el contenido (ADR-021): nada más del formulario.
       // Al vencer, cancela la petición y deja el panel listo para reintentar.
       return this.http.post<T>(`${this.baseUrl}${path}`, body).pipe(
-        timeout({ first: ASSISTANT_CLIENT_TIMEOUT_MS, with: () => throwError(() => new AssistantError(ASSISTANT_TOO_SLOW)) }),
+        timeout({ first: timeoutMs, with: () => throwError(() => new AssistantError(ASSISTANT_TOO_SLOW)) }),
       );
     }).pipe(
       catchError((error: unknown) =>
