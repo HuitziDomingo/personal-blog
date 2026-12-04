@@ -155,7 +155,7 @@ const ACTION_LABELS: Record<AssistantAction, string> = {
                 <h3 id="suggestion-title" class="font-medium">Idea de portada</h3>
                 <p class="select-all">{{ suggestion.cover.description }}</p>
                 <p><span class="assistant-muted">Texto alternativo:</span> {{ suggestion.cover.altText }}</p>
-                <p class="assistant-muted">Es solo una idea: el post todavía no tiene campo de portada.</p>
+                <p class="assistant-muted">Es solo la idea en texto. La imagen se genera en la sección «Portada», con su propia idea, si la API tiene las portadas encendidas.</p>
               }
               @case ('context') {
                 @let context = suggestion.context;

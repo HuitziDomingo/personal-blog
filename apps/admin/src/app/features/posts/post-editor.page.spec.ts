@@ -6,7 +6,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/angular';
 import { firstValueFrom, Observable, of, Subject, throwError } from 'rxjs';
 
-import { Post, PostWrite } from '../../core/api/api-types';
+import { CoverAcceptance, CoverPreview, CoverStatus, Post, PostWrite } from '../../core/api/api-types';
 import { PostsApi } from '../../core/api/posts-api';
 import { FakeWritingAssistant, provideFakeWritingAssistant } from '../../core/assistant/fake-writing-assistant';
 import { provideHttpWritingAssistant } from '../../core/assistant/http-writing-assistant';
@@ -56,6 +56,36 @@ class FakePostsApi {
   nextError: ApiError | null = null;
   /** Si está, create y update responden cuando el test lo decide. */
   pendingSave: Subject<void> | null = null;
+  /** IMAGES_ENABLED de la API; apagado por defecto, como en la API. */
+  coversEnabled = false;
+  accepted: { id: string; body: CoverAcceptance }[] = [];
+
+  coverStatus(): Observable<CoverStatus> {
+    return of({ enabled: this.coversEnabled });
+  }
+
+  previewCover(): Observable<CoverPreview> {
+    return of({
+      image: 'aW1n',
+      contentType: 'image/jpeg',
+      width: 1024,
+      height: 1024,
+      subject: 'robots',
+      alt: 'Robots en un escritorio.',
+      token: '1.abc',
+      expiresAt: '2026-11-05T12:30:00.000Z',
+    });
+  }
+
+  acceptCover(id: string, body: CoverAcceptance): Observable<Post> {
+    this.accepted.push({ id, body });
+    this.post = { ...this.post!, cover: { url: 'https://storage.test/covers/p1.jpg', alt: body.alt, aiGenerated: true } };
+    return of(this.post);
+  }
+
+  removeCover(): Observable<void> {
+    return of(undefined);
+  }
 
   get(id: string): Observable<Post> {
     if (this.nextError) return this.fail();
@@ -117,6 +147,7 @@ class FakePostsApi {
       createdAt: previous?.createdAt ?? NOW,
       updatedAt: NOW,
       seo: body.seo ?? {},
+      ...(previous?.cover ? { cover: previous.cover } : {}),
     };
   }
 }
@@ -594,6 +625,38 @@ describe('PostEditorPage', () => {
       await fireEvent.click(await screen.findByRole('button', { name: 'Mejorar con mi contexto' }));
 
       expect(assistant.postIds).toEqual([null]);
+    });
+  });
+
+  describe('portada (BLOG-113)', () => {
+    it('con las portadas apagadas no ofrece generar', async () => {
+      const api = new FakePostsApi();
+      api.post = stored();
+      await renderEditor(api, 'p1');
+
+      expect(screen.getByRole('heading', { name: 'Portada' })).toBeTruthy();
+      expect(screen.getByTestId('cover-notice').textContent).toContain('IMAGES_ENABLED=false');
+      expect(screen.queryByRole('button', { name: /Generar/ })).toBeNull();
+    });
+
+    it('aceptar la portada no toca los cambios sin guardar y el post la conserva al guardar', async () => {
+      const api = new FakePostsApi();
+      api.coversEnabled = true;
+      api.post = stored();
+      const { page } = await renderEditor(api, 'p1');
+
+      await type('Título', 'Título sin guardar');
+      expect(screen.getByTestId('cover-dirty')).toBeTruthy();
+      await fireEvent.click(screen.getByRole('button', { name: 'Generar portada' }));
+      await fireEvent.click(await screen.findByRole('button', { name: 'Aceptar portada' }));
+
+      expect(api.accepted).toEqual([{ id: 'p1', body: { image: 'aW1n', token: '1.abc', alt: 'Robots en un escritorio.' } }]);
+      expect(screen.getByTestId('cover-current').getAttribute('src')).toBe('https://storage.test/covers/p1.jpg');
+      expect((screen.getByLabelText('Título') as HTMLInputElement).value).toBe('Título sin guardar');
+      expect(page.hasUnsavedChanges()).toBe(true);
+
+      await fireEvent.click(screen.getByRole('button', { name: 'Guardar borrador' }));
+      expect(screen.getByTestId('cover-current')).toBeTruthy();
     });
   });
 

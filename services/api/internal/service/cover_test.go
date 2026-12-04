@@ -170,6 +170,7 @@ func TestCoverPreview(t *testing.T) {
 
 	preview := f.preview(t)
 
+	assert.True(t, f.service.Enabled())
 	assert.Equal(t, []domain.Draft{{Title: "Agentes", Content: "# Agentes\n\nOrquestación."}}, f.assistant.drafts, "only the saved post goes to Gemini")
 	assert.Equal(t, []string{CoverPrompt(testCoverSubject)}, f.generator.prompts)
 	assert.Equal(t, testCoverSubject, preview.Subject)
@@ -200,6 +201,7 @@ func TestCoverPromptIsAClosedTemplate(t *testing.T) {
 
 func TestCoversDisabled(t *testing.T) {
 	covers := NewDisabledCovers()
+	assert.False(t, covers.Enabled())
 
 	_, err := covers.Preview(t.Context(), testCoverUser, "post-1")
 	require.ErrorIs(t, err, domain.ErrImagesDisabled)

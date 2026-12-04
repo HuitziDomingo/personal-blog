@@ -5,7 +5,8 @@ import { catchError, map, Observable, throwError } from 'rxjs';
 import { API_BASE_URL } from '../config/api-config';
 import { ApiError } from '../http/api-error';
 import { API_PATHS } from '../http/api-url';
-import { Post, PostPage, PostStatus, PostWrite } from './api-types';
+import { ProblemContext } from '../http/problem-messages';
+import { CoverAcceptance, CoverPreview, CoverStatus, Post, PostPage, PostStatus, PostWrite } from './api-types';
 
 /** Máximos del contrato para la paginación (`Limit` y `Offset` en openapi.yaml). */
 export const MAX_POST_LIMIT = 100;
@@ -24,7 +25,8 @@ export interface PostListQuery {
 @Injectable({ providedIn: 'root' })
 export class PostsApi {
   private readonly http = inject(HttpClient);
-  private readonly baseUrl = `${inject(API_BASE_URL)}${API_PATHS.adminPosts}`;
+  private readonly apiBaseUrl = inject(API_BASE_URL);
+  private readonly baseUrl = `${this.apiBaseUrl}${API_PATHS.adminPosts}`;
 
   list(query: PostListQuery): Observable<PostPage> {
     let params = new HttpParams().set('limit', query.limit).set('offset', query.offset);
@@ -55,6 +57,35 @@ export class PostsApi {
     );
   }
 
+  /**
+   * Si la API tiene las portadas con IA encendidas (IMAGES_ENABLED, ADR-026).
+   * Apagadas responde `enabled: false`, no un error.
+   */
+  coverStatus(): Observable<CoverStatus> {
+    return this.http.get<CoverStatus>(`${this.apiBaseUrl}${API_PATHS.coverStatus}`).pipe(translate('cover'));
+  }
+
+  /**
+   * Genera la portada del post guardado y la devuelve sin guardarla (ADR-026,
+   * punto 4). Gasta cuota del proveedor y puede tardar.
+   */
+  previewCover(id: string): Observable<CoverPreview> {
+    return this.http.post<CoverPreview>(`${this.postUrl(id)}/cover/preview`, null).pipe(translate('cover'));
+  }
+
+  /** Guarda la vista previa aceptada y la asigna al post; devuelve el post. */
+  acceptCover(id: string, acceptance: CoverAcceptance): Observable<Post> {
+    return this.http.put<Post>(`${this.postUrl(id)}/cover`, acceptance).pipe(translate('cover'));
+  }
+
+  /** Deja el post sin portada. La imagen no se borra del almacén. */
+  removeCover(id: string): Observable<void> {
+    return this.http.delete<void>(`${this.postUrl(id)}/cover`).pipe(
+      map(() => undefined),
+      translate('cover'),
+    );
+  }
+
   // El ID viene de la URL del admin y no debe poder cambiar la ruta de la
   // petición. encodeURIComponent codifica `/`, `?` y `#`, pero no los puntos, y
   // el navegador resuelve un segmento `..` antes de enviar la petición.
@@ -63,8 +94,8 @@ export class PostsApi {
   }
 }
 
-function translate<T>() {
+function translate<T>(context: ProblemContext = 'post') {
   return catchError<T, Observable<never>>((error: unknown) =>
-    throwError(() => ApiError.from(error, 'post')),
+    throwError(() => ApiError.from(error, context)),
   );
 }

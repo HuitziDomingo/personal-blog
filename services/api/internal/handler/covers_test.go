@@ -22,6 +22,7 @@ import (
 const (
 	coverPreviewPath = "/api/v1/admin/posts/" + testPostID + "/cover/preview"
 	coverPostPath    = "/api/v1/admin/posts/" + testPostID + "/cover"
+	coverStatusPath  = "/api/v1/admin/covers/status"
 	testCoverToken   = "1763400000.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
 )
 
@@ -33,12 +34,17 @@ const testBlurDataURL = "data:image/png;base64,iVBORw0KGgo="
 type fakeCovers struct {
 	mu sync.Mutex
 
+	enabled bool
 	preview service.CoverPreview
 	err     error
 
 	previews    [][2]string
 	acceptances []service.CoverAcceptance
 	acceptedFor [][2]string
+}
+
+func (f *fakeCovers) Enabled() bool {
+	return f.enabled
 }
 
 func (f *fakeCovers) Preview(_ context.Context, userID, postID string) (service.CoverPreview, error) {
@@ -79,6 +85,20 @@ func coversRouter(t *testing.T, covers *fakeCovers) *gin.Engine {
 
 func acceptBody(image []byte, token, alt string) string {
 	return fmt.Sprintf(`{"image":%q,"token":%q,"alt":%q}`, base64.StdEncoding.EncodeToString(image), token, alt)
+}
+
+func TestGetCoverStatus(t *testing.T) {
+	for name, enabled := range map[string]bool{"encendidas": true, "apagadas": false} {
+		t.Run(name, func(t *testing.T) {
+			covers := &fakeCovers{enabled: enabled}
+
+			response := send(coversRouter(t, covers), http.MethodGet, coverStatusPath, "", adminSession())
+
+			require.Equal(t, http.StatusOK, response.Code)
+			assert.JSONEq(t, fmt.Sprintf(`{"enabled":%t}`, enabled), response.Body.String())
+			assert.Empty(t, covers.previews, "el estado no llama al proveedor")
+		})
+	}
 }
 
 func TestGenerateCoverPreview(t *testing.T) {
@@ -178,6 +198,7 @@ func TestRemoveCover(t *testing.T) {
 
 func TestCoversRequireAnAdminSession(t *testing.T) {
 	requests := []struct{ method, path, body string }{
+		{http.MethodGet, coverStatusPath, ""},
 		{http.MethodPost, coverPreviewPath, ""},
 		{http.MethodPut, coverPostPath, acceptBody(testCoverImage, testCoverToken, "Alt.")},
 		{http.MethodDelete, coverPostPath, ""},
@@ -193,6 +214,12 @@ func TestCoversRequireAnAdminSession(t *testing.T) {
 			"Origin ajeno":   {headers: withOrigin(adminSession(), "https://evil.example"), status: http.StatusForbidden},
 			"sesión forjada": {headers: withCookies(accessCookie("forged")), status: http.StatusUnauthorized},
 		} {
+			if name == "Origin ajeno" && request.method == http.MethodGet {
+				// La comprobación de Origin solo protege los métodos que
+				// cambian estado (ADR-010); un GET no cambia nada.
+				continue
+			}
+
 			t.Run(request.method+" "+name, func(t *testing.T) {
 				covers := &fakeCovers{}
 
