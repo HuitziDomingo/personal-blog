@@ -27,10 +27,13 @@
  *   `.max` segundos y todas arrancan en `AURORA_START_PHASE` de su ida, donde
  *   ease-in-out va más rápido: el movimiento se nota en los primeros segundos
  *   y no arranca quieto en un extremo.
- * - Vertical (BLOG-170): cada mancha y el resplandor (`AURORA_GLOW_DRIFT`)
- *   derivan de 10 a 14 vh hacia cada lado en escritorio. Las laterales suben
- *   más de lo que bajan y las de abajo bajan más de lo que suben: así no
- *   cubren más la columna de texto y el contraste no empeora.
+ * - Vertical (BLOG-170, ampliada en BLOG-188): cada mancha y el resplandor
+ *   (`AURORA_GLOW_DRIFT`) derivan de 12,4 a 16 vh hacia cada lado en
+ *   escritorio. Las laterales suben más de lo que bajan y las de abajo bajan
+ *   más de lo que suben: así no cubren más la columna de texto. En BLOG-188
+ *   las de abajo solo ganan recorrido hacia abajo y el resplandor solo hacia
+ *   arriba, fuera de la pantalla; las laterales ganan 1 vh hacia cada lado
+ *   (con la intensidad 1), lo que deja el peor contraste en 4,61:1.
  * - Dos intensidades (`AURORA_INTENSITIES`): multiplican la amplitud de la
  *   deriva, de la escala y del giro. La de producción es
  *   `AURORA_INTENSITY_DEFAULT` (viva desde BLOG-168).
@@ -153,11 +156,11 @@ const { ambar, coral, magenta, violeta } = TONES;
 const ALPHA = { light: 0.5, dark: 0.45, mobileLight: 0.5, mobileDark: 0.45 };
 
 export const AURORA_BLOBS: readonly AuroraBlob[] = [
-  { name: 'abajo-izquierda', tone: ambar, mobile: true, alpha: ALPHA, size: 70, maxSizeVh: 110, x: -2, y: 88, drift: { x: [-10, 22], y: [-2, 10.5] }, breath: 0.06, turn: 8, durations: { x: 31, y: 17, breath: 13, turn: 37 } },
-  { name: 'izquierda', tone: coral, mobile: false, alpha: ALPHA, size: 52, maxSizeVh: 84, x: 2, y: 48, drift: { x: [-8, 16], y: [-14, 3.5] }, breath: 0.06, turn: 10, durations: { x: 23, y: 19, breath: 29, turn: 37 } },
-  { name: 'abajo-derecha', tone: magenta, mobile: true, alpha: ALPHA, size: 66, maxSizeVh: 106, x: 102, y: 92, drift: { x: [-22, 10], y: [-2, 10.5] }, breath: 0.06, turn: -8, durations: { x: 29, y: 13, breath: 17, turn: 31 } },
-  { name: 'derecha', tone: ambar, mobile: false, alpha: ALPHA, size: 50, maxSizeVh: 80, x: 98, y: 50, drift: { x: [-16, 8], y: [-14, 3.5] }, breath: 0.06, turn: -10, durations: { x: 19, y: 17, breath: 29, turn: 37 } },
-  { name: 'abajo-centro', tone: violeta, mobile: true, alpha: ALPHA, size: 62, maxSizeVh: 92, x: 46, y: 112, drift: { x: [-20, 20], y: [-3, 9.5] }, breath: 0.06, turn: 6, durations: { x: 37, y: 17, breath: 19, turn: 23 } },
+  { name: 'abajo-izquierda', tone: ambar, mobile: true, alpha: ALPHA, size: 70, maxSizeVh: 110, x: -2, y: 88, drift: { x: [-10, 22], y: [-2, 13.5] }, breath: 0.06, turn: 8, durations: { x: 31, y: 17, breath: 13, turn: 37 } },
+  { name: 'izquierda', tone: coral, mobile: false, alpha: ALPHA, size: 52, maxSizeVh: 84, x: 2, y: 48, drift: { x: [-8, 16], y: [-15, 5] }, breath: 0.06, turn: 10, durations: { x: 23, y: 19, breath: 29, turn: 37 } },
+  { name: 'abajo-derecha', tone: magenta, mobile: true, alpha: ALPHA, size: 66, maxSizeVh: 106, x: 102, y: 92, drift: { x: [-22, 10], y: [-2, 13.5] }, breath: 0.06, turn: -8, durations: { x: 29, y: 13, breath: 17, turn: 31 } },
+  { name: 'derecha', tone: ambar, mobile: false, alpha: ALPHA, size: 50, maxSizeVh: 80, x: 98, y: 50, drift: { x: [-16, 8], y: [-15, 5] }, breath: 0.06, turn: -10, durations: { x: 19, y: 17, breath: 29, turn: 37 } },
+  { name: 'abajo-centro', tone: violeta, mobile: true, alpha: ALPHA, size: 62, maxSizeVh: 92, x: 46, y: 112, drift: { x: [-20, 20], y: [-3, 12.5] }, breath: 0.06, turn: 6, durations: { x: 37, y: 17, breath: 19, turn: 23 } },
 ];
 
 /** Óvalo del resplandor superior: centro en vw/vh y radios en vw/vh. */
@@ -188,7 +191,7 @@ export const AURORA_GLOW_BREATH = { min: 0.8, duration: 29 } as const;
  * vuelve entre `y[0]` y `y[1]` en `duration` segundos, escalada por la
  * intensidad y por el factor de móvil como la de las manchas.
  */
-export const AURORA_GLOW_DRIFT = { y: [-8.75, 8.75] as const, duration: 17 } as const;
+export const AURORA_GLOW_DRIFT = { y: [-11.75, 8.75] as const, duration: 17 } as const;
 
 /**
  * La caja del resplandor empieza este alto, en vh, por encima de la pantalla
