@@ -314,6 +314,27 @@ Ya no hace falta el environment `backup` (ADR-030). Si lo creaste, bórralo.
 
    Entra al admin y comprueba la sesión. El siguiente despliegue del workflow quita las dos variables (reemplaza todas con `--env-vars-file` y `--set-secrets`). Después borra el secreto: `gcloud secrets delete initial-admin-password`.
 
+### Runs olvidados esperando aprobación (BLOG-186)
+
+Un run de `deploy-api` que espera la aprobación de `production` ya no bloquea a los siguientes:
+
+* **Cancelación automática.** Cuando un run nuevo pasa su `check`, el job `supersede` cancela los runs anteriores **del mismo target** que siguen en «Waiting». Antes de cancelar cada uno, vuelve a comprobar que el run y su job `deploy` sigan esperando: nunca cancela uno ya aprobado.
+* **Cada target por su lado.** Un run de `backup-job` en espera no se toca al lanzar `api`, ni al revés.
+* **Despliegues aprobados.** El job `deploy` tiene un grupo de concurrencia por target (`deploy-api-api`, `deploy-api-backup-job`): si apruebas dos, el segundo espera a que termine el primero.
+
+Para revisarlo o hacerlo a mano:
+
+```sh
+# Runs que esperan aprobación (el título dice el target: "deploy-api api" o "deploy-api backup-job")
+gh run list --workflow deploy-api.yml --status waiting --json databaseId,displayTitle,headSha,createdAt
+
+# Antes de cancelar uno, confirma que su job deploy sigue en "waiting"
+gh run view <RUN_ID> --json status,jobs --jq '{status, jobs: [.jobs[] | {name, status}]}'
+gh run cancel <RUN_ID>
+```
+
+Los runs anteriores a BLOG-186 se titulan solo «deploy-api», así que `supersede` no los reconoce: si queda alguno en espera, cancélalo a mano. Además, GitHub cancela por su cuenta un run que lleva 30 días esperando aprobación.
+
 ## 12. Migración del contenido local (BLOG-159)
 
 Copia los posts de tu Mongo local a Atlas y sus portadas de `services/api/tmp/files/` al bucket, con las URLs reescritas de `http://localhost:8080/media/...` a `https://storage.googleapis.com/<FILES_BUCKET>/...` (portada, imagen de Open Graph e imágenes del markdown; el `blurDataUrl` es un `data:` y se copia tal cual). Lo corres tú, desde la raíz del repo, con tu sesión de `gcloud`. Solo copia la colección `posts`: ni usuarios, ni sesiones, ni comentarios, ni CV, ni el índice del RAG.

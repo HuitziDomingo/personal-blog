@@ -21,6 +21,15 @@ name: deploy-api
 #   GCP_PROJECT_ID, GCP_WIF_PROVIDER, GCP_DEPLOY_SA, GCP_RUNTIME_SA,
 #   GCP_ARTIFACT_REPO, CLOUD_RUN_SERVICE, GEMINI_MODEL, FILES_GCS_BUCKET,
 #   GCP_BACKUP_SA, GCP_BACKUP_BUCKET
+#
+# Concurrencia (BLOG-186): un run olvidado esperando la aprobación de
+# production ya no bloquea a los siguientes. El job "supersede" de un run nuevo
+# cancela los runs anteriores del mismo target que siguen esperando aprobación,
+# y nunca uno que ya está desplegando. El job "deploy" lleva su propio grupo de
+# concurrencia por target: dos despliegues aprobados del mismo target nunca
+# corren a la vez.
+
+run-name: deploy-api ${{ inputs.target }}
 
 on:
   workflow_dispatch:
@@ -33,10 +42,6 @@ on:
 
 permissions:
   contents: read
-
-concurrency:
-  group: deploy-api
-  cancel-in-progress: false
 
 env:
   REGION: us-central1
@@ -61,11 +66,54 @@ jobs:
           conclusion=$(gh api "repos/$REPO/commits/$SHA/check-runs?check_name=ci" --jq '[.check_runs[].conclusion] | first // "missing"')
           test "$conclusion" = "success" || { echo "El check ci de $SHA no está en verde ($conclusion)"; exit 1; }
 
-  deploy:
-    name: deploy
+  # Cancela los runs anteriores del mismo target que esperan la aprobación de
+  # production. Solo corre si el check del run nuevo pasó, así un lanzamiento
+  # inválido no tira uno válido. Un run solo está en "waiting" mientras su job
+  # deploy espera la aprobación: todavía no corrió ningún paso. Antes de
+  # cancelar se vuelve a leer el estado del run y de su job deploy.
+  supersede:
+    name: supersede
     needs: check
     runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Cancel older runs of this target that wait for approval
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          TITLE: deploy-api ${{ inputs.target }}
+        run: |
+          set -euo pipefail
+          ids=$(gh api "repos/$REPO/actions/workflows/deploy-api.yml/runs?status=waiting&per_page=100" \
+            --jq ".workflow_runs[] | select(.id < $RUN_ID and .display_title == \"$TITLE\") | .id")
+          if [ -z "$ids" ]; then
+            echo "No hay runs anteriores de \"$TITLE\" esperando aprobación."
+            exit 0
+          fi
+          for id in $ids; do
+            status=$(gh api "repos/$REPO/actions/runs/$id" --jq .status)
+            deploy=$(gh api "repos/$REPO/actions/runs/$id/jobs" --jq '[.jobs[] | select(.name == "deploy") | .status] | first // "missing"')
+            if [ "$status" = "waiting" ] && [ "$deploy" = "waiting" ]; then
+              gh api -X POST "repos/$REPO/actions/runs/$id/cancel" > /dev/null
+              echo "Cancelado el run $id: esperaba aprobación y lo reemplaza el run $RUN_ID."
+            else
+              echo "Se deja el run $id: ya no espera aprobación (run $status, deploy $deploy)."
+            fi
+          done
+
+  deploy:
+    name: deploy
+    needs: [check, supersede]
+    runs-on: ubuntu-latest
     environment: production
+    # A nivel de job, no del workflow, y uno por target: los runs que esperan
+    # aprobación ya no bloquean a los nuevos, y dos despliegues aprobados del
+    # mismo target nunca se pisan. api y backup-job tocan recursos distintos.
+    concurrency:
+      group: deploy-api-${{ inputs.target }}
+      cancel-in-progress: false
     permissions:
       contents: read
       id-token: write
