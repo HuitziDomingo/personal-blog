@@ -71,7 +71,7 @@
    * más clara de cada fondo (background-extremes.json).
    */
   --glass-tint: oklch(1 0 0);
-  --glass-card-alpha: 75%;
+  --glass-card-alpha: 85%;
   --glass-muted-foreground: oklch(0.34 0 0);
   --glass-destructive: oklch(0.4 0.15 27);
 
@@ -130,7 +130,7 @@
   --panel-code: oklch(0.18 0 0);
 
   --glass-tint: oklch(0.145 0 0);
-  --glass-card-alpha: 75%;
+  --glass-card-alpha: 85%;
   --glass-muted-foreground: oklch(0.84 0 0);
   --glass-destructive: oklch(0.85 0.09 22);
 
@@ -302,43 +302,44 @@
 /*
  * Tinte de las cards por fondo (BLOG-143): el mínimo que da AA a todo el texto
  * de las cards sobre la zona más oscura y la más clara de ese fondo, con
- * margen (node scripts/check-theme-contrast.mjs --suggest lo calcula y la
- * comprobación de make admin-test lo exige). AppBackdrop pone en <html>
+ * margen, más 10 puntos (BLOG-189, tope 85 %) para que el dibujo del fondo se
+ * vea menos detrás del texto (node scripts/check-theme-contrast.mjs --suggest
+ * lo calcula y la comprobación de make admin-test lo exige). AppBackdrop pone en <html>
  * data-glass-backdrop con el fondo visible (<id>-<light|dark>). Mientras no lo
  * hay, o si el fondo visible es del otro modo (al cambiar de tema, hasta que
  * carga la imagen nueva), vale el --glass-card-alpha de :root o :root.dark: el
  * mayor de su modo.
  */
-:root:not(.dark)[data-glass-backdrop='fold-light'] { --glass-card-alpha: 70%; }
-:root:not(.dark)[data-glass-backdrop='map-light'] { --glass-card-alpha: 35%; }
-:root:not(.dark)[data-glass-backdrop='sheet-light'] { --glass-card-alpha: 65%; }
-:root:not(.dark)[data-glass-backdrop='blobs-light'] { --glass-card-alpha: 65%; }
-:root:not(.dark)[data-glass-backdrop='glass-chip-light'] { --glass-card-alpha: 65%; }
-:root:not(.dark)[data-glass-backdrop='tarka-light'] { --glass-card-alpha: 55%; }
-:root:not(.dark)[data-glass-backdrop='curvy-light'] { --glass-card-alpha: 55%; }
-:root:not(.dark)[data-glass-backdrop='symbolic-light'] { --glass-card-alpha: 40%; }
-:root:not(.dark)[data-glass-backdrop='dithered-sun-light'] { --glass-card-alpha: 45%; }
-:root:not(.dark)[data-glass-backdrop='balls-light'] { --glass-card-alpha: 75%; }
-:root:not(.dark)[data-glass-backdrop='blendpills-light'] { --glass-card-alpha: 65%; }
-:root:not(.dark)[data-glass-backdrop='lcd-rainbow-light'] { --glass-card-alpha: 35%; }
-:root:not(.dark)[data-glass-backdrop='fedora-42-light'] { --glass-card-alpha: 65%; }
-:root:not(.dark)[data-glass-backdrop='fedora-43-light'] { --glass-card-alpha: 70%; }
-:root:not(.dark)[data-glass-backdrop='fedora-44-light'] { --glass-card-alpha: 45%; }
-:root.dark[data-glass-backdrop='fold-dark'] { --glass-card-alpha: 60%; }
-:root.dark[data-glass-backdrop='map-dark'] { --glass-card-alpha: 55%; }
-:root.dark[data-glass-backdrop='sheet-dark'] { --glass-card-alpha: 40%; }
-:root.dark[data-glass-backdrop='blobs-dark'] { --glass-card-alpha: 45%; }
-:root.dark[data-glass-backdrop='glass-chip-dark'] { --glass-card-alpha: 70%; }
-:root.dark[data-glass-backdrop='tarka-dark'] { --glass-card-alpha: 75%; }
-:root.dark[data-glass-backdrop='curvy-dark'] { --glass-card-alpha: 35%; }
-:root.dark[data-glass-backdrop='symbolic-dark'] { --glass-card-alpha: 35%; }
-:root.dark[data-glass-backdrop='dithered-sun-dark'] { --glass-card-alpha: 75%; }
-:root.dark[data-glass-backdrop='balls-dark'] { --glass-card-alpha: 65%; }
-:root.dark[data-glass-backdrop='blendpills-dark'] { --glass-card-alpha: 70%; }
-:root.dark[data-glass-backdrop='lcd-rainbow-dark'] { --glass-card-alpha: 40%; }
-:root.dark[data-glass-backdrop='fedora-42-dark'] { --glass-card-alpha: 35%; }
-:root.dark[data-glass-backdrop='fedora-43-dark'] { --glass-card-alpha: 75%; }
-:root.dark[data-glass-backdrop='fedora-44-dark'] { --glass-card-alpha: 60%; }
+:root:not(.dark)[data-glass-backdrop='fold-light'] { --glass-card-alpha: 80%; }
+:root:not(.dark)[data-glass-backdrop='map-light'] { --glass-card-alpha: 45%; }
+:root:not(.dark)[data-glass-backdrop='sheet-light'] { --glass-card-alpha: 75%; }
+:root:not(.dark)[data-glass-backdrop='blobs-light'] { --glass-card-alpha: 75%; }
+:root:not(.dark)[data-glass-backdrop='glass-chip-light'] { --glass-card-alpha: 75%; }
+:root:not(.dark)[data-glass-backdrop='tarka-light'] { --glass-card-alpha: 65%; }
+:root:not(.dark)[data-glass-backdrop='curvy-light'] { --glass-card-alpha: 65%; }
+:root:not(.dark)[data-glass-backdrop='symbolic-light'] { --glass-card-alpha: 50%; }
+:root:not(.dark)[data-glass-backdrop='dithered-sun-light'] { --glass-card-alpha: 55%; }
+:root:not(.dark)[data-glass-backdrop='balls-light'] { --glass-card-alpha: 85%; }
+:root:not(.dark)[data-glass-backdrop='blendpills-light'] { --glass-card-alpha: 75%; }
+:root:not(.dark)[data-glass-backdrop='lcd-rainbow-light'] { --glass-card-alpha: 45%; }
+:root:not(.dark)[data-glass-backdrop='fedora-42-light'] { --glass-card-alpha: 75%; }
+:root:not(.dark)[data-glass-backdrop='fedora-43-light'] { --glass-card-alpha: 80%; }
+:root:not(.dark)[data-glass-backdrop='fedora-44-light'] { --glass-card-alpha: 55%; }
+:root.dark[data-glass-backdrop='fold-dark'] { --glass-card-alpha: 70%; }
+:root.dark[data-glass-backdrop='map-dark'] { --glass-card-alpha: 65%; }
+:root.dark[data-glass-backdrop='sheet-dark'] { --glass-card-alpha: 50%; }
+:root.dark[data-glass-backdrop='blobs-dark'] { --glass-card-alpha: 55%; }
+:root.dark[data-glass-backdrop='glass-chip-dark'] { --glass-card-alpha: 80%; }
+:root.dark[data-glass-backdrop='tarka-dark'] { --glass-card-alpha: 85%; }
+:root.dark[data-glass-backdrop='curvy-dark'] { --glass-card-alpha: 45%; }
+:root.dark[data-glass-backdrop='symbolic-dark'] { --glass-card-alpha: 45%; }
+:root.dark[data-glass-backdrop='dithered-sun-dark'] { --glass-card-alpha: 85%; }
+:root.dark[data-glass-backdrop='balls-dark'] { --glass-card-alpha: 75%; }
+:root.dark[data-glass-backdrop='blendpills-dark'] { --glass-card-alpha: 80%; }
+:root.dark[data-glass-backdrop='lcd-rainbow-dark'] { --glass-card-alpha: 50%; }
+:root.dark[data-glass-backdrop='fedora-42-dark'] { --glass-card-alpha: 45%; }
+:root.dark[data-glass-backdrop='fedora-43-dark'] { --glass-card-alpha: 85%; }
+:root.dark[data-glass-backdrop='fedora-44-dark'] { --glass-card-alpha: 70%; }
 
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .glass-card {

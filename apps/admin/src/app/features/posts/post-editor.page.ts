@@ -102,7 +102,9 @@ const SLUG_CONFLICTS: Record<string, string> = {
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
-    class: 'glass-card mx-auto flex w-full max-w-6xl flex-col gap-6 p-4 sm:p-6',
+    // Más ancho en pantallas grandes (BLOG-189): el editor y la vista previa van
+    // lado a lado, y con 72rem cada columna quedaba angosta en 1920 px.
+    class: 'glass-card mx-auto flex w-full max-w-6xl flex-col gap-6 p-4 sm:p-6 min-[1440px]:max-w-7xl min-[1920px]:max-w-[100rem]',
     '(window:beforeunload)': 'onBeforeUnload($event)',
   },
   template: `
