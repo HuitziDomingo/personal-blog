@@ -2,12 +2,12 @@ import { BlogListing } from '@/components/blog-listing';
 import { postsApi } from '@/lib/api';
 import { POSTS_PER_PAGE, totalPages } from '@/lib/pagination';
 import { pageMetadata } from '@/lib/seo';
-import { siteDescription } from '@/lib/site';
+import { blogDescription } from '@/lib/site';
 
 // ISR (ADR-017): Next exige un literal; debe coincidir con REVALIDATE_SECONDS.
 export const revalidate = 60;
 
-export const metadata = pageMetadata({ title: 'Blog', description: siteDescription, path: '/blog' });
+export const metadata = pageMetadata({ title: 'Blog', description: blogDescription, path: '/blog' });
 
 export default async function BlogPage() {
   const page = await postsApi.listPublished({ limit: POSTS_PER_PAGE, offset: 0 });

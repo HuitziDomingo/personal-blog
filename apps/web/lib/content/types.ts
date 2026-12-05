@@ -96,6 +96,14 @@ export interface SiteContent {
     nav: { home: string; works: string; cv: string; blog: string };
     /** Aviso junto al link al blog, que solo existe en español (ADR-024, punto 1). */
     blogLanguageNote: string;
+    /**
+     * Textos del listado del blog, que solo existe en español (ADR-024, punto
+     * 9): solo los tiene el contenido en español (BLOG-202).
+     */
+    blog?: {
+      /** Subtítulo de /blog y su meta description; también la del RSS y la de un post sin descripción. */
+      description: string;
+    };
     /** Botón de la cabecera que descarga el PDF vigente del CV (BLOG-152). */
     cvButton: string;
     menuLabel: string;

@@ -21,8 +21,12 @@ export const profile = {
   shortName: "Huitzitzili León",
 } as const;
 
-/** Descripción del blog, que solo existe en español (ADR-024, punto 1). */
-export const siteDescription = es.siteDescription;
+/**
+ * Descripción del blog, que solo existe en español (ADR-024, punto 1): el
+ * subtítulo y la meta de /blog y /blog/page/N, el RSS y el respaldo de un post
+ * sin descripción. El resto del sitio usa `siteDescription` de su idioma.
+ */
+export const blogDescription = es.ui.blog?.description ?? es.siteDescription;
 
 export interface ExternalLink {
   label: string;

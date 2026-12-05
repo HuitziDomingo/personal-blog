@@ -244,6 +244,10 @@ export const es: SiteContent = {
     primaryNav: "Principal",
     nav: { home: "Inicio", works: "Trabajos", cv: "CV", blog: "Blog" },
     blogLanguageNote: "",
+    blog: {
+      description:
+        "Blog técnico de León Nieves sobre desarrollo de software, arquitectura y orquestación de agentes de IA.",
+    },
     cvButton: "Descargar CV",
     menuLabel: "Menú de navegación",
     colorMode: {
