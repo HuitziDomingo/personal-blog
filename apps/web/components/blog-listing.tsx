@@ -1,4 +1,4 @@
-import { Box, Heading, LinkBox, LinkOverlay, Stack, Text } from '@chakra-ui/react';
+import { Box, Grid, Heading, LinkBox, LinkOverlay, Stack, Text } from '@chakra-ui/react';
 
 import youtube from '@/assets/img/works/youtube.webp';
 import type { PostSummary } from '@/lib/api';
@@ -11,12 +11,23 @@ import { PostCard } from './post-card';
 import { SectionHeading } from './section-heading';
 
 /**
+ * `sizes` de la portada en la rejilla: una columna hasta md y dos desde md, con
+ * el ancho de `main` (4xl, 56rem) menos su padding, el hueco y el de la card.
+ */
+const GRID_COVER_SIZES = '(min-width: 768px) 25rem, calc(100vw - 2rem)';
+
+/**
  * El listado de /blog y de /blog/page/N: título, los posts de la página y la
  * paginación. El video destacado solo va en la primera página.
+ *
+ * Los posts van en una rejilla de una columna en móvil y dos desde md (768
+ * px). Se llena por filas, así que el orden visual de lectura (izquierda a
+ * derecha, arriba abajo) es el del DOM. Cada `li` es una rejilla de una celda
+ * para que la card ocupe el alto de su fila y las dos de una fila alineen.
  */
 export function BlogListing({ posts, current, total }: { posts: readonly PostSummary[]; current: number; total: number }) {
   return (
-    <Stack gap="12" maxW="3xl" mx="auto">
+    <Stack gap="12" maxW="4xl" mx="auto">
       <Stack gap="3">
         <Heading as="h1" fontSize={{ base: '3xl', md: '4xl' }} fontWeight="800">
           Blog
@@ -32,13 +43,13 @@ export function BlogListing({ posts, current, total }: { posts: readonly PostSum
       {posts.length === 0 ? (
         <Text color="fg.muted">Todavía no hay posts publicados.</Text>
       ) : (
-        <Stack as="ul" listStyleType="none" gap="5">
+        <Grid as="ul" listStyleType="none" gap="5" templateColumns={{ base: 'minmax(0, 1fr)', md: 'repeat(2, minmax(0, 1fr))' }}>
           {posts.map((post, index) => (
-            <li key={post.id}>
-              <PostCard post={post} index={index} />
-            </li>
+            <Box as="li" key={post.id} display="grid">
+              <PostCard post={post} index={index} coverSizes={GRID_COVER_SIZES} />
+            </Box>
           ))}
-        </Stack>
+        </Grid>
       )}
 
       <Pagination current={current} total={total} />

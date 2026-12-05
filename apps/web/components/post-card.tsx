@@ -15,6 +15,7 @@ export function PostCard({
   headingLevel = 'h2',
   index = 0,
   dateLocale,
+  coverSizes = '(min-width: 768px) 46rem, calc(100vw - 2rem)',
 }: {
   post: PostSummary;
   headingLevel?: 'h2' | 'h3';
@@ -22,6 +23,8 @@ export function PostCard({
   index?: number;
   /** Locale de `Intl` para la fecha; por defecto, español de México. */
   dateLocale?: string;
+  /** `sizes` de la portada; por defecto, una card a todo el ancho de la columna. */
+  coverSizes?: string;
 }) {
   const cover = displayableCover(post.cover);
 
@@ -45,7 +48,7 @@ export function PostCard({
           {...(cover.blurDataUrl ? { blurDataURL: cover.blurDataUrl } : {})}
           width={COVER_WIDTH}
           height={COVER_HEIGHT}
-          sizes="(min-width: 768px) 46rem, calc(100vw - 2rem)"
+          sizes={coverSizes}
           style={{ width: '100%', height: 'auto', aspectRatio: '16 / 9', objectFit: 'cover', display: 'block' }}
           wrapperStyle={{ borderRadius: '0.5rem', overflow: 'hidden', marginBottom: '1rem' }}
         />

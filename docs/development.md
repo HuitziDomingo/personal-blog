@@ -688,7 +688,7 @@ rm cookies.txt
 
 Nada está en producción todavía. Lo que ya está en el repo:
 
-- **`.github/workflows/deploy-api.yml`:** solo a mano (`workflow_dispatch`, ADR-030). Desde `main` y con el check `ci` del commit en verde, despliega la API a Cloud Run (`target: api`) o el job de respaldo (`target: backup-job`). Espera la aprobación de León en el environment `production` y se autentica con Workload Identity Federation (sin llaves JSON).
+- **`.github/workflows/deploy-api.yml`:** solo a mano (`workflow_dispatch`, ADR-030). Desde `main` y con el check `ci` del commit en verde, despliega la API a Cloud Run (`target: api`) o el job de respaldo (`target: backup-job`). Espera la aprobación de León en el environment `production` y se autentica con Workload Identity Federation (sin llaves JSON). Un run nuevo cancela los runs anteriores del mismo target que siguen esperando la aprobación, nunca uno que ya despliega (job `supersede`, BLOG-186; ver el runbook, sección 11).
 - **`services/api/deploy/backup/`:** imagen del Cloud Run Job `mongo-backup` (`mongodump` semanal a un bucket privado, con la URI de Secret Manager) y `scheduler.sh`, la definición de Cloud Scheduler que aplica León.
 - **`services/api/deploy/production.env.yaml`:** variables no secretas de la API en producción. El workflow las aplica completas en cada despliegue; los secretos vienen de Secret Manager.
 - **[`docs/runbooks/despliegue.md`](runbooks/despliegue.md):** los pasos manuales en GCP, Atlas, Vercel (también el DNS) y GitHub, la verificación del primer despliegue y la reversión.

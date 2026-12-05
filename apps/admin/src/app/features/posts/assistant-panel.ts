@@ -28,6 +28,7 @@ import {
   MetadataSuggestion,
   WritingAssistant,
 } from '../../core/assistant/writing-assistant';
+import { diffText, TextDiff } from './text-diff';
 
 export type AssistantAction = 'improve' | 'metadata' | 'cover' | 'context';
 
@@ -44,6 +45,14 @@ type PanelState =
   | { kind: 'ready'; suggestion: Suggestion };
 
 const ACTIONS: AssistantAction[] = ['improve', 'metadata', 'cover', 'context'];
+
+type ImproveView = 'diff' | 'preview' | 'markdown';
+
+const IMPROVE_VIEWS: { id: ImproveView; label: string }[] = [
+  { id: 'diff', label: 'Cambios' },
+  { id: 'preview', label: 'Vista previa' },
+  { id: 'markdown', label: 'Markdown' },
+];
 
 const ACTION_LABELS: Record<AssistantAction, string> = {
   improve: 'Mejorar redacción',
@@ -121,22 +130,76 @@ const ACTION_LABELS: Record<AssistantAction, string> = {
               @case ('improve') {
                 <div class="flex flex-wrap items-center justify-between gap-2">
                   <h3 id="suggestion-title" class="font-medium">Redacción sugerida</h3>
-                  <button
-                    hlmBtn
-                    variant="outline"
-                    size="sm"
-                    type="button"
-                    aria-controls="suggestion-body"
-                    (click)="showMarkdown.set(!showMarkdown())"
-                  >
-                    {{ showMarkdown() ? 'Ver vista previa' : 'Ver Markdown' }}
-                  </button>
+                  <div role="group" aria-label="Cómo ver la sugerencia" class="flex flex-wrap gap-1">
+                    @for (view of improveViews; track view.id) {
+                      <button
+                        hlmBtn
+                        [variant]="improveView() === view.id ? 'outline' : 'ghost'"
+                        size="sm"
+                        type="button"
+                        aria-controls="suggestion-body"
+                        [attr.aria-pressed]="improveView() === view.id"
+                        (click)="improveView.set(view.id)"
+                      >
+                        {{ view.label }}
+                      </button>
+                    }
+                  </div>
                 </div>
-                @if (showMarkdown()) {
-                  <pre id="suggestion-body" class="font-mono text-xs whitespace-pre-wrap">{{ suggestion.content }}</pre>
-                } @else {
-                  <!-- Sanitizado con la allowlist de @personal-blog/markdown, como la vista previa del editor. -->
-                  <div id="suggestion-body" class="markdown-body" data-testid="suggestion-preview" [innerHTML]="suggestionHtml()"></div>
+                @switch (improveView()) {
+                  @case ('diff') {
+                    @let diff = improveDiff()!;
+                    <div id="suggestion-body" class="flex flex-col gap-2">
+                      <p id="suggestion-diff-summary" class="font-medium" data-testid="suggestion-diff-summary">{{ diffSummary() }}</p>
+                      @if (diff.changes > 0) {
+                        <!-- Leyenda para quien ve la pantalla; el lector de pantalla oye las etiquetas de cada cambio. -->
+                        <p class="assistant-muted flex flex-wrap gap-3 text-xs" aria-hidden="true">
+                          <span><ins class="diff-added">agregado</ins> subrayado</span>
+                          <span><del class="diff-removed">quitado</del> tachado</span>
+                        </p>
+                        <div
+                          class="assistant-diff text-sm break-words whitespace-pre-wrap"
+                          data-testid="suggestion-diff"
+                          aria-describedby="suggestion-diff-summary"
+                        >
+                          @for (segment of diff.segments; track $index) {
+                            @if (segment.code) {
+                              @switch (segment.op) {
+                                @case ('insert') {
+                                  <ins class="diff-code diff-code-added"><span class="diff-code-label">+ Bloque de código agregado</span><pre>{{ segment.text }}</pre></ins>
+                                }
+                                @case ('delete') {
+                                  <del class="diff-code diff-code-removed"><span class="diff-code-label">− Bloque de código quitado</span><pre>{{ segment.text }}</pre></del>
+                                }
+                                @default {
+                                  <pre class="diff-code">{{ segment.text }}</pre>
+                                }
+                              }
+                            } @else {
+                              @switch (segment.op) {
+                                @case ('insert') {
+                                  <ins class="diff-added"><span class="sr-only">[agregado: </span>{{ segment.text }}@if (isBlank(segment.text)) {<span class="diff-blank" aria-hidden="true">{{ blankGlyph(segment.text) }}</span><span class="sr-only">{{ blankLabel(segment.text) }}</span>}<span class="sr-only">]</span></ins>
+                                }
+                                @case ('delete') {
+                                  <del class="diff-removed"><span class="sr-only">[quitado: </span>{{ segment.text }}@if (isBlank(segment.text)) {<span class="diff-blank" aria-hidden="true">{{ blankGlyph(segment.text) }}</span><span class="sr-only">{{ blankLabel(segment.text) }}</span>}<span class="sr-only">]</span></del>
+                                }
+                                @default {
+                                  <span>{{ segment.text }}</span>
+                                }
+                              }
+                            }
+                          }
+                        </div>
+                      }
+                    </div>
+                  }
+                  @case ('markdown') {
+                    <pre id="suggestion-body" class="font-mono text-xs whitespace-pre-wrap">{{ suggestion.content }}</pre>
+                  }
+                  @default {
+                    <!-- Sanitizado con la allowlist de @personal-blog/markdown, como la vista previa del editor. -->
+                    <div id="suggestion-body" class="markdown-body" data-testid="suggestion-preview" [innerHTML]="suggestionHtml()"></div>
+                  }
                 }
                 <p class="assistant-muted">Aplicar reemplaza el contenido completo; podrás deshacerlo.</p>
               }
@@ -265,8 +328,36 @@ export class AssistantPanel {
   protected readonly labels = ACTION_LABELS;
   protected readonly state = signal<PanelState>({ kind: 'idle' });
   protected readonly announcement = signal('');
-  /** La redacción sugerida se ve renderizada; este botón muestra su Markdown. */
-  protected readonly showMarkdown = signal(false);
+  protected readonly improveViews = IMPROVE_VIEWS;
+  /**
+   * La redacción sugerida se abre en «Cambios»: lo que Aplicar quitaría y
+   * agregaría al contenido actual. También se ve renderizada o en Markdown.
+   */
+  protected readonly improveView = signal<ImproveView>('diff');
+  /**
+   * Contra el contenido de ahora, no el que se envió: si el autor lo edita
+   * con la sugerencia abierta, el diff sigue diciendo lo que Aplicar cambia.
+   * Solo se calcula en la vista «Cambios».
+   */
+  protected readonly improveDiff = computed<TextDiff | null>(() => {
+    const suggestion = this.currentSuggestion();
+    return suggestion?.action === 'improve' && this.improveView() === 'diff'
+      ? diffText(this.content(), suggestion.content)
+      : null;
+  });
+  protected readonly diffSummary = computed(() => {
+    const diff = this.improveDiff();
+    if (!diff) {
+      return '';
+    }
+    if (diff.changes === 0) {
+      return 'Sin cambios: la sugerencia es igual al contenido actual.';
+    }
+    const changes = diff.changes === 1 ? '1 cambio' : `${diff.changes} cambios`;
+    const words = (count: number, word: string) => `${count} ${count === 1 ? 'palabra' : 'palabras'} ${word}${count === 1 ? '' : 's'}`;
+    const coarse = diff.coarse ? ' Algunos tramos son muy largos y se muestran completos.' : '';
+    return `${changes}: ${words(diff.addedWords, 'agregada')} y ${words(diff.removedWords, 'quitada')}.${coarse}`;
+  });
   protected readonly suggestionHtml = computed(() => {
     const suggestion = this.currentSuggestion();
     return suggestion?.action === 'improve' ? renderMarkdown(suggestion.content) : '';
@@ -286,6 +377,19 @@ export class AssistantPanel {
   private readonly suggestionCard = viewChild<ElementRef<HTMLElement>>('suggestionCard');
   private readonly retryButton = viewChild<ElementRef<HTMLButtonElement>>('retryButton');
   private pending?: Subscription;
+
+  protected isBlank(text: string): boolean {
+    return text.trim() === '';
+  }
+
+  /** Un cambio que solo es espacio no se vería: lleva una marca visible. */
+  protected blankGlyph(text: string): string {
+    return text.includes('\n') ? '↵' : '·';
+  }
+
+  protected blankLabel(text: string): string {
+    return text.includes('\n') ? 'salto de línea' : 'espacio';
+  }
 
   protected errorMessage(): string {
     const state = this.state();
@@ -316,7 +420,7 @@ export class AssistantPanel {
 
     this.pending = suggestion$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (suggestion) => {
-        this.showMarkdown.set(false);
+        this.improveView.set('diff');
         this.state.set({ kind: 'ready', suggestion });
         this.announcement.set('Sugerencia lista.');
         // El foco pasa a la sugerencia, que acaba de aparecer.
