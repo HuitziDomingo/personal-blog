@@ -213,6 +213,11 @@ jobs:
           NEXT_TELEMETRY_DISABLED: "1"
         run: pnpm --filter @personal-blog/web build
 
+      # Renderiza un post como en una función de Vercel (sin require de ESM),
+      # contra una API falsa: el camino de la regeneración ISR (BLOG-179).
+      - name: runtime check
+        run: pnpm --filter @personal-blog/web check:runtime
+
   ci:
     name: ci
     needs: [changes, api, admin, web]

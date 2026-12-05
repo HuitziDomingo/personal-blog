@@ -13,10 +13,12 @@ const nextConfig: NextConfig = {
   // arriba y puede elegir uno fuera del repo (por ejemplo, en el home).
   turbopack: { root: path.join(__dirname, '..', '..') },
   poweredByHeader: false,
-  // packages/markdown se publica como TypeScript sin compilar.
-  transpilePackages: ['@personal-blog/markdown'],
-  // jsdom (DOMPurify en el servidor) no se empaqueta: se carga de node_modules.
-  serverExternalPackages: ['jsdom'],
+  // packages/markdown se publica como TypeScript sin compilar. jsdom (DOMPurify
+  // en el servidor) se empaqueta: Next lo deja externo por defecto, y en Vercel
+  // las funciones corren con --no-experimental-require-module, así que el
+  // require() de sus dependencias ESM (@exodus/bytes) falla y el ISR de los
+  // posts no regenera (BLOG-179). Lo comprueba scripts/check-vercel-runtime.ts.
+  transpilePackages: ['@personal-blog/markdown', 'jsdom'],
   // optimizePackageImports, recomendado por Chakra v3: importa solo los
   // componentes que se usan. globalNotFound: el 404 de app/global-not-found.tsx,
   // necesario con un layout raíz por idioma (ADR-024, punto 2).

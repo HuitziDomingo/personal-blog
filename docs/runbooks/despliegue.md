@@ -1,4 +1,4 @@
-# Runbook: despliegue a producción (ADR-025, ADR-030, ADR-031 y ADR-022)
+# Runbook: despliegue a producción (ADR-025, ADR-030, ADR-031, ADR-022 y ADR-026)
 
 Pasos manuales que hace León, en orden. Ningún agente ejecuta nada de esto (ADR-025, punto 14). Los comandos usan placeholders entre `<>`; ninguno lleva valores secretos. Los secretos se escriben siempre por la entrada estándar (`read -rs`), nunca en la línea de comandos, para que no queden en el historial de la shell. Ver también «Cómo cargar un secreto sin que se cuele otra cosa» en el paso 7.
 
@@ -217,7 +217,7 @@ done
 gcloud secrets add-iam-policy-binding mongo-uri --member="serviceAccount:$BACKUP_SA" --role=roles/secretmanager.secretAccessor
 ```
 
-**Token de Cloudflare (portadas, ADR-026):** solo cuando se encienda `IMAGES_ENABLED`, con un token limitado a Workers AI (BLOG-114). Mismo patrón: `cloudflare-ai-token`, acceso solo para `api-runtime`, y agregar `CLOUDFLARE_AI_TOKEN=cloudflare-ai-token:latest` a `--set-secrets` en `deploy-api.yml`.
+**Token de Cloudflare (portadas, ADR-026):** solo cuando se encienda `IMAGES_ENABLED`. Se crea y se carga en el paso 21 (BLOG-114): secreto `cloudflare-ai-token`, acceso solo para `api-runtime`.
 
 Para rotar un secreto: `gcloud secrets versions add <secreto> --data-file=-` y volver a desplegar (Cloud Run lee `latest` al arrancar cada instancia).
 
@@ -359,6 +359,16 @@ Después:
 - **RAG:** si `RAG_ENABLED=true`, entra al admin y usa *Ajustes → Reindexar todo*: el índice no se copia.
 - **Autor:** `author_id` es el id de tu administrador local, que no existe en Atlas. Ninguna regla de la API depende de él; solo se devuelve en las respuestas.
 - **Portadas de los posts de la web anterior** (`arreglos` y `backend-api`, BLOG-076): si en local apuntan a `http://localhost:3000/img/blog/...`, el comando lo reporta como problema. Excluye esos slugs con `SLUGS` y asígnales la portada en producción con `make api-migrate-covers` y `SITE_URL=https://huitzi.xyz` (ver `docs/development.md`, «Portadas de los posts migrados»).
+- **Imágenes en línea de los posts de la web anterior** (`backend-api`, BLOG-181): apuntan a `/img/blog/...`, que solo sirve `huitzi.xyz`; en la vista previa del admin se ven rotas. Pásalas al bucket (primero el simulacro, que no escribe nada):
+
+  ```sh
+  MIGRATE_MONGO_URI="$(gcloud secrets versions access latest --secret=mongo-uri)" \
+    make api-migrate-inline-images MIGRATE_DB=personal_blog BUCKET=<FILES_BUCKET>
+  MIGRATE_MONGO_URI="$(gcloud secrets versions access latest --secret=mongo-uri)" \
+    make api-migrate-inline-images MIGRATE_DB=personal_blog BUCKET=<FILES_BUCKET> DRY_RUN=0
+  ```
+
+  Debe decir «4 URLs reescritas» en `backend-api`. Comprueba: `curl -sS https://api.huitzi.xyz/api/v1/posts/backend-api | grep -o 'storage.googleapis.com[^)]*' | head`, cada URL con `curl -sSI` (200, `image/webp`), la vista previa del admin y, en un minuto, `huitzi.xyz/blog/backend-api`.
 - **Revertir:** si Atlas ya tenía posts, respáldalo antes (paso 18 o `mongodump`). Un post migrado por error se borra desde el admin.
 
 ## 13. Verificación del dominio
@@ -536,7 +546,17 @@ Los comentarios se encienden en dos sitios: la API (el envío) y la web (el form
    curl -sSI https://huitzi.xyz/blog/<un-slug> | grep -i '^content-security-policy'   # incluye connect-src 'self' https://api.huitzi.xyz
    ```
 
-   Abre un post, envía un comentario de prueba: debe decir «Tu comentario está en revisión». En el admin, *Comentarios → Pendientes*, apruébalo. La página del post se regenera con ISR: aparece en uno o dos recargas pasado un minuto. Después recházalo (desaparece igual) y queda en *Rechazados*, que se borran solos a los 30 días.
+   Abre un post, envía un comentario de prueba: debe decir «Tu comentario está en revisión». En el admin, *Comentarios → Pendientes*, apruébalo. La página del post se regenera con ISR (60 s): pasado el minuto, la primera visita recibe la página vieja (`x-vercel-cache: STALE`) y dispara la regeneración; la siguiente ya lo muestra (`HIT`). Medido en el peor caso, aprobando justo después de una regeneración: 71 s, con recargas cada 10 s (BLOG-179).
+
+   ```sh
+   # Repite pasado un minuto: STALE y después HIT, con «Comentarios (N)» actualizado.
+   curl -sS -D - -o /tmp/post.html https://huitzi.xyz/blog/<un-slug> | grep -i '^x-vercel-cache\|^age'
+   perl -0ne 'print "Comentarios ($1)\n" if /Comentarios<!-- --> <span[^>]*>\(<!-- -->(\d+)/' /tmp/post.html
+   ```
+
+   Si sigue en `STALE` con un `age` que crece más allá de unos minutos, la regeneración está fallando: busca el error en *Vercel → Logs* filtrando por la ruta del post y reprodúcelo con `make web-build` y `make web-runtime-check`.
+
+   Después recházalo (desaparece en el mismo tiempo) y queda en *Rechazados*, que se borran solos a los 30 días.
 
 ### Apagar los comentarios (spam o abuso)
 
@@ -554,6 +574,120 @@ El interruptor es la API: con `COMMENTS_ENABLED=false` el envío responde 404 pa
 4. **Limpia:** en el admin, rechaza lo pendiente y, en *Aprobados*, lo que se haya colado; desaparece del post en un minuto (ISR). No hay borrado manual: los rechazados se borran a los 30 días.
 
 Si el spam viene de pocas IPs y quieres dejar los comentarios abiertos, baja el cupo en vez de apagarlos: `--update-env-vars=COMMENTS_RATE_LIMIT_MAX=1,COMMENTS_RATE_LIMIT_WINDOW_MINUTES=60` (y el mismo cambio en el archivo).
+
+## 21. Encender las portadas generadas con IA (ADR-026, BLOG-114)
+
+La API genera la portada con FLUX.1 [schnell] en Cloudflare Workers AI y el admin la ofrece en la sección «Portada» del editor solo si `GET /api/v1/admin/covers/status` responde `enabled: true` (BLOG-113). Hasta este paso todo está apagado (`IMAGES_ENABLED: "false"` en `services/api/deploy/production.env.yaml`) y el admin no ofrece generar.
+
+**Antes de empezar (ADR-026, punto 11):** lee los términos de Black Forest Labs enlazados por Cloudflare, su Usage Policy y la documentación de uso de datos de Workers AI, y pide la exclusión de entrenamiento a `legal@blackforestlabs.ai`. Si los términos restringen el uso comercial de las salidas, no sigas: las portadas se quedan apagadas y se decide de nuevo con un ADR.
+
+Requisitos que ya deberían estar: el asistente encendido (`ASSISTANT_ENABLED: "true"`, propone el tema; sin él la API no arranca con las portadas encendidas), el bucket `<FILES_BUCKET>` del paso 8 con `FILES_STORE: "gcs"` y `COVER_IMAGES_BASE_URL` en Vercel (paso 15) para que la web las muestre.
+
+### 21.1. Cuenta de Cloudflare en el plan Workers Free
+
+1. Crea la cuenta (o usa la tuya) y quédate en el plan **Workers Free**: incluye 10 000 neuronas diarias de Workers AI (se reinician a las 00:00 UTC) y, al pasarlas, las llamadas fallan con error en vez de cobrar. **No** pases a Workers Paid: rompería la regla de $0 de ADR-026. La API responde entonces 503 `image generation quota exhausted, try again tomorrow`.
+2. **Account ID:** *Dashboard → Workers AI → Use REST API → Get Account ID*. Son 32 caracteres hexadecimales en minúscula. No es secreto (lo dice `docs/deploy/variables.md`): va en el archivo de variables, no en Secret Manager.
+
+### 21.2. Token limitado a Workers AI
+
+La [guía oficial de la API REST de Workers AI](https://developers.cloudflare.com/workers-ai/get-started/rest-api/) pide un token con **`Workers AI - Read` y `Workers AI - Edit`** (la inferencia es un `POST` a `/accounts/<ACCOUNT_ID>/ai/run/...`). Créalo a mano para controlar cada campo, en vez de con el botón de plantilla:
+
+1. *My Profile → API Tokens → Create Token → Create Custom Token*. (Si prefieres que el token pertenezca a la cuenta y no a tu usuario: *Manage Account → Account API Tokens*; sirve igual.)
+2. **Token name:** `personal-blog-api-workers-ai`.
+3. **Permissions:** exactamente dos filas, las dos de tipo *Account*:
+   - `Account` · `Workers AI` · `Read`
+   - `Account` · `Workers AI` · `Edit`
+
+   Ningún otro permiso: ni Workers Scripts, ni R2, ni Zone, ni DNS, ni nada de *User*.
+4. **Account Resources:** `Include` · tu cuenta (la del Account ID). Nunca `All accounts`.
+5. **Client IP Address Filtering:** déjalo vacío. Cloud Run no tiene una IP de salida fija gratuita (ADR-025), así que un filtro por IP dejaría la API sin portadas.
+6. **TTL:** pon fecha de fin, por ejemplo a 12 meses, y apunta en tu calendario rotarlo una semana antes (ver «Rotar el token» abajo). Al vencer, la vista previa responde 503 `image generation is unavailable, try again later` y nada más se rompe.
+7. *Continue to summary* → revisa que el resumen diga solo `Workers AI: Read, Edit` sobre tu cuenta → *Create Token*. **El valor solo se muestra una vez:** no lo copies a ningún archivo; pásalo directo al punto 21.3.
+
+Comprueba el token sin gastar cuota (este endpoint no corre ningún modelo). Escríbelo cuando lo pida; no se ve ni queda en el historial:
+
+```sh
+read -rs CF_TOKEN && curl -sS -H "Authorization: Bearer $CF_TOKEN" \
+  https://api.cloudflare.com/client/v4/user/tokens/verify | grep -o '"status":"[a-z]*"' ; unset CF_TOKEN
+# "status":"active". Para un token de cuenta (Account API Tokens), la ruta es
+# /client/v4/accounts/<ACCOUNT_ID>/tokens/verify.
+```
+
+### 21.3. Secret Manager
+
+Mismo patrón que el paso 7: el valor se escribe por la entrada estándar y nunca pasa por la línea de comandos.
+
+```sh
+read -rs CLOUDFLARE_AI_TOKEN && printf '%s' "$CLOUDFLARE_AI_TOKEN" \
+  | gcloud secrets create cloudflare-ai-token --replication-policy=automatic --data-file=- ; unset CLOUDFLARE_AI_TOKEN
+
+# Largo sin ver el valor: debe coincidir con el del token (hoy suelen ser 40), sin salto de línea.
+gcloud secrets versions access latest --secret=cloudflare-ai-token | wc -c
+
+# Solo la cuenta de ejecución de la API lo puede leer; ni api-deploy ni mongo-backup.
+gcloud secrets add-iam-policy-binding cloudflare-ai-token \
+  --member="serviceAccount:$RUNTIME_SA" --role=roles/secretmanager.secretAccessor
+```
+
+### 21.4. PR que enciende las portadas
+
+Un solo PR (`[ALTO]`), porque `deploy-api.yml` reemplaza **todas** las variables (`--env-vars-file`) y **todos** los secretos (`--set-secrets`) en cada despliegue: lo que no esté en el repo desaparece.
+
+1. `services/api/deploy/production.env.yaml`:
+
+   ```yaml
+   IMAGES_ENABLED: "true"
+   CLOUDFLARE_ACCOUNT_ID: "<ACCOUNT_ID>"
+   # Opcionales; estos son los valores por defecto:
+   # IMAGES_TIMEOUT_SECONDS: "30"
+   # RATE_LIMIT_IMAGES_PER_MINUTE: "2"
+   # RATE_LIMIT_IMAGES_PER_DAY: "20"
+   ```
+
+2. `.github/workflows/deploy-api.yml`, paso *Deploy the API to Cloud Run*: agrega el secreto a la lista de `--set-secrets`:
+
+   ```sh
+   --set-secrets "JWT_SECRET=jwt-secret:latest,MONGO_URI=mongo-uri:latest,GEMINI_API_KEY=gemini-api-key:latest,CLOUDFLARE_AI_TOKEN=cloudflare-ai-token:latest" \
+   ```
+
+   Si el secreto no existe o `api-runtime` no puede leerlo, el despliegue falla y la revisión anterior sigue sirviendo.
+3. En la descripción del PR, el resultado de la imagen de prueba que pide ADR-029 (punto 5): formato, resolución y si trae C2PA o marcas de IA. Lo da `make api-cover-sample` en tu máquina, con el token en tu `.env` local (gasta **una** imagen de la cuota).
+
+### 21.5. Desplegar y verificar sin gastar cuota
+
+1. Con el PR mergeado y el `ci` de `main` en verde: *Actions → deploy-api → Run workflow*, rama `main`, `target` = `api`, y aprueba el job `deploy`.
+2. **Arranque:** la API escribe una línea `cover generation enabled` con el modelo y el almacén. Si falta `CLOUDFLARE_ACCOUNT_ID`, el token o el asistente, no arranca y el log lo dice (`IMAGES_ENABLED is true but ...`).
+
+   ```sh
+   gcloud logging read \
+     "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"api\" AND jsonPayload.message=\"cover generation enabled\"" \
+     --freshness=15m --limit=1 --format='value(jsonPayload.model,jsonPayload.store)'
+   ```
+
+3. **Estado, sin llamar a Cloudflare:** en `https://admin.huitzi.xyz`, abre un post. La sección «Portada» debe decir «Se genera con IA a partir del post guardado» y mostrar «Generar portada». (Es `GET /api/v1/admin/covers/status` → `{"enabled":true}`; con la sesión en DevTools → *Network*.)
+4. **Una sola imagen real:** en un borrador de prueba, «Generar portada» (puede tardar hasta un minuto: Gemini y después Cloudflare). Revisa la vista previa, corrige el texto alternativo si hace falta y **Descartar** (no guarda nada) o **Aceptar portada** (sube a `gs://<FILES_BUCKET>/covers/<post>/...` y la asigna). Cada imagen de 4 pasos cuesta del orden de decenas a pocos cientos de neuronas de las 10 000 diarias, y el límite por usuario es de 2 por minuto y 20 por día.
+5. **Log de la llamada** (nunca incluye el prompt): `result=ok`, la latencia y el tamaño.
+
+   ```sh
+   gcloud logging read \
+     "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"api\" AND jsonPayload.message=\"image generator call\"" \
+     --freshness=15m --limit=3 --format='value(jsonPayload.result,jsonPayload.latency_ms,jsonPayload.cover_bytes)'
+   ```
+
+6. Si aceptaste: la portada aparece en `/blog/<slug>` con la leyenda «Imagen generada con IA» tras la regeneración de ISR (unos 60 s; ver paso 20.6), y `curl -sSI https://storage.googleapis.com/<FILES_BUCKET>/covers/<post>/<archivo>` responde 200 con su `Content-Type`.
+
+### Apagar las portadas
+
+Inmediato: `gcloud run services update api --region="$REGION" --update-env-vars=IMAGES_ENABLED=false` (el admin deja de ofrecer generar al recargar; las portadas ya aceptadas siguen visibles). El mismo día, un PR con `IMAGES_ENABLED: "false"`; el secreto puede quedarse montado. Si el token se filtró, revócalo en *API Tokens → Roll* o *Delete* antes que nada.
+
+### Rotar el token
+
+Crea uno nuevo con los mismos permisos (21.2), cárgalo como versión nueva y vuelve a desplegar (Cloud Run lee `latest` al arrancar cada instancia). Después borra el viejo en Cloudflare.
+
+```sh
+read -rs CLOUDFLARE_AI_TOKEN && printf '%s' "$CLOUDFLARE_AI_TOKEN" \
+  | gcloud secrets versions add cloudflare-ai-token --data-file=- ; unset CLOUDFLARE_AI_TOKEN
+```
 
 ## Recuperar el acceso al admin
 

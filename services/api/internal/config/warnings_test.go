@@ -194,3 +194,39 @@ func TestLoadGinModeDefaultsFromTheLogFormat(t *testing.T) {
 	_, err = Load()
 	require.EqualError(t, err, `invalid GIN_MODE "prod": must be debug, release or test`)
 }
+
+func TestWarningsForTheAssistantFallbackAndImproveTimeout(t *testing.T) {
+	enabled := func() Config {
+		cfg := usefulConfig()
+		cfg.Assistant = Assistant{Enabled: true, GeminiModel: "gemini-test", Timeout: 30 * time.Second, ImproveTimeout: 90 * time.Second}
+
+		return cfg
+	}
+
+	t.Run("respaldo distinto, sin aviso", func(t *testing.T) {
+		cfg := enabled()
+		cfg.Assistant.GeminiFallbackModel = "gemini-test-lite"
+
+		assert.Empty(t, cfg.Warnings())
+	})
+
+	t.Run("respaldo igual al principal", func(t *testing.T) {
+		cfg := enabled()
+		cfg.Assistant.GeminiFallbackModel = "gemini-test"
+
+		warnings := cfg.Warnings()
+
+		require.Len(t, warnings, 1)
+		assert.Contains(t, warnings[0], "GEMINI_FALLBACK_MODEL is the same as GEMINI_MODEL")
+	})
+
+	t.Run("mejorar redacción con menos tiempo que el resto", func(t *testing.T) {
+		cfg := enabled()
+		cfg.Assistant.ImproveTimeout = 10 * time.Second
+
+		warnings := cfg.Warnings()
+
+		require.Len(t, warnings, 1)
+		assert.Contains(t, warnings[0], "ASSISTANT_IMPROVE_TIMEOUT_SECONDS (10s) is shorter than ASSISTANT_TIMEOUT_SECONDS (30s)")
+	})
+}

@@ -29,6 +29,7 @@ No inventes comandos. Cuando exista uno real, sustituye su TODO.
 - Correr los comentarios de ejemplo de la moderación contra Gemini real: `make api-moderation-samples` (gasta cuota; nunca en CI)
 - Generar una portada real y ver su formato y metadatos: `make api-cover-sample` (gasta cuota de Cloudflare; nunca en CI)
 - Copiar los posts locales y sus portadas a producción: `make prod-migrate-content` (lo corre León; simulacro salvo con `DRY_RUN=0`)
+- Pasar las imágenes en línea de los posts (`/img/...`) al bucket: `make api-migrate-inline-images` (lo corre León; simulacro salvo con `DRY_RUN=0`)
 - Importar los 2 posts de la web anterior al Mongo local: `make api-import-old-posts` (simulacro salvo con `DRY_RUN=0`)
 - Medir recall@4 del RAG con embeddings reales: `make api-rag-eval` (gasta cuota; nunca en CI)
 - Tests del admin: `make admin-test`
@@ -46,6 +47,7 @@ No inventes comandos. Cuando exista uno real, sustituye su TODO.
 - Levantar el admin: `make admin-dev`
 - Levantar la web: `make web-dev` (puerto 3000)
 - Build de la web y servirlo con ISR: `make web-build` y `make web-start`
+- Render de un post con el runtime de Vercel, sobre ese build: `make web-runtime-check`
 - Lint y tipos de web: `make web-lint` y `make web-typecheck`
 - Tests de web: `make web-test`
 - Build del admin: `make admin-build`

@@ -21,6 +21,8 @@ func setRequiredEnv(t *testing.T) {
 	t.Setenv("GEMINI_API_KEY", "")
 	t.Setenv("GEMINI_MODEL", "")
 	t.Setenv("ASSISTANT_TIMEOUT_SECONDS", "")
+	t.Setenv("ASSISTANT_IMPROVE_TIMEOUT_SECONDS", "")
+	t.Setenv("GEMINI_FALLBACK_MODEL", "")
 	t.Setenv("ASSISTANT_THINKING_LEVEL", "")
 	t.Setenv("ASSISTANT_MAX_OUTPUT_TOKENS", "")
 	t.Setenv("COMMENTS_ENABLED", "")

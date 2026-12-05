@@ -45,8 +45,20 @@ func isCoverPreview(request *http.Request) bool {
 
 // Covers es lo que los handlers necesitan del service de portadas (ADR-026).
 type Covers interface {
+	Enabled() bool
 	Preview(ctx context.Context, userID, postID string) (service.CoverPreview, error)
 	Accept(ctx context.Context, userID, postID string, acceptance service.CoverAcceptance) (*domain.Post, error)
+}
+
+// GetCoverStatus dice si las portadas están encendidas, para que el admin
+// muestre u oculte «Generar portada». Con las portadas apagadas responde
+// enabled: false, no un error.
+func (s server) GetCoverStatus(ctx context.Context, _ gen.GetCoverStatusRequestObject) (gen.GetCoverStatusResponseObject, error) {
+	if _, err := requireAdmin(ctx); err != nil {
+		return nil, err
+	}
+
+	return gen.GetCoverStatus200JSONResponse{Enabled: s.covers.Enabled()}, nil
 }
 
 // GenerateCoverPreview genera la portada del post y la devuelve sin guardarla

@@ -1,7 +1,7 @@
 info:
   name: Quita la portada de un post
   type: http
-  seq: 8
+  seq: 9
   tags:
     - admin-posts
 

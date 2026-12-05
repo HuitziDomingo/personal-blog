@@ -1,8 +1,20 @@
 import { HttpErrorResponse } from '@angular/common/http';
 
-export type ProblemContext = 'login' | 'post' | 'assistant' | 'rag' | 'comment' | 'cv' | 'password' | 'generic';
+export type ProblemContext =
+  | 'login'
+  | 'post'
+  | 'cover'
+  | 'assistant'
+  | 'rag'
+  | 'comment'
+  | 'cv'
+  | 'password'
+  | 'generic';
 
 const UNEXPECTED = 'Error inesperado del servidor. Inténtalo de nuevo.';
+const PASSWORD_UNAVAILABLE = 'No se pudo cambiar la contraseña: el servicio no está disponible. Inténtalo más tarde.';
+const COVER_NOT_AVAILABLE =
+  'No se pudo generar la portada ahora (el proveedor falló o tardó demasiado). Inténtalo de nuevo en unos minutos.';
 const ASSISTANT_NOT_AVAILABLE =
   'El asistente no está disponible ahora (el proveedor falló o agotó su cuota). Inténtalo de nuevo en unos minutos.';
 
@@ -28,6 +40,9 @@ export function problemMessage(error: unknown, context: ProblemContext = 'generi
       if (context === 'password') {
         return passwordRejected(error);
       }
+      if (context === 'cover') {
+        return coverRejected(error);
+      }
       if (context === 'comment') {
         return 'No se pudo responder: la respuesta debe tener entre 1 y 2000 caracteres, y solo se responde a comentarios aprobados que no son respuestas.';
       }
@@ -45,7 +60,12 @@ export function problemMessage(error: unknown, context: ProblemContext = 'generi
       if (context === 'cv') {
         return 'Esa versión del CV ya no existe. Recarga la lista.';
       }
-      return context === 'post'
+      if (context === 'password') {
+        // La sesión es válida, así que el 404 es la ruta: la API desplegada
+        // todavía no tiene el endpoint. No hay nada «que buscar».
+        return PASSWORD_UNAVAILABLE;
+      }
+      return context === 'post' || context === 'cover'
         ? 'El post no existe o ya no está disponible.'
         : 'No se encontró lo que buscabas.';
     case 409:
@@ -53,6 +73,9 @@ export function problemMessage(error: unknown, context: ProblemContext = 'generi
         ? 'El slug ya está en uso o ya no se puede cambiar.'
         : 'La petición choca con el estado actual de los datos.';
     case 413:
+      if (context === 'cover') {
+        return 'La imagen de la vista previa es demasiado grande para guardarla.';
+      }
       return context === 'cv' ? 'El PDF pesa más de 2 MB.' : 'Los datos enviados son demasiado grandes.';
     case 429:
       return tooManyRequests(error.headers.get('Retry-After'), context);
@@ -62,13 +85,16 @@ export function problemMessage(error: unknown, context: ProblemContext = 'generi
       if (context === 'assistant' || context === 'rag') {
         return ASSISTANT_NOT_AVAILABLE;
       }
-      return UNEXPECTED;
+      return context === 'cover' ? COVER_NOT_AVAILABLE : UNEXPECTED;
     case 503:
       if (context === 'assistant' || context === 'rag') {
         return assistantUnavailable(error);
       }
       if (context === 'cv') {
         return fileStorageUnavailable(error);
+      }
+      if (context === 'cover') {
+        return coverUnavailable(error);
       }
       return context === 'comment' ? moderationUnavailable(error) : UNEXPECTED;
     default:
@@ -87,7 +113,9 @@ function tooManyRequests(retryAfter: string | null, context: ProblemContext): st
         ? 'Hiciste demasiadas peticiones al asistente seguidas.'
         : context === 'password'
           ? 'Demasiados intentos de cambiar la contraseña.'
-          : 'Demasiados intentos.';
+          : context === 'cover'
+            ? 'Generaste demasiadas portadas seguidas.'
+            : 'Demasiados intentos.';
   const seconds = retryAfter === null ? Number.NaN : Number(retryAfter);
   if (!Number.isInteger(seconds) || seconds < 1) {
     return `${prefix} Inténtalo de nuevo más tarde.`;
@@ -132,6 +160,33 @@ function passwordRejected(error: HttpErrorResponse): string {
     PASSWORD_DETAILS[detailOf(error)] ??
     'Revisa los datos: la contraseña nueva debe tener entre 14 y 72 caracteres.'
   );
+}
+
+// Los `detail` del 503 de las portadas (ImagesUnavailable en openapi.yaml,
+// ADR-026). La vista previa pasa antes por Gemini, así que también puede
+// llegar el 503 del asistente. Si llega otro, el de «no disponible».
+const COVER_DETAILS: Readonly<Record<string, string>> = {
+  'image generation is disabled': 'Las portadas con IA están desactivadas en la API (IMAGES_ENABLED=false).',
+  'image generation quota exhausted, try again tomorrow':
+    'Se agotó la cuota diaria de imágenes del proveedor. Inténtalo de nuevo mañana.',
+  'cover storage is unavailable, try again later':
+    'No se pudo guardar la portada en el almacén. La vista previa sigue aquí: inténtalo de nuevo en unos minutos.',
+  [ASSISTANT_DISABLED]: 'El asistente está desactivado en la API: sin él no hay idea para la portada.',
+  [ASSISTANT_INVALID_OUTPUT]: 'El asistente propuso una idea de portada que no cumple las reglas. Inténtalo de nuevo.',
+};
+
+function coverUnavailable(error: HttpErrorResponse): string {
+  return COVER_DETAILS[detailOf(error)] ?? COVER_NOT_AVAILABLE;
+}
+
+// El 400 de acceptCover: la firma de la vista previa venció o no coincide, o
+// el validador del contrato rechazó el texto alternativo.
+const INVALID_COVER_PREVIEW = 'invalid or expired cover preview';
+
+function coverRejected(error: HttpErrorResponse): string {
+  return detailOf(error) === INVALID_COVER_PREVIEW
+    ? 'La vista previa venció (dura 30 minutos) o ya no es válida. Genera otra.'
+    : 'Revisa el texto alternativo: entre 1 y 250 caracteres, solo letras, números y puntuación básica.';
 }
 
 // Los `detail` del 503 de la moderación (ModerationUnavailable en

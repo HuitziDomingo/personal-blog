@@ -2,7 +2,7 @@ API_DIR := services/api
 # Swagger UI para ver el contrato en local; fijada por tag y digest.
 SWAGGER_UI_IMAGE := swaggerapi/swagger-ui:v5.33.3@sha256:b26661cd754a7efbb2e1aab419ffb5603320d8f35f0bd086d1d7506e23934d23
 
-.PHONY: web-dev web-lint web-typecheck web-test web-build web-start e2e e2e-clean admin-dev admin-lint admin-test admin-build admin-preview admin-csp-test api-run api-watch api-test api-test-integration api-moderation-samples api-rag-eval api-cover-sample api-migrate-covers prod-migrate-content reset-admin-password api-import-old-posts api-lint api-build mcp-build api-docker-build api-docs api-flows generate db-up db-down db-logs db-reset docs-architecture
+.PHONY: web-dev web-lint web-typecheck web-test web-build web-start web-runtime-check e2e e2e-clean admin-dev admin-lint admin-test admin-build admin-preview admin-csp-test api-run api-watch api-test api-test-integration api-moderation-samples api-rag-eval api-cover-sample api-migrate-covers api-migrate-inline-images prod-migrate-content reset-admin-password api-import-old-posts api-lint api-build mcp-build api-docker-build api-docs api-flows generate db-up db-down db-logs db-reset docs-architecture
 
 api-run:
 	@test -f .env || { echo "Falta .env: copia .env.example a .env"; exit 1; }
@@ -43,6 +43,17 @@ api-migrate-covers:
 	@test -n "$(MIGRATE_DB)" || { echo "Falta MIGRATE_DB=<base>"; exit 1; }
 	@test -n "$(SITE_URL)" || { echo "Falta SITE_URL=<url de la web>, por ejemplo http://localhost:3000"; exit 1; }
 	cd $(API_DIR) && go run ./cmd/migrate-covers -db "$(MIGRATE_DB)" -site-url "$(SITE_URL)" $(if $(DRY_RUN),-dry-run,)
+
+# Copia al bucket las imágenes en línea de los posts que apuntan a /img/... de
+# la web (apps/web/public) y reescribe sus URLs a las del bucket (BLOG-181).
+# La URI llega en MIGRATE_MONGO_URI (nunca la de .env); sube con la sesión de
+# gcloud de quien lo corre. Simulacro salvo con DRY_RUN=0. Nunca en CI.
+api-migrate-inline-images:
+	@test -n "$$MIGRATE_MONGO_URI" || { echo "Falta MIGRATE_MONGO_URI (no se toma de .env)"; exit 1; }
+	@test -n "$(MIGRATE_DB)" || { echo "Falta MIGRATE_DB=<base>"; exit 1; }
+	@test -n "$(BUCKET)" || { echo "Falta BUCKET=<bucket de archivos>"; exit 1; }
+	cd $(API_DIR) && go run ./cmd/migrate-inline-images -db "$(MIGRATE_DB)" -bucket "$(BUCKET)" \
+		-dry-run=$(if $(filter 0,$(DRY_RUN)),false,true)
 # Copia los posts de Mongo local a otra base y sus portadas de FILES_LOCAL_DIR
 # al bucket, con las URLs reescritas (BLOG-159). El origen es MONGO_URI de
 # .env; el destino, TARGET_MONGO_URI, nunca de .env, más TARGET_DB y
@@ -133,6 +144,11 @@ web-build:
 
 web-start:
 	API_BASE_URL=$(or $(WEB_API_BASE_URL),http://localhost:8080) pnpm --filter @personal-blog/web start
+
+# Sobre el build de web-build: renderiza un post con el runtime de Vercel
+# (require de ESM desactivado) contra una API falsa. Lo corre el CI.
+web-runtime-check:
+	pnpm --filter @personal-blog/web check:runtime
 
 # Con ADMIN_API_BASE_URL=<origen> apunta el admin a otra API; sin ella usa el
 # define de development en angular.json.

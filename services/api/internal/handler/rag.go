@@ -124,6 +124,9 @@ type WriteDeadlines struct {
 	// timeout del proveedor, más el embedding de la consulta en «mejorar con
 	// contexto».
 	Assistant time.Duration
+	// ImproveWriting es lo que puede tardar «Mejorar redacción», que genera
+	// el post completo (ADR-034, punto 4). Cero usa Assistant.
+	ImproveWriting time.Duration
 	// Reindex es lo que puede tardar el reindexado completo.
 	Reindex time.Duration
 }
@@ -136,6 +139,8 @@ func extendWriteDeadlines(deadlines WriteDeadlines) gin.HandlerFunc {
 		var timeout time.Duration
 
 		switch path := c.Request.URL.Path; {
+		case path == improveWritingPath && deadlines.ImproveWriting > 0:
+			timeout = deadlines.ImproveWriting
 		case strings.HasPrefix(path, assistantPathPrefix):
 			timeout = deadlines.Assistant
 		case path == reindexPath:

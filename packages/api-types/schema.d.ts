@@ -319,6 +319,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/covers/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Dice si las portadas con IA están encendidas.
+         * @description Responde `enabled: true` solo si la API arrancó con IMAGES_ENABLED=true y su generador de imágenes y su almacén configurados (ADR-026, punto 10). Con las portadas apagadas responde 200 con `enabled: false`, no un error: el admin lo usa para mostrar u ocultar «Generar portada». No llama a ningún proveedor ni gasta cuota.
+         */
+        get: operations["getCoverStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/posts/{id}/cover/preview": {
         parameters: {
             query?: never;
@@ -720,6 +740,10 @@ export interface components {
             aiGenerated: boolean;
             /** @description Placeholder diminuto (16 px de ancho, PNG en base64) que la web muestra borroso mientras carga la portada. Falta en portadas guardadas antes de que existiera. */
             blurDataUrl?: string;
+        };
+        CoverStatus: {
+            /** @description Si se pueden generar y aceptar portadas con IA. */
+            enabled: boolean;
         };
         /** @description Vista previa de una portada generada con IA (ADR-026, punto 4). No está guardada en ningún sitio: para usarla se reenvían `image` y `token` a acceptCover. */
         CoverPreview: {
@@ -1700,6 +1724,30 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["UnexpectedError"];
+        };
+    };
+    getCoverStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Estado de las portadas. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoverStatus"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             429: components["responses"]["TooManyRequests"];
             default: components["responses"]["UnexpectedError"];
         };

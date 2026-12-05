@@ -129,4 +129,63 @@ describe('PostsApi', () => {
     expect(error).toMatchObject({ status: 0, detail: null });
     expect((error as ApiError).message).toContain('No se pudo conectar');
   });
+
+  describe('portadas (ADR-026)', () => {
+    const preview = {
+      image: 'aW1n',
+      contentType: 'image/jpeg',
+      width: 1024,
+      height: 1024,
+      subject: 'robots',
+      alt: 'Robots.',
+      token: '1.abc',
+      expiresAt: '2026-12-03T10:30:00Z',
+    };
+
+    it('lee el estado, genera, acepta y quita con el método y la URL del contrato', async () => {
+      const { api, httpMock } = setup();
+
+      const status = firstValueFrom(api.coverStatus());
+      httpMock.expectOne({ method: 'GET', url: `${API}/api/v1/admin/covers/status` }).flush({ enabled: true });
+      expect(await status).toEqual({ enabled: true });
+
+      const generated = firstValueFrom(api.previewCover(post.id));
+      const previewRequest = httpMock.expectOne({ method: 'POST', url: `${POSTS}/${post.id}/cover/preview` });
+      expect(previewRequest.request.body).toBeNull();
+      previewRequest.flush(preview);
+      expect(await generated).toEqual(preview);
+
+      const acceptance = { image: preview.image, token: preview.token, alt: 'Otro alt.' };
+      const accepted = firstValueFrom(api.acceptCover(post.id, acceptance));
+      const acceptRequest = httpMock.expectOne({ method: 'PUT', url: `${POSTS}/${post.id}/cover` });
+      expect(acceptRequest.request.body).toEqual(acceptance);
+      acceptRequest.flush(post);
+      expect(await accepted).toEqual(post);
+
+      const removed = firstValueFrom(api.removeCover(post.id));
+      httpMock.expectOne({ method: 'DELETE', url: `${POSTS}/${post.id}/cover` }).flush(null, { status: 204, statusText: 'No Content' });
+      expect(await removed).toBeUndefined();
+    });
+
+    it('codifica el ID en las rutas de la portada', () => {
+      const { api, httpMock } = setup();
+
+      api.previewCover('../x').subscribe();
+      httpMock.expectOne(`${POSTS}/%2E%2E%2Fx/cover/preview`).flush(preview);
+    });
+
+    it('traduce los errores con los mensajes de las portadas', async () => {
+      const { api, httpMock } = setup();
+
+      const result = firstValueFrom(api.previewCover(post.id)).catch((error: unknown) => error);
+      httpMock
+        .expectOne(`${POSTS}/${post.id}/cover/preview`)
+        .flush({ status: 503, detail: 'image generation is disabled' }, { status: 503, statusText: 'Service Unavailable' });
+
+      const error = (await result) as ApiError;
+      expect(error).toBeInstanceOf(ApiError);
+      expect(error.detail).toBe('image generation is disabled');
+      expect(error.message).toBe('Las portadas con IA están desactivadas en la API (IMAGES_ENABLED=false).');
+    });
+  });
 });
