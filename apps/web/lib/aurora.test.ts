@@ -175,9 +175,10 @@ describe('fondo aurora v2 (BLOG-150)', () => {
       }
     });
 
-    // BLOG-170: el vertical casi no se notaba (de 6 a 9 vh en 15 s). Cada
-    // mancha y el resplandor van ahora de 10 a 14 vh hacia cada lado del
-    // centro de su recorrido en escritorio, y en móvil lo proporcional.
+    // BLOG-170: el vertical casi no se notaba (de 6 a 9 vh en 15 s); pasó a
+    // de 10 a 14 vh hacia cada lado del centro de su recorrido en escritorio.
+    // BLOG-188 lo sube de 2 a 2,4 vh más: de 12,4 a 16 vh, y en móvil lo
+    // proporcional.
     const verticalAmplitudes = () => [
       ...AURORA_BLOBS.map((b) => [b.name, b.drift.y, b.durations.y] as const),
       ['resplandor', AURORA_GLOW_DRIFT.y, AURORA_GLOW_DRIFT.duration] as const,
@@ -186,11 +187,24 @@ describe('fondo aurora v2 (BLOG-150)', () => {
     it.each([
       [1440, 1],
       [390, AURORA_MOBILE_AMPLITUDE],
-    ] as const)('en %i px de ancho, la amplitud vertical es de 10 a 14 vh por el factor de pantalla (BLOG-170)', (w, factor) => {
+    ] as const)('en %i px de ancho, la amplitud vertical es de 12 a 16,5 vh por el factor de pantalla (BLOG-188)', (w, factor) => {
       for (const [name, [y0, y1]] of verticalAmplitudes()) {
         const half = (amplitudeFor(AURORA_INTENSITY_DEFAULT, w) * (y1 - y0)) / 2;
-        expect(half, name).toBeGreaterThanOrEqual(10 * factor - 1e-9);
-        expect(half, name).toBeLessThanOrEqual(14 * factor + 1e-9);
+        expect(half, name).toBeGreaterThanOrEqual(12 * factor - 1e-9);
+        expect(half, name).toBeLessThanOrEqual(16.5 * factor + 1e-9);
+      }
+    });
+
+    // Amplitud vertical de BLOG-170 en escritorio, en vh hacia cada lado.
+    const blog170 = { 'abajo-izquierda': 10, izquierda: 14, 'abajo-derecha': 10, derecha: 14, 'abajo-centro': 10, resplandor: 14 } as const;
+
+    it('en escritorio, cada mancha y el resplandor suben de 2 a 3 vh su amplitud vertical de BLOG-170 (BLOG-188)', () => {
+      expect(Object.keys(blog170).sort()).toEqual(verticalAmplitudes().map(([name]) => name).sort());
+      for (const [name, [y0, y1]] of verticalAmplitudes()) {
+        const half = (amplitudeFor(AURORA_INTENSITY_DEFAULT, 1440) * (y1 - y0)) / 2;
+        const before = blog170[name as keyof typeof blog170];
+        expect(half - before, name).toBeGreaterThanOrEqual(2 - 1e-9);
+        expect(half - before, name).toBeLessThanOrEqual(3 + 1e-9);
       }
     });
 

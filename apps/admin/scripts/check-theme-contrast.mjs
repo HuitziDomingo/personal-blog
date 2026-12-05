@@ -94,6 +94,9 @@ export function backdropZones(mode, extremes = EXTREMES) {
 /** Opacidad del tinte del veredicto sobre el panel (comment-card.css). */
 export const VERDICT_TINT = 0.12;
 
+/** Opacidad del tinte del diff de «Mejorar redacción» sobre el panel (assistant-panel.css). */
+export const DIFF_TINT = 0.15;
+
 /** Opacidad del panel en la barra de herramientas del editor (markdown-editor.css). */
 export const TOOLBAR_ALPHA = 0.85;
 
@@ -402,6 +405,15 @@ export function checks({ vars, mode }, css) {
     { pair: 'Error sobre el panel: login y tarjeta de la cola (verdict-reject / panel)', ratio: contrast(color('--verdict-reject'), color('--panel')), min: TEXT },
     { pair: 'Botón Rechazar (panel / verdict-reject)', ratio: contrast(color('--panel'), color('--verdict-reject')), min: TEXT },
     { pair: 'Borde de revisión humana (verdict-review / panel)', ratio: contrast(color('--verdict-review'), color('--panel')), min: NON_TEXT },
+    ...['added', 'removed'].flatMap((tone) => {
+      const fg = color(`--diff-${tone}`);
+      const tint = composite(fg, DIFF_TINT, color('--panel'));
+      return [
+        { pair: `Diff ${tone} sobre su tinte (diff-${tone} / 15 % sobre panel)`, ratio: contrast(fg, tint), min: TEXT },
+        { pair: `Código del diff ${tone} sobre su tinte (panel-foreground / 15 % de diff-${tone} sobre panel)`, ratio: contrast(color('--panel-foreground'), tint), min: TEXT },
+        { pair: `Borde del diff ${tone} (diff-${tone} / panel)`, ratio: contrast(fg, color('--panel')), min: NON_TEXT },
+      ];
+    }),
   ];
 }
 
