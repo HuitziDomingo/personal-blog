@@ -1,6 +1,6 @@
 # Orquestador de agentes: estado actual
 
-Foto del código en `main` a 2026-11-30 (commit `23ba3d6`, BLOG-167). Describe lo que hay, no lo que se quiere. Las referencias `archivo:línea` son de ese commit; si el código cambia, este documento puede quedar viejo.
+Foto del código en `main` a 2026-11-30 (commit `23ba3d6`, BLOG-167). Describe lo que hay, no lo que se quiere. El diseño del orquestador está en [ADR-035](../adr/035-orquestador-del-agente-editorial.md) (Propuesto). Las referencias `archivo:línea` son de ese commit; si el código cambia, este documento puede quedar viejo.
 
 ## Resumen
 
