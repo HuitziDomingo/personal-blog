@@ -44,3 +44,12 @@ describe('BlogListing en dos columnas (BLOG-187)', () => {
     expect(titles).toEqual(['Post 1', 'Post 2', 'Post 3']);
   });
 });
+
+describe('BlogListing, subtítulo (BLOG-202)', () => {
+  it('describe el blog, no el portafolio', () => {
+    const out = html([post(1)]);
+
+    expect(out).toContain('Blog técnico de León Nieves sobre desarrollo de software, arquitectura y orquestación de agentes de IA.');
+    expect(out).not.toContain('Portafolio');
+  });
+});
