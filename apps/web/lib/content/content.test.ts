@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { works } from "../site";
+import { blogDescription, works } from "../site";
 
 import { en } from "./en";
 import { es } from "./es";
@@ -27,10 +27,25 @@ function leaves(value: unknown, path = ""): [string, string][] {
 }
 
 describe("diccionarios", () => {
-  it("tienen las mismas claves en español y en inglés", () => {
+  it("tienen las mismas claves en español y en inglés, salvo los textos del blog", () => {
     expect(leaves(en).map(([path]) => path)).toEqual(
-      leaves(es).map(([path]) => path)
+      leaves(es)
+        .map(([path]) => path)
+        .filter((path) => !path.startsWith("ui.blog."))
     );
+  });
+
+  it("describen el blog solo en español, sin «Portafolio» (BLOG-202)", () => {
+    expect(es.ui.blog?.description).toBe(
+      "Blog técnico de León Nieves sobre desarrollo de software, arquitectura y orquestación de agentes de IA."
+    );
+    expect(blogDescription).toBe(es.ui.blog?.description);
+    expect(en.ui.blog).toBeUndefined();
+  });
+
+  it("dejan la descripción del sitio para el resto de páginas", () => {
+    expect(es.siteDescription).toMatch(/^Portafolio de León Nieves/);
+    expect(en.siteDescription).toMatch(/^León Nieves' portfolio/);
   });
 
   it("no dejan ningún texto vacío, salvo el aviso de idioma del blog en español", () => {

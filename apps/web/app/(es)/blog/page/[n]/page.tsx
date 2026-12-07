@@ -5,7 +5,7 @@ import { BlogListing } from '@/components/blog-listing';
 import { postsApi } from '@/lib/api';
 import { pageHref, pageOffset, parsePageParam, POSTS_PER_PAGE, totalPages } from '@/lib/pagination';
 import { pageMetadata } from '@/lib/seo';
-import { siteDescription } from '@/lib/site';
+import { blogDescription } from '@/lib/site';
 
 // ISR (ADR-017): Next exige un literal; debe coincidir con REVALIDATE_SECONDS.
 export const revalidate = 60;
@@ -35,7 +35,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   // de /blog.
   return pageMetadata({
     title: `Blog, página ${String(page)}`,
-    description: siteDescription,
+    description: blogDescription,
     path: pageHref(page),
   });
 }

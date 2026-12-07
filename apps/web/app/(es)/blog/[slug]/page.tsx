@@ -18,7 +18,7 @@ import { loadApprovedComments } from '@/lib/load-comments';
 import { renderPost } from '@/lib/markdown';
 import { formatReadingTime, readingMinutes } from '@/lib/reading-time';
 import { coverImage, pageMetadata } from '@/lib/seo';
-import { siteDescription } from '@/lib/site';
+import { blogDescription } from '@/lib/site';
 
 // ISR (ADR-017): Next exige un literal; debe coincidir con REVALIDATE_SECONDS.
 export const revalidate = 60;
@@ -66,7 +66,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 
   return pageMetadata({
     title: post.seo?.title ?? post.title,
-    description: post.seo?.description ?? post.excerpt ?? siteDescription,
+    description: post.seo?.description ?? post.excerpt ?? blogDescription,
     path: `/blog/${post.slug}`,
     type: 'article',
     ...(image ? { image } : {}),

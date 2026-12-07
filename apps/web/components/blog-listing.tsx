@@ -2,7 +2,7 @@ import { Box, Grid, Heading, LinkBox, LinkOverlay, Stack, Text } from '@chakra-u
 
 import youtube from '@/assets/img/works/youtube.webp';
 import type { PostSummary } from '@/lib/api';
-import { featuredVideo, siteDescription } from '@/lib/site';
+import { featuredVideo, blogDescription } from '@/lib/site';
 
 import { BlurImage } from './blur-image';
 import { ExternalLinkIcon } from './icons';
@@ -32,7 +32,7 @@ export function BlogListing({ posts, current, total }: { posts: readonly PostSum
         <Heading as="h1" fontSize={{ base: '3xl', md: '4xl' }} fontWeight="800">
           Blog
         </Heading>
-        <Text color="fg.muted">{siteDescription}</Text>
+        <Text color="fg.muted">{blogDescription}</Text>
         {current > 1 && (
           <Text color="fg.muted" fontSize="sm">
             Página {current} de {total}
