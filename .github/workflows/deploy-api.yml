@@ -168,7 +168,7 @@ jobs:
             --min-instances 0 \
             --max-instances 1 \
             --env-vars-file "$RUNNER_TEMP/env.yaml" \
-            --set-secrets "JWT_SECRET=jwt-secret:latest,MONGO_URI=mongo-uri:latest,GEMINI_API_KEY=gemini-api-key:latest" \
+            --set-secrets "JWT_SECRET=jwt-secret:latest,MONGO_URI=mongo-uri:latest,GEMINI_API_KEY=gemini-api-key:latest,CLOUDFLARE_AI_TOKEN=cloudflare-ai-token:latest" \
             --quiet
 
       # Solo lectura contra producción: health, posts, un post y el CV. No

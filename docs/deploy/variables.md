@@ -62,10 +62,10 @@ Las obligatorias que faltan se nombran todas juntas al arrancar (`missing requir
 | `FILES_GCS_BUCKET` | Bucket público de portadas (`covers/`) y CV (`cv/`). | Con `FILES_STORE=gcs` | GitHub `FILES_GCS_BUCKET` |
 | `FILES_GCS_PUBLIC_URL` | Origen público del bucket, `https`. | No (`https://storage.googleapis.com`) | Defecto |
 | `FILES_LOCAL_DIR`, `FILES_LOCAL_BASE_URL` | Directorio y URL base de `FILES_STORE=local`. | Con `FILES_STORE=local` | Nunca en producción |
-| `IMAGES_ENABLED` | Generación de portadas con Workers AI (ADR-026). Necesita el asistente y un almacén. | No (`false`) | Archivo (`false` al lanzar) |
+| `IMAGES_ENABLED` | Generación de portadas con Workers AI (ADR-026). Necesita el asistente y un almacén. | No (`false`) | Archivo (`true` desde BLOG-114) |
 | `IMAGES_TIMEOUT_SECONDS` | Tope de una generación. | No (30) | Defecto |
-| `CLOUDFLARE_ACCOUNT_ID` | Cuenta de Cloudflare de Workers AI (no es secreta). | Con `IMAGES_ENABLED=true` | Archivo, al encenderlas |
-| `CLOUDFLARE_AI_TOKEN` | Token de Workers AI, solo de lectura de AI. | Con `IMAGES_ENABLED=true` | SM `cloudflare-ai-token`, al encenderlas |
+| `CLOUDFLARE_ACCOUNT_ID` | Cuenta de Cloudflare de Workers AI (no es secreta). | Con `IMAGES_ENABLED=true` | Archivo |
+| `CLOUDFLARE_AI_TOKEN` | Token de Cloudflare limitado a Workers AI (Read y Edit) sobre una sola cuenta. | Con `IMAGES_ENABLED=true` | SM `cloudflare-ai-token` |
 
 ## Web (Vercel, proyecto `apps/web`)
 
@@ -110,4 +110,4 @@ Ningún workflow usa *Secrets* de GitHub: todas son *Variables* y ninguna es sec
 | `jwt-secret` | `JWT_SECRET` | `api-runtime` |
 | `gemini-api-key` | `GEMINI_API_KEY` | `api-runtime` |
 | `initial-admin-password` | `INITIAL_ADMIN_PASSWORD` | `api-runtime`, solo el primer arranque |
-| `cloudflare-ai-token` | `CLOUDFLARE_AI_TOKEN` | `api-runtime`, al encender las portadas |
+| `cloudflare-ai-token` | `CLOUDFLARE_AI_TOKEN` | `api-runtime` |
