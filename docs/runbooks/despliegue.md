@@ -699,7 +699,7 @@ Un solo PR (`[ALTO]`), porque `deploy-api.yml` reemplaza **todas** las variables
 
 ### Apagar las portadas
 
-Inmediato: `gcloud run services update api --region="$REGION" --update-env-vars=IMAGES_ENABLED=false` (el admin deja de ofrecer generar al recargar; las portadas ya aceptadas siguen visibles). El mismo día, un PR con `IMAGES_ENABLED: "false"`; el secreto puede quedarse montado. Si el token se filtró, revócalo en *API Tokens → Roll* o *Delete* antes que nada.
+Inmediato: `gcloud run services update api --region="$REGION" --update-env-vars=IMAGES_ENABLED=false` (el admin deja de ofrecer generar al recargar; las portadas ya aceptadas siguen visibles). El mismo día, un PR con `IMAGES_ENABLED: "false"`; el secreto puede quedarse montado. Hasta que ese PR esté en `main`, no lances `deploy-api`: aplica `production.env.yaml` completo y las volvería a encender. Si el token se filtró, revócalo en *API Tokens → Roll* o *Delete* antes que nada.
 
 ### Rotar el token
 
