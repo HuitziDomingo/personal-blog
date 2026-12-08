@@ -124,12 +124,13 @@ El [MCP Inspector](https://github.com/modelcontextprotocol/inspector) oficial no
 
 ```sh
 make db-up mcp-build
-set -a && . ./.env && set +a
+set -a && . ./.env && set +a && unset ALLOWED_ORIGINS
 npx @modelcontextprotocol/inspector@2.13.0 \
   -e MONGO_URI="$MONGO_URI" -e MONGO_DB_NAME="$MONGO_DB_NAME" \
   -- services/api/bin/mcp
 ```
 
+- **El `unset ALLOWED_ORIGINS`:** el Inspector también lee `ALLOWED_ORIGINS`, y la del `.env` (los orígenes del admin para la API) le hace rechazar su propia UI con `403 Invalid origin` al conectar.
 - **El `--`:** separa los `-e`, que se pueden repetir, del comando. Sin él, el Inspector puede tomar el comando como otra variable. abre la URL que imprime (`http://localhost:6274`, con un token de sesión). Conecta con el transporte STDIO y prueba las herramientas y los recursos.
 - **Variables con `-e`:** quedan visibles en la lista de procesos y en la UI del Inspector, y la v2 puede guardarlas en su almacén de secretos (el keychain o `~/.mcp-inspector/secrets.json`). Úsalo solo con la base local.
 - **Sin interfaz:** el modo CLI sirve para un script.
@@ -137,10 +138,11 @@ npx @modelcontextprotocol/inspector@2.13.0 \
   ```sh
   npx @modelcontextprotocol/inspector@2.13.0 --cli \
     -e MONGO_URI="$MONGO_URI" -e MONGO_DB_NAME="$MONGO_DB_NAME" \
-    -- services/api/bin/mcp --method tools/call --tool-name search_posts --tool-arg query=claude
+    --method tools/call --tool-name search_posts --tool-arg query=claude \
+    -- services/api/bin/mcp
   ```
 
-  Para revisar un borrador con `review_style_seo`, pasa `--tool-arg title=… --tool-arg content=…`, o `--tool-arg slug=…` para un post publicado.
+  Las opciones del Inspector (`--method`, `--tool-name`, `--tool-arg`) van antes del `--`: en la 2.13.0, después del `--` se pasan al servidor y el Inspector responde `Method is required`. Para revisar un borrador con `review_style_seo`, pasa `--tool-arg title=… --tool-arg content=…`, o `--tool-arg slug=…` para un post publicado.
 
 ## Variables de la API
 
