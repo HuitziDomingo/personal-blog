@@ -96,14 +96,14 @@ func samplePosts() []*domain.Post {
 
 // connect levanta el servidor y un cliente real del SDK sobre transportes en
 // memoria: se prueba el protocolo, no solo las funciones.
-func connect(t *testing.T, posts Posts, logger *slog.Logger) *sdk.ClientSession {
+func connect(t *testing.T, posts Posts, logger *slog.Logger, options ...Option) *sdk.ClientSession {
 	t.Helper()
 
 	if logger == nil {
 		logger = slog.New(slog.NewTextHandler(io.Discard, nil))
 	}
 	serverTransport, clientTransport := sdk.NewInMemoryTransports()
-	serverSession, err := NewServer(posts, "test", logger).Connect(t.Context(), serverTransport, nil)
+	serverSession, err := NewServer(posts, "test", logger, options...).Connect(t.Context(), serverTransport, nil)
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = serverSession.Close() })
 

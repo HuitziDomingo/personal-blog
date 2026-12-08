@@ -107,7 +107,7 @@ Air es una herramienta de Go declarada con la directiva `tool` de `services/api/
 [ADR-019](adr/019-servidor-mcp-como-adaptador.md): un adaptador de entrada más de la arquitectura hexagonal. `internal/mcp` usa los puertos de `service` (como `handler`), y `cmd/mcp` es un binario aparte que habla **solo por stdio**: no escucha en la red. No está conectado a ningún cliente ni LLM.
 
 - **Solo lectura:**
-  - Herramientas: `list_posts` (filtro por tag y paginación), `get_post` (por slug, con el Markdown) y `search_posts` (texto en título, extracto, contenido y etiquetas, sin distinguir mayúsculas).
+  - Herramientas: `list_posts` (filtro por tag y paginación), `get_post` (por slug, con el Markdown) y `search_posts` (texto en título, extracto, contenido y etiquetas, sin distinguir mayúsculas). Con el asistente configurado, también `propose_cover_idea` (ver abajo).
   - Recursos: `blog://posts` (los 100 más recientes, sin contenido) y `blog://posts/{slug}` (el Markdown).
   - Ninguna operación crea, edita, publica ni archiva.
 - **Datos:** devuelve el Markdown y sus metadatos, nunca IDs de autor, datos de usuarios, hashes ni tokens.
@@ -117,6 +117,17 @@ Air es una herramienta de Go declarada con la directiva `tool` de `services/api/
 - **Variables:** solo `MONGO_URI` y `MONGO_DB_NAME`. Los logs van a stderr, porque stdout es el canal del protocolo.
 - **Solo lectura, en el código:** en local, `MONGO_URI` es el usuario `root`, así que la credencial sí podría escribir. Fuera de local, el servidor necesita un usuario de MongoDB con permiso solo de lectura.
 - **Búsqueda:** no ignora acentos («orquestacion» no encuentra «Orquestación»), recorre los 1000 posts publicados más recientes y devuelve `count`, no un total.
+
+#### `propose_cover_idea`
+
+Idea de portada de un post publicado ([ADR-035](adr/035-orquestador-del-agente-editorial.md), punto 5): el tema de la imagen y su texto alternativo de [ADR-026](adr/026-portadas-generadas-con-ia.md), los mismos que el botón de sugerencia de portada del admin, validados por `AssistantService.SuggestCover`. La lógica vive en `service.CoverIdeaService`.
+
+- **Entrada:** `slug` de un post publicado, como en `get_post`. Un borrador o un slug que no existe responde `post not found` sin llamar a Gemini.
+- **Salida:** `slug`, `subject` (en inglés, para la plantilla de imagen) y `alt`.
+- **Nunca genera la imagen:** no llama a Cloudflare ni guarda nada. Generarla y aceptarla se hace desde el panel de portadas del admin.
+- **Costo:** cada llamada es una petición a Gemini con el título y el contenido del post, con el timeout del asistente (`ASSISTANT_TIMEOUT_SECONDS`).
+- **Variables:** las del asistente de la API (`ASSISTANT_ENABLED=true`, `GEMINI_API_KEY`, `GEMINI_MODEL` y, opcionales, `GEMINI_FALLBACK_MODEL`, `ASSISTANT_TIMEOUT_SECONDS`, `ASSISTANT_THINKING_LEVEL` y `ASSISTANT_MAX_OUTPUT_TOKENS`). Sin `ASSISTANT_ENABLED=true`, o con una configuración inválida (por ejemplo sin key), la herramienta **no se registra**: no aparece en `tools/list`, el servidor lo avisa en stderr al arrancar y sigue funcionando solo con `MONGO_URI` y `MONGO_DB_NAME`.
+- **Errores de Gemini:** el cliente ve `the writing assistant is unavailable; try again later` (con `retry after …` si Gemini lo dijo) o `returned an invalid suggestion`. La causa va a stderr.
 
 ### Probarlo con el MCP Inspector
 
@@ -139,6 +150,8 @@ npx @modelcontextprotocol/inspector@2.13.0 \
     -e MONGO_URI="$MONGO_URI" -e MONGO_DB_NAME="$MONGO_DB_NAME" \
     -- services/api/bin/mcp --method tools/call --tool-name search_posts --tool-arg query=claude
   ```
+
+- **`propose_cover_idea`:** agrega `-e ASSISTANT_ENABLED=true -e GEMINI_API_KEY="$GEMINI_API_KEY" -e GEMINI_MODEL="$GEMINI_MODEL"`. Cada llamada gasta una petición de la cuota gratuita de Gemini.
 
 ## Variables de la API
 
