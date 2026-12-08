@@ -56,7 +56,12 @@ func run(logger *slog.Logger) error {
 		return errors.Join(err, client.Disconnect(ctx))
 	}
 
-	server := mcp.NewServer(posts, related, version(), logger)
+	var options []mcp.Option
+	if ideas := newCoverIdeas(ctx, posts, logger); ideas != nil {
+		options = append(options, mcp.WithCoverIdeas(ideas))
+	}
+
+	server := mcp.NewServer(posts, related, version(), logger, options...)
 
 	logger.Info("mcp server ready on stdio")
 	runErr := server.Run(ctx, &sdk.StdioTransport{})
@@ -105,6 +110,57 @@ func newRelatedPosts(ctx context.Context, cfg config.RAG, posts *service.PostSer
 	logger.Info("find_related_posts uses the rag index", "embedding_model", cfg.EmbeddingModel, "min_score", cfg.MinScore)
 
 	return related, nil
+}
+
+// newCoverIdeas arma propose_cover_idea (ADR-035, punto 5) sobre el asistente
+// de Gemini (ADR-021, ADR-026), o devuelve nil si ASSISTANT_ENABLED no es true
+// o su configuración no es válida: entonces la herramienta no se registra y
+// el servidor sigue funcionando solo con MONGO_URI y MONGO_DB_NAME. Nunca usa
+// Cloudflare: la herramienta no genera imágenes.
+func newCoverIdeas(ctx context.Context, posts *service.PostService, logger *slog.Logger) *service.CoverIdeaService {
+	cfg, err := config.LoadAssistant()
+	switch {
+	case err != nil:
+		// El error nombra variables, nunca valores (config.Load).
+		logger.Warn("propose_cover_idea is not available", "reason", err.Error())
+
+		return nil
+	case !cfg.Enabled:
+		logger.Info("propose_cover_idea is not available", "reason", "ASSISTANT_ENABLED is not true")
+
+		return nil
+	}
+
+	provider, err := gemini.New(ctx, gemini.Config{
+		APIKey:          cfg.GeminiAPIKey.Reveal(),
+		Model:           cfg.GeminiModel,
+		FallbackModel:   cfg.GeminiFallbackModel,
+		ThinkingLevel:   cfg.ThinkingLevel,
+		MaxOutputTokens: cfg.MaxOutputTokens,
+	})
+	if err != nil {
+		logger.Warn("propose_cover_idea is not available", "reason", err.Error())
+
+		return nil
+	}
+
+	assistant, err := service.NewAssistantService(provider, cfg.Timeout, logger, time.Now)
+	if err != nil {
+		logger.Warn("propose_cover_idea is not available", "reason", err.Error())
+
+		return nil
+	}
+
+	ideas, err := service.NewCoverIdeaService(posts, assistant)
+	if err != nil {
+		logger.Warn("propose_cover_idea is not available", "reason", err.Error())
+
+		return nil
+	}
+
+	logger.Info("propose_cover_idea is available", "model", cfg.GeminiModel, "fallback_model", cfg.GeminiFallbackModel)
+
+	return ideas
 }
 
 // version es la que Go estampa al compilar (un tag o una pseudo-versión del

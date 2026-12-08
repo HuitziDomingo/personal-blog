@@ -31,8 +31,8 @@
       "sources": [{ "path": "services/api/internal/handler/router.go", "line": 84, "end_line": 168 }] },
     { "id": "mcp", "type": "backend", "label": "cmd/mcp", "sublabel": "MCP stdio · solo lectura", "pos": [760, 40], "size": [150, 64],
       "sources": [
-        { "path": "services/api/cmd/mcp/main.go", "line": 39, "end_line": 59 },
-        { "path": "services/api/internal/mcp/server.go", "line": 122, "end_line": 164 }
+        { "path": "services/api/cmd/mcp/main.go", "line": 39, "end_line": 64 },
+        { "path": "services/api/internal/mcp/server.go", "line": 148, "end_line": 201 }
       ] },
     { "id": "service", "type": "backend", "label": "service", "sublabel": "casos de uso", "pos": [760, 200], "size": [150, 64],
       "sources": [
@@ -90,7 +90,7 @@
     { "id": "admin-packages", "from": "admin", "to": "packages", "label": "importa", "variant": "dashed" },
     { "id": "admin-api", "from": "admin", "to": "handler", "label": "cookies", "variant": "security" },
     { "id": "handler-service", "from": "handler", "to": "service", "label": "casos de uso", "variant": "emphasis" },
-    { "id": "mcp-service", "from": "mcp", "to": "service", "label": "lee posts · relacionados" },
+    { "id": "mcp-service", "from": "mcp", "to": "service", "label": "lee posts · relacionados · idea de portada" },
     { "id": "service-domain", "from": "service", "to": "domain", "label": "puertos", "variant": "dashed" },
     { "id": "service-repository", "from": "service", "to": "repository", "label": "persiste", "variant": "emphasis" },
     { "id": "repository-domain", "from": "repository", "to": "domain", "label": "implementa", "variant": "dashed" },
