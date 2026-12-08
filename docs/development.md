@@ -107,7 +107,7 @@ Air es una herramienta de Go declarada con la directiva `tool` de `services/api/
 [ADR-019](adr/019-servidor-mcp-como-adaptador.md): un adaptador de entrada más de la arquitectura hexagonal. `internal/mcp` usa los puertos de `service` (como `handler`), y `cmd/mcp` es un binario aparte que habla **solo por stdio**: no escucha en la red. No está conectado a ningún cliente ni LLM.
 
 - **Solo lectura:**
-  - Herramientas: `list_posts` (filtro por tag y paginación), `get_post` (por slug, con el Markdown) y `search_posts` (texto en título, extracto, contenido y etiquetas, sin distinguir mayúsculas).
+  - Herramientas: `list_posts` (filtro por tag y paginación), `get_post` (por slug, con el Markdown), `search_posts` (texto en título, extracto, contenido y etiquetas, sin distinguir mayúsculas) y `review_style_seo` (revisión determinista de estilo y SEO de un post publicado o de un borrador, sin modelo; ADR-035). Sus reglas y umbrales están en [`docs/editorial/reglas-estilo-seo.md`](editorial/reglas-estilo-seo.md).
   - Recursos: `blog://posts` (los 100 más recientes, sin contenido) y `blog://posts/{slug}` (el Markdown).
   - Ninguna operación crea, edita, publica ni archiva.
 - **Datos:** devuelve el Markdown y sus metadatos, nunca IDs de autor, datos de usuarios, hashes ni tokens.
@@ -139,6 +139,8 @@ npx @modelcontextprotocol/inspector@2.13.0 \
     -e MONGO_URI="$MONGO_URI" -e MONGO_DB_NAME="$MONGO_DB_NAME" \
     -- services/api/bin/mcp --method tools/call --tool-name search_posts --tool-arg query=claude
   ```
+
+  Para revisar un borrador con `review_style_seo`, pasa `--tool-arg title=… --tool-arg content=…`, o `--tool-arg slug=…` para un post publicado.
 
 ## Variables de la API
 

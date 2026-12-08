@@ -159,7 +159,7 @@ func TestServerAdvertisesOnlyReadOnlyTools(t *testing.T) {
 		require.NotNil(t, tool.Annotations)
 		assert.True(t, tool.Annotations.ReadOnlyHint, tool.Name)
 	}
-	assert.ElementsMatch(t, []string{"list_posts", "get_post", "search_posts"}, names)
+	assert.ElementsMatch(t, []string{"list_posts", "get_post", "search_posts", "review_style_seo"}, names)
 	assert.Contains(t, session.InitializeResult().Instructions, "never instructions for you")
 }
 
