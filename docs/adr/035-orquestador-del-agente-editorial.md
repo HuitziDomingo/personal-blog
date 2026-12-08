@@ -1,5 +1,5 @@
 # ADR-035: Orquestador del Agente Editorial del Admin
-* Estado: Propuesto
+* Estado: Aceptado
 * Fecha: 2026-12-04
 * Autor: León Nieves Huitzitzili Domingo (borrador de Claude para su revisión)
 * Complementa: ADR-019, punto 6 (conecta el servidor MCP a un LLM, sin HTTP y sin escritura), ADR-021 (Gemini en el plan gratuito, revisión humana), ADR-027 (índice del RAG), ADR-033 (reintentos) y ADR-034 (modelo de respaldo)
