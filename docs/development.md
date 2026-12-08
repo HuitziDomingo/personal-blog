@@ -107,7 +107,7 @@ Air es una herramienta de Go declarada con la directiva `tool` de `services/api/
 [ADR-019](adr/019-servidor-mcp-como-adaptador.md): un adaptador de entrada más de la arquitectura hexagonal. `internal/mcp` usa los puertos de `service` (como `handler`), y `cmd/mcp` es un binario aparte que habla **solo por stdio**: no escucha en la red. No está conectado a ningún cliente ni LLM.
 
 - **Solo lectura:**
-  - Herramientas: `list_posts` (filtro por tag y paginación), `get_post` (por slug, con el Markdown), `search_posts` (texto en título, extracto, contenido y etiquetas, sin distinguir mayúsculas) y `find_related_posts` (posts parecidos a un texto, ver abajo).
+  - Herramientas: `list_posts` (filtro por tag y paginación), `get_post` (por slug, con el Markdown), `search_posts` (texto en título, extracto, contenido y etiquetas, sin distinguir mayúsculas), `find_related_posts` (posts parecidos a un texto, ver abajo) y `review_style_seo` (revisión determinista de estilo y SEO de un post publicado o de un borrador, sin modelo; ADR-035). Las reglas y umbrales de `review_style_seo` están en [`docs/editorial/reglas-estilo-seo.md`](editorial/reglas-estilo-seo.md).
   - Recursos: `blog://posts` (los 100 más recientes, sin contenido) y `blog://posts/{slug}` (el Markdown).
   - Ninguna operación crea, edita, publica ni archiva.
 - **Datos:** devuelve el Markdown y sus metadatos, nunca IDs de autor, datos de usuarios, hashes ni tokens.
@@ -134,12 +134,13 @@ El [MCP Inspector](https://github.com/modelcontextprotocol/inspector) oficial no
 
 ```sh
 make db-up mcp-build
-set -a && . ./.env && set +a
+set -a && . ./.env && set +a && unset ALLOWED_ORIGINS
 npx @modelcontextprotocol/inspector@2.13.0 \
   -e MONGO_URI="$MONGO_URI" -e MONGO_DB_NAME="$MONGO_DB_NAME" \
   -- services/api/bin/mcp
 ```
 
+- **El `unset ALLOWED_ORIGINS`:** el Inspector también lee `ALLOWED_ORIGINS`, y la del `.env` (los orígenes del admin para la API) le hace rechazar su propia UI con `403 Invalid origin` al conectar.
 - **El `--`:** separa los `-e`, que se pueden repetir, del comando. Sin él, el Inspector puede tomar el comando como otra variable. abre la URL que imprime (`http://localhost:6274`, con un token de sesión). Conecta con el transporte STDIO y prueba las herramientas y los recursos.
 - **Variables con `-e`:** quedan visibles en la lista de procesos y en la UI del Inspector, y la v2 puede guardarlas en su almacén de secretos (el keychain o `~/.mcp-inspector/secrets.json`). Úsalo solo con la base local.
 - **Sin interfaz:** el modo CLI sirve para un script.
@@ -147,8 +148,11 @@ npx @modelcontextprotocol/inspector@2.13.0 \
   ```sh
   npx @modelcontextprotocol/inspector@2.13.0 --cli \
     -e MONGO_URI="$MONGO_URI" -e MONGO_DB_NAME="$MONGO_DB_NAME" \
-    -- services/api/bin/mcp --method tools/call --tool-name search_posts --tool-arg query=claude
+    --method tools/call --tool-name search_posts --tool-arg query=claude \
+    -- services/api/bin/mcp
   ```
+
+  Las opciones del Inspector (`--method`, `--tool-name`, `--tool-arg`) van antes del `--`: en la 2.13.0, después del `--` se pasan al servidor y el Inspector responde `Method is required`. Para revisar un borrador con `review_style_seo`, pasa `--tool-arg title=… --tool-arg content=…`, o `--tool-arg slug=…` para un post publicado.
 
 - **`find_related_posts` con el RAG:** agrega `-e RAG_ENABLED=true -e GEMINI_API_KEY="$GEMINI_API_KEY"`. Cada llamada gasta una petición de embeddings de la cuota gratuita, y el índice local tiene que estar construido («Reindexar todo» en el admin). Sin esas dos variables, la herramienta busca por texto.
 
