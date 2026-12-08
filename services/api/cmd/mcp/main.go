@@ -17,6 +17,7 @@ import (
 
 	"github.com/HuitziDomingo/personal-blog/services/api/internal/assistant/gemini"
 	"github.com/HuitziDomingo/personal-blog/services/api/internal/config"
+	"github.com/HuitziDomingo/personal-blog/services/api/internal/domain"
 	"github.com/HuitziDomingo/personal-blog/services/api/internal/mcp"
 	"github.com/HuitziDomingo/personal-blog/services/api/internal/repository/mongodb"
 	"github.com/HuitziDomingo/personal-blog/services/api/internal/service"
@@ -35,27 +36,32 @@ func main() {
 }
 
 func run(logger *slog.Logger) error {
-	uri, dbName := os.Getenv("MONGO_URI"), os.Getenv("MONGO_DB_NAME")
-	if uri == "" || dbName == "" {
-		return errors.New("MONGO_URI and MONGO_DB_NAME are required")
+	cfg, err := config.LoadMCP()
+	if err != nil {
+		return fmt.Errorf("load config: %w", err)
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	client, err := mongodb.Connect(ctx, uri, dbName)
+	client, err := mongodb.Connect(ctx, cfg.MongoURI, cfg.MongoDBName)
 	if err != nil {
 		return fmt.Errorf("connect to database: %w", err)
 	}
 
 	posts := service.NewPostService(mongodb.NewPostRepository(client), time.Now)
 
+	related, err := newRelatedPosts(ctx, cfg.RAG, posts, mongodb.NewChunkRepository(client), logger)
+	if err != nil {
+		return errors.Join(err, client.Disconnect(ctx))
+	}
+
 	var options []mcp.Option
 	if ideas := newCoverIdeas(ctx, posts, logger); ideas != nil {
 		options = append(options, mcp.WithCoverIdeas(ideas))
 	}
 
-	server := mcp.NewServer(posts, version(), logger, options...)
+	server := mcp.NewServer(posts, related, version(), logger, options...)
 
 	logger.Info("mcp server ready on stdio")
 	runErr := server.Run(ctx, &sdk.StdioTransport{})
@@ -67,6 +73,43 @@ func run(logger *slog.Logger) error {
 	defer cancel()
 
 	return errors.Join(runErr, client.Disconnect(disconnectCtx))
+}
+
+// newRelatedPosts arma find_related_posts (ADR-035, punto 5): con el índice
+// del RAG si RAG_ENABLED=true y hay GEMINI_API_KEY, y si no, solo con la
+// búsqueda por texto. Sin la key no falla: lo avisa y sigue, porque el
+// servidor tiene que funcionar solo con MONGO_URI y MONGO_DB_NAME.
+func newRelatedPosts(ctx context.Context, cfg config.RAG, posts *service.PostService, chunks domain.ChunkRepository, logger *slog.Logger) (*service.RelatedPostsService, error) {
+	switch {
+	case !cfg.Enabled:
+		logger.Info("find_related_posts uses text search", "reason", "RAG_ENABLED is not true")
+
+		return service.NewTextRelatedPosts(posts, logger), nil
+	case cfg.GeminiAPIKey == "":
+		logger.Warn("find_related_posts uses text search", "reason", "RAG_ENABLED is true but GEMINI_API_KEY is empty")
+
+		return service.NewTextRelatedPosts(posts, logger), nil
+	}
+
+	embedder, err := gemini.NewEmbedder(ctx, gemini.EmbedderConfig{
+		APIKey: cfg.GeminiAPIKey.Reveal(),
+		Model:  cfg.EmbeddingModel,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("create embedder: %w", err)
+	}
+
+	related, err := service.NewRelatedPosts(posts, chunks, embedder, service.RelatedConfig{
+		MinScore:     cfg.MinScore,
+		EmbedTimeout: cfg.EmbedTimeout,
+	}, logger)
+	if err != nil {
+		return nil, fmt.Errorf("create related posts: %w", err)
+	}
+
+	logger.Info("find_related_posts uses the rag index", "embedding_model", cfg.EmbeddingModel, "min_score", cfg.MinScore)
+
+	return related, nil
 }
 
 // newCoverIdeas arma propose_cover_idea (ADR-035, punto 5) sobre el asistente

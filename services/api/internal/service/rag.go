@@ -474,15 +474,22 @@ func (s *RAGService) ImproveWithContext(ctx context.Context, excludePostID strin
 }
 
 func (s *RAGService) embedQuery(ctx context.Context, draft domain.Draft) ([]float32, error) {
-	ctx, cancel := context.WithTimeout(ctx, s.config.EmbedTimeout)
-	defer cancel()
-
 	text := draft.Content
 	if draft.Title != "" {
 		text = draft.Title + "\n\n" + draft.Content
 	}
 
-	vector, err := s.embedder.EmbedQuery(ctx, truncateRunes(text, maxEmbeddingChars))
+	return embedQuery(ctx, s.embedder, s.config.EmbedTimeout, text)
+}
+
+// embedQuery convierte text en el embedding de una consulta, con timeout, y
+// comprueba que el vector tenga EmbeddingDimensions. Lo usan el RAG y la
+// búsqueda de posts relacionados.
+func embedQuery(ctx context.Context, embedder domain.Embedder, timeout time.Duration, text string) ([]float32, error) {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+
+	vector, err := embedder.EmbedQuery(ctx, truncateRunes(text, maxEmbeddingChars))
 	if err != nil {
 		return nil, fmt.Errorf("embed query: %w", err)
 	}
