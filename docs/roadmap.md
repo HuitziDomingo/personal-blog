@@ -223,7 +223,7 @@
 - [x] BLOG-196 (M): contrato y endpoints del agente (ADR-035): lanzar, leer y listar ejecuciones de un post, ADR-010, `AGENT_ENABLED` apagado por defecto, rate limit y tope diario, `WriteTimeout` propio y flujo de Bruno. ([#232](https://github.com/HuitziDomingo/personal-blog/pull/232))
 - [x] BLOG-206 (S): ADR-037 (Propuesto): los campos de `agent_runs` pasan a snake_case como el resto de colecciones (`expires_at`, `started_at`, `user_id`, `post_id`…), índices incluidos; corrige el nombre del campo del punto 8 de ADR-035. ([#235](https://github.com/HuitziDomingo/personal-blog/pull/235))
 - [x] BLOG-197 (M): panel «Agente editorial» en el editor del admin (ADR-035): lanzar, traza como línea de tiempo, consumo frente al presupuesto y estado final. ([#238](https://github.com/HuitziDomingo/personal-blog/pull/238))
-- [ ] BLOG-198 (M): aplicar o descartar cada sugerencia del agente con el diff de BLOG-185 (ADR-035).
+- [x] BLOG-198 (M): aplicar o descartar cada sugerencia del agente con el diff de BLOG-185 (ADR-035). ([#239](https://github.com/HuitziDomingo/personal-blog/pull/239))
 - [ ] BLOG-199 (M): set de evaluación del agente con casos de prompt injection y `make api-agent-eval` (gasta cuota; nunca en CI), comparado contra el workflow fijo (ADR-035).
 - [ ] BLOG-200 (S): runbook para encender `AGENT_ENABLED` en producción (lo hace León) y revisar los logs del primer día (ADR-035).
 - [ ] BLOG-201 (M, opcional): traza del agente en vivo en el admin (*streaming* de cada paso) (ADR-035).
