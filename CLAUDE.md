@@ -22,6 +22,7 @@ No inventes comandos. Cuando exista uno real, sustituye su TODO.
 - Parar MongoDB local: `make db-down` (conserva los datos)
 - Ver logs de MongoDB local: `make db-logs`
 - Borrar los datos de MongoDB local: `make db-reset` (pide confirmación)
+- Copiar los posts de Atlas al Mongo local: `make db-pull-posts` (solo lee Atlas; simulacro salvo con `DRY_RUN=0`)
 - Levantar la API: `make api-run`
 - Levantar la API con recarga al guardar: `make api-watch`
 - Tests de Go: `make api-test`
@@ -32,6 +33,7 @@ No inventes comandos. Cuando exista uno real, sustituye su TODO.
 - Pasar las imágenes en línea de los posts (`/img/...`) al bucket: `make api-migrate-inline-images` (lo corre León; simulacro salvo con `DRY_RUN=0`)
 - Importar los 2 posts de la web anterior al Mongo local: `make api-import-old-posts` (simulacro salvo con `DRY_RUN=0`)
 - Medir recall@4 del RAG con embeddings reales: `make api-rag-eval` (gasta cuota; nunca en CI)
+- Correr una ejecución del agente editorial contra Gemini real e imprimir la traza: `make api-agent-trace` (gasta cuota, hasta 3 peticiones; nunca en CI)
 - Tests del admin: `make admin-test`
 - E2E: `make e2e` (base temporal, API y admin propios; limpia al terminar)
 - Borrar bases de E2E que quedaron de una corrida interrumpida: `make e2e-clean`
@@ -64,7 +66,8 @@ No inventes comandos. Cuando exista uno real, sustituye su TODO.
 - Si un PR agrega o cambia un comando, actualiza `docs/development.md` en el mismo PR.
 - Si un PR cambia algo que README.md describe (estructura, estado, cómo empezar), actualízalo en el mismo PR.
 - Si un PR cambia la arquitectura (un componente, un adaptador o una dependencia entre partes), actualiza `docs/architecture.architecture.json` y corre `make docs-architecture` en el mismo PR.
-- Merge solo con CI verde; el check obligatorio es `ci`. El merge lo hace León, no Claude:
+- Merge solo con CI verde; el check obligatorio es `ci`. El merge lo hace León, no Claude.
+- Los PR [ALTO] nunca se mergean sin el OK explícito de León para ese PR. «Avísame cuando esté en verde» o pedir un rebase no es ese OK: deja el PR en verde, avisa y detente. Si dudas, pregunta. León mergea:
 
   ```sh
   gh pr checks --watch && gh pr merge --squash --delete-branch
@@ -122,7 +125,7 @@ Ver [ADR-003](docs/adr/003-estrategia-global-de-testing.md), [ADR-006](docs/adr/
 - Secciones: Contexto, Alternativas consideradas, Decisión y Consecuencias.
 - ADR para decisiones difíciles de revertir, que afectan a varias partes del sistema o con implicaciones de seguridad. Los detalles de implementación que se revierten fácilmente se documentan en el PR y en docs/. Si dudas, pregunta.
 - Los ADRs aprobados en main son inmutables. Solo se edita la línea Estado. Las correcciones van en un ADR nuevo que indica a cuál reemplaza, y el anterior se marca como reemplazado.
-- Si una tarea contradice un ADR, detente y pregunta a León.
+- Ante una contradicción con un ADR aceptado, detente y pregunta a León antes de seguir. Vale también si aparece al implementar o probar (por ejemplo, el proveedor rechaza lo que el ADR decide): no elijas una alternativa ni la entregues en un PR. Los agentes que lances siguen la misma regla y te la reportan sin resolverla.
 
 ## Backlog
 

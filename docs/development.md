@@ -168,6 +168,19 @@ npx @modelcontextprotocol/inspector@2.13.0 \
 - **`find_related_posts` con el RAG:** agrega `-e RAG_ENABLED=true -e GEMINI_API_KEY="$GEMINI_API_KEY"`. Cada llamada gasta una petición de embeddings de la cuota gratuita, y el índice local tiene que estar construido («Reindexar todo» en el admin). Sin esas dos variables, la herramienta busca por texto.
 - **`propose_cover_idea`:** agrega `-e ASSISTANT_ENABLED=true -e GEMINI_API_KEY="$GEMINI_API_KEY" -e GEMINI_MODEL="$GEMINI_MODEL"`. Cada llamada gasta una petición de la cuota gratuita de Gemini.
 
+## Agente editorial (orquestador)
+
+[ADR-035](adr/035-orquestador-del-agente-editorial.md), fase 2. `internal/agent` es el ciclo del agente: llama a Gemini con *tool calling*, valida cada petición del modelo, la ejecuta en el servidor MCP del blog y repite hasta que el modelo responde o se acaba el presupuesto. Todavía no tiene endpoint ni guarda trazas (BLOG-195 y BLOG-196): `Orchestrator.Run` devuelve un `domain.AgentRun` con el estado, el consumo, la traza y las sugerencias validadas.
+
+- **Herramientas:** `ConnectMCP` conecta un cliente MCP al servidor de `internal/mcp` por `sdk.NewInMemoryTransports()`, sin red ni subproceso. El agente descubre las herramientas con `tools/list` y solo ofrece al modelo las de la lista permitida (`find_related_posts`, `get_post`, `review_style_seo` y `propose_cover_idea`) que tengan `ReadOnlyHint: true` y un esquema que el validador entienda.
+- **Validación de cada petición:** que esté en la lista permitida, que sea de solo lectura (obligatorio), que sus argumentos cumplan el esquema (tipos, obligatorios, sin propiedades de más, topes de largo: 100 000 caracteres por string y 128 KB en total) y que no repita una llamada idéntica de la misma ejecución. Una petición rechazada vuelve al modelo como error de función y cuenta como llamada.
+- **Resultados:** cada uno se recorta a 8 KB antes de volver al modelo, con `truncated: true`.
+- **Presupuesto** (`agent.DefaultBudget()`): 8 vueltas más el cierre, 12 llamadas a herramientas, 120 000 tokens de entrada y 16 000 de salida acumulados, y 120 s. Antes de cada vuelta comprueba que, después, todavía quepa el turno de cierre (15 s y 2048 tokens de salida de reserva). Si no cabe, hace el cierre en modo `NONE` («responde con lo que tienes») y la ejecución termina como `cut` con el motivo (`turns`, `tool_calls`, `input_tokens`, `output_tokens` o `time`).
+- **Modelo:** uno por ejecución. Si la primera llamada falla con `503`, `504` o por tiempo y hay `GEMINI_FALLBACK_MODEL`, la repite una vez con el respaldo (sin reintentos) y toda la ejecución sigue con él. Un `503` después termina como `provider_unavailable`; un `429`, como `quota_exhausted` con el `Retry-After`, sin respaldo.
+- **Firmas de pensamiento:** el `Content` que devuelve el modelo se guarda tal cual en el historial; reconstruirlo perdería la firma que Gemini 3 exige de vuelta.
+- **Modo AUTO sin `AllowedFunctionNames`:** la API de Gemini responde `400 INVALID_ARGUMENT` si se manda la lista con `AUTO` (solo la acepta con `ANY` o `VALIDATED`). La lista permitida se cumple declarando solo las herramientas permitidas y validando cada petición.
+- **Una traza real:** `make api-agent-trace` corre una ejecución contra Gemini con el servidor MCP sobre tres posts en memoria e imprime cada llamada y la traza. Gasta como mucho 3 peticiones (un transporte las cuenta, reintentos incluidos): nunca en CI. `AGENT_LIVE_MODEL`, `AGENT_LIVE_MAX_TURNS` (2 por defecto) y `AGENT_LIVE_MAX_CALLS` (3) la ajustan.
+
 ## Variables de la API
 
 | Variable | Obligatoria | Por defecto | Qué hace |
@@ -275,6 +288,7 @@ Los valores de producción son los previstos; el despliegue está pendiente (BLO
 | `make api-import-old-posts` | Importa los 2 posts de la web anterior (`docs/web/posts-migrados/`) al Mongo local de `.env`, publicados con sus fechas originales y con la portada en `FILES_LOCAL_DIR` (BLOG-076). Autor: `INITIAL_ADMIN_EMAIL` de `.env`, o `AUTHOR_ID`. Simulacro salvo con `DRY_RUN=0`. Idempotente; rechaza una URI que no sea de esta máquina. Ver «Portadas de los posts migrados» |
 | `make api-cover-sample` | Genera UNA portada real con FLUX.1 [schnell] (necesita `CLOUDFLARE_ACCOUNT_ID` y `CLOUDFLARE_AI_TOKEN` en `.env`), la guarda en `Claude outputs/portadas/` e imprime formato, resolución, tamaño, si trae C2PA/JUMBF, XMP, IPTC o EXIF y el largo del `blurDataUrl`. Gasta una imagen de la cuota de Cloudflare: nunca en CI |
 | `make api-rag-eval` | Mide recall@4 del RAG con embeddings reales sobre el set de `internal/assistant/gemini/testdata/rag_eval.json` (ADR-027, punto 12) e imprime, por consulta, los 4 fragmentos más parecidos y cuáles superan el umbral. `RAG_EVAL_MODEL` y `RAG_MIN_SCORE` cambian modelo y umbral. Gasta cuota: nunca en CI |
+| `make api-agent-trace` | Corre UNA ejecución del agente editorial (ADR-035) contra Gemini real e imprime cada llamada al modelo y la traza. Como mucho 3 peticiones, reintentos incluidos. `AGENT_LIVE_MODEL` cambia el modelo (por defecto `GEMINI_MODEL`). Gasta cuota: nunca en CI |
 | `make api-lint` | Corre `golangci-lint` |
 | `make web-dev` | Levanta `apps/web` con `next dev` en `http://localhost:3000`; con `WEB_API_BASE_URL=<origen>` usa otra API |
 | `make web-build` | Build de producción de la web contra la API local (o `WEB_API_BASE_URL`) |
@@ -302,6 +316,7 @@ Los valores de producción son los previstos; el despliegue está pendiente (BLO
 | `make db-down` | Para MongoDB y conserva los datos |
 | `make db-logs` | Sigue los logs de MongoDB |
 | `make db-reset` | **Borra los datos de MongoDB**; pide escribir `borrar` |
+| `make db-pull-posts` | Copia la colección `posts` de Atlas al Mongo local de `.env` (BLOG-203). En Atlas solo lee; la URI sale de Secret Manager (`gcloud secrets versions access latest --secret=mongo-uri`). Reemplaza los posts locales con el mismo `_id`; no toca usuarios, sesiones ni comentarios. `SOURCE_DB` es la base de Atlas (por defecto, `MONGO_DB_NAME`). Simulacro salvo con `DRY_RUN=0`. Ver «Traer los posts de producción a local» |
 
 ## Tests y lint
 
@@ -734,6 +749,27 @@ API_URL=http://127.0.0.1:<puerto> ORIGIN=<origen permitido> \
 ```
 
 `scripts/smoke.sh` prueba `/health`, `/ready`, las cabeceras de seguridad, el listado de posts y un post, el CV y su descarga, y que otro origen no pueda cambiar estado. Con un admin, además crea y publica un post, sube un CV, envía un comentario y lo aprueba (si `COMMENTS_ENABLED`), y consulta el estado del RAG. Sale con código distinto de 0 si algo falla. Contra producción, solo `--read-only` (el workflow lo corre así después de cada despliegue).
+
+### Traer los posts de producción a local
+
+`make db-pull-posts` (`services/api/cmd/pull-posts`, BLOG-203) copia la colección `posts` de Atlas al Mongo local, para trabajar con el contenido real. Necesita `make db-up` y un `gcloud` con permiso para leer el secreto `mongo-uri`.
+
+```sh
+make db-pull-posts            # simulacro: informa qué haría
+make db-pull-posts DRY_RUN=0  # escribe en el Mongo local
+```
+
+- **Qué copia:** cada documento de `posts` completo, por su `_id`, con todas sus fechas y su portada tal cual (las URLs del bucket son públicas, así que la web local las carga). No copia usuarios, sesiones, comentarios, el CV ni el índice del RAG: después de traer posts nuevos, el RAG local queda desactualizado hasta reindexar.
+- **Qué reemplaza:** un post local con el mismo `_id` se reemplaza entero, aunque se haya editado en local después; el informe lo avisa («la copia local es más reciente»). Uno igual no se toca. Un post que solo existe en local se queda.
+- **Cuándo no escribe nada:** si un slug existe en local con otro `_id` (el índice único lo rechazaría). Bórralo o cámbiale el slug en local y vuelve a correrlo.
+- **Seguridad:** en Atlas solo lee (el comando recibe una interfaz que solo sabe leer posts). El destino tiene que ser un MongoDB de esta máquina: con un `MONGO_URI` remoto en `.env` se niega. La URI de Atlas no se imprime ni va como argumento.
+- **Probarlo sin Atlas:** con `SOURCE_MONGO_URI` en el entorno no llama a `gcloud`. Un segundo Mongo como origen; detén el contenedor por su id al terminar:
+
+  ```sh
+  cid=$(docker run -d --rm -p 127.0.0.1:27018:27017 mongo:8.0)
+  SOURCE_MONGO_URI=mongodb://127.0.0.1:27018/ make db-pull-posts SOURCE_DB=personal_blog
+  docker stop "$cid"
+  ```
 
 ### Migrar el contenido local a producción
 

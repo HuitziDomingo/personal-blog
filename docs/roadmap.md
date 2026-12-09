@@ -13,6 +13,7 @@
 - [x] BLOG-063: `make api-watch` con Air como herramienta de Go: recompila y reinicia la API al guardar, respetando el graceful shutdown. ([#57](https://github.com/HuitziDomingo/personal-blog/pull/57))
 - [x] BLOG-082: `.claude/settings.json` del repo con `deny` para `git reset --hard` y `git clean`, y `ask` para `git push --force` y `git push -f`. ([#72](https://github.com/HuitziDomingo/personal-blog/pull/72), [#74](https://github.com/HuitziDomingo/personal-blog/pull/74))
 - [x] BLOG-084: «Arranque rápido» en el README: primer arranque, una terminal por servicio, variables del asistente, modelos de la key de Gemini y colección de Bruno; resume y enlaza a `docs/development.md`. ([#78](https://github.com/HuitziDomingo/personal-blog/pull/78))
+- [x] BLOG-203 (S): `make db-pull-posts`: copia la colección `posts` de Atlas al Mongo local (solo lee Atlas, URI de Secret Manager, simulacro por defecto; reemplaza por `_id` y no toca usuarios, sesiones ni comentarios). ([#225](https://github.com/HuitziDomingo/personal-blog/pull/225))
 
 ## Fase 2: Backend API (Go/Gin) & Autenticación
 
@@ -215,7 +216,9 @@
 - [x] BLOG-191 (M): `find_related_posts` en el servidor MCP (ADR-035): RAG con búsqueda por texto de respaldo, tests con fakes y disponible en `cmd/mcp`. ([#220](https://github.com/HuitziDomingo/personal-blog/pull/220))
 - [x] BLOG-192 (M): `review_style_seo` determinista en el servidor MCP (ADR-035), con las reglas de estilo y SEO documentadas en `docs/editorial/reglas-estilo-seo.md` y tests por regla. ([#221](https://github.com/HuitziDomingo/personal-blog/pull/221))
 - [x] BLOG-193 (S): `propose_cover_idea` en el servidor MCP (ADR-035): reutiliza la idea de portada de ADR-026 sin generar la imagen. ([#222](https://github.com/HuitziDomingo/personal-blog/pull/222))
-- [ ] BLOG-194 (L): `internal/agent` (ADR-035): ciclo con *tool calling* de Gemini, cliente MCP en memoria, validación de peticiones y propuesta, presupuesto con turno de cierre, un modelo por ejecución, `503` y `429`, fake del modelo con guiones y tests de cada corte.
+- [x] BLOG-205 (S): reglas de `CLAUDE.md`: detenerse y preguntar ante una contradicción con un ADR aceptado (también al implementar o probar, y en los agentes), y ningún PR [ALTO] se mergea sin el OK explícito de León. ([#229](https://github.com/HuitziDomingo/personal-blog/pull/229))
+- [x] BLOG-204 (S): ADR-036 (Propuesto): corrige ADR-035, punto 3.2: modo `AUTO` sin `AllowedFunctionNames` (Gemini responde `400`), lista permitida aplicada por el orquestador; `VALIDATED` queda por evaluar. Con la traza de ejemplo del agente en `docs/arquitectura/agente-traza-ejemplo.md`. ([#228](https://github.com/HuitziDomingo/personal-blog/pull/228))
+- [x] BLOG-194 (L): `internal/agent` (ADR-035): ciclo con *tool calling* de Gemini, cliente MCP en memoria, validación de peticiones y propuesta, presupuesto con turno de cierre, un modelo por ejecución, `503` y `429`, fake del modelo con guiones y tests de cada corte. ([#226](https://github.com/HuitziDomingo/personal-blog/pull/226))
 - [ ] BLOG-195 (M): trazas del agente en `agent_runs` (ADR-035): paso a paso, recortes, índice TTL de 30 días idempotente y logs por paso sin contenido.
 - [ ] BLOG-196 (M): contrato y endpoints del agente (ADR-035): lanzar, leer y listar ejecuciones de un post, ADR-010, `AGENT_ENABLED` apagado por defecto, rate limit y tope diario, `WriteTimeout` propio y flujo de Bruno.
 - [ ] BLOG-197 (M): panel «Agente editorial» en el editor del admin (ADR-035): lanzar, traza como línea de tiempo, consumo frente al presupuesto y estado final.
