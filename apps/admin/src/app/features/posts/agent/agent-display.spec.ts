@@ -1,4 +1,4 @@
-import { formatDuration, stepFlags, stepTitle, summarizeArgs, usageRows } from './agent-display';
+import { agentMessage, formatDuration, stepFlags, stepTitle, summarizeArgs, usageRows } from './agent-display';
 
 describe('agent-display', () => {
   it('formatea duraciones en ms, segundos o minutos', () => {
@@ -37,6 +37,43 @@ describe('agent-display', () => {
       'Resultado recortado antes de llegar al modelo',
     ]);
     expect(stepFlags({ number: 1, kind: 'model', durationMs: 1 })).toEqual([]);
+  });
+
+  describe('mensajes de la API en español (BLOG-198)', () => {
+    it('traduce un rechazo conocido y conserva el original', () => {
+      expect(agentMessage('tool "delete_post" is not allowed in this run')).toEqual({
+        text: 'La herramienta «delete_post» no está permitida en esta ejecución.',
+        original: 'tool "delete_post" is not allowed in this run',
+      });
+      expect(agentMessage('invalid arguments: larger than 131072 bytes').text).toBe('Los argumentos pasan del máximo de 131,072 bytes.');
+      expect(agentMessage('invalid arguments: arguments.query: missing required property').text).toBe(
+        'Los argumentos no cumplen el esquema de la herramienta.',
+      );
+      expect(agentMessage('anchorText does not exist in the draft content').text).toBe('El texto del link no está en el contenido del borrador.');
+    });
+
+    it('reconoce los errores del modelo aunque vengan envueltos', () => {
+      expect(agentMessage('agent run: ai provider quota exhausted').text).toBe('Se agotó la cuota de Gemini.');
+      expect(agentMessage('writing assistant returned an invalid suggestion: the final answer is not the proposal JSON').text).toBe(
+        'La respuesta final del modelo no es el JSON de la propuesta.',
+      );
+    });
+
+    it('deja tal cual un mensaje desconocido, sin original aparte', () => {
+      expect(agentMessage('post not found')).toEqual({ text: 'post not found', original: null });
+    });
+
+    it('las señales del paso llevan la traducción y el original', () => {
+      const [rejected] = stepFlags({ number: 1, kind: 'tool', tool: 't', rejected: 'tool call budget exhausted', durationMs: 1 });
+      expect(rejected).toEqual({
+        tone: 'reject',
+        label: 'Rechazado por el orquestador',
+        detail: 'Se agotaron las llamadas a herramientas del presupuesto.',
+        original: 'tool call budget exhausted',
+      });
+      const [error] = stepFlags({ number: 1, kind: 'tool', tool: 't', error: 'connection reset', durationMs: 1 });
+      expect(error).toEqual({ tone: 'reject', label: 'Error', detail: 'connection reset' });
+    });
   });
 
   it('nombra el paso', () => {

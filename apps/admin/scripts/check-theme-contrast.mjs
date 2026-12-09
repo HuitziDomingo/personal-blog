@@ -94,7 +94,7 @@ export function backdropZones(mode, extremes = EXTREMES) {
 /** Opacidad del tinte del veredicto sobre el panel (comment-card.css). */
 export const VERDICT_TINT = 0.12;
 
-/** Opacidad del tinte del diff de «Mejorar redacción» sobre el panel (assistant-panel.css). */
+/** Opacidad del tinte del diff (BLOG-185) sobre el panel (text-diff-view.css). */
 export const DIFF_TINT = 0.15;
 
 /** Opacidad del panel en la barra de herramientas del editor (markdown-editor.css). */

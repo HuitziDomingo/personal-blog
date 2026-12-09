@@ -311,3 +311,18 @@ export function diffText(before: string, after: string, maxCells = DEFAULT_MAX_C
 
   return group(pieces, coarse);
 }
+
+/**
+ * Resumen del diff en una frase: «1 cambio: 2 palabras agregadas y 1 palabra
+ * quitada.». Lo leen la vista y el lector de pantalla (aria-describedby).
+ */
+export function diffSummary(diff: TextDiff, equalLabel = 'Sin cambios.'): string {
+  if (diff.changes === 0) {
+    return equalLabel;
+  }
+  const changes = diff.changes === 1 ? '1 cambio' : `${diff.changes} cambios`;
+  const words = (count: number, word: string) =>
+    `${count} ${count === 1 ? 'palabra' : 'palabras'} ${word}${count === 1 ? '' : 's'}`;
+  const coarse = diff.coarse ? ' Algunos tramos son muy largos y se muestran completos.' : '';
+  return `${changes}: ${words(diff.addedWords, 'agregada')} y ${words(diff.removedWords, 'quitada')}.${coarse}`;
+}

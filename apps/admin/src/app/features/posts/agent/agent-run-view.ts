@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 
 import { AgentRun, AgentStep } from '../../../core/api/api-types';
 import {
@@ -12,6 +12,7 @@ import {
   summarizeArgs,
   usageRows,
 } from './agent-display';
+import { AgentCoverIdea, AgentEdit, AgentFields } from './agent-apply';
 import { AgentSuggestions } from './agent-suggestions';
 
 /**
@@ -105,6 +106,12 @@ import { AgentSuggestions } from './agent-suggestions';
                 @for (flag of flags(step); track flag.label) {
                   <p class="agent-tone rounded border px-2 py-1" [attr.data-tone]="flag.tone" data-testid="agent-step-flag">
                     <span class="font-medium">{{ flag.label }}</span>@if (flag.detail) {<span>: {{ flag.detail }}</span>}
+                    @if (flag.original) {
+                      <!-- El mensaje de la API, en inglés: el detalle técnico. -->
+                      <span class="block text-xs" data-testid="agent-step-flag-original"
+                        >Mensaje original: <span lang="en">{{ flag.original }}</span></span
+                      >
+                    }
                   </p>
                 }
               </li>
@@ -113,12 +120,26 @@ import { AgentSuggestions } from './agent-suggestions';
         }
       </section>
 
-      <app-agent-suggestions [suggestions]="current.suggestions" [discarded]="current.discarded" />
+      <app-agent-suggestions
+        [runId]="current.id"
+        [suggestions]="current.suggestions"
+        [discarded]="current.discarded"
+        [fields]="fields()"
+        [disabled]="disabled()"
+        (applyEdit)="applyEdit.emit($event)"
+        (coverIdea)="coverIdea.emit($event)"
+      />
     </article>
   `,
 })
 export class AgentRunView {
   readonly run = input.required<AgentRun>();
+  /** El formulario del editor tal como está ahora, para aplicar sugerencias. */
+  readonly fields = input<AgentFields>({ title: '', excerpt: '', content: '' });
+  readonly disabled = input(false);
+
+  readonly applyEdit = output<AgentEdit>();
+  readonly coverIdea = output<AgentCoverIdea>();
 
   protected readonly statusLabels = AGENT_STATUS_LABELS;
   protected readonly outcome = computed(() => runOutcome(this.run(), this.run().suggestions.length));

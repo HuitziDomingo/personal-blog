@@ -208,20 +208,90 @@ function clip(text: string, max: number): string {
   return chars.length <= max ? text : `${chars.slice(0, max - 1).join('')}…`;
 }
 
+/**
+ * Un mensaje de la API en inglés (ADR-035: van al modelo y a los logs) dicho
+ * en español. `original` es el texto tal cual, para mostrarlo como detalle;
+ * null si el mensaje no es uno conocido y `text` ya es el original.
+ */
+export interface AgentMessage {
+  text: string;
+  original: string | null;
+}
+
+type Translation = [RegExp, (match: RegExpMatchArray) => string];
+
+/**
+ * Los motivos de rechazo y los errores que emite el orquestador
+ * (services/api/internal/agent: validate.go, agent.go y proposal.go) y los
+ * errores del proveedor (domain). Lo capturado (el nombre de una herramienta,
+ * un número) viene del modelo: se interpola como texto, nunca como HTML.
+ */
+const TRANSLATIONS: Translation[] = [
+  // Rechazos de una llamada a herramienta (validate.go y agent.go).
+  [/^tool call budget exhausted$/, () => 'Se agotaron las llamadas a herramientas del presupuesto.'],
+  [/^tool "(.*)" is not allowed in this run$/, (m) => `La herramienta «${m[1]}» no está permitida en esta ejecución.`],
+  [/^tool "(.*)" is not available$/, (m) => `La herramienta «${m[1]}» no está disponible en el servidor MCP.`],
+  [/^tool "(.*)" is not read-only and cannot be used$/, (m) => `La herramienta «${m[1]}» no es de solo lectura: no se puede usar.`],
+  [/^tool "(.*)" cannot be used: /, (m) => `La herramienta «${m[1]}» no se puede usar.`],
+  [/^invalid arguments: larger than (\d+) bytes$/, (m) => `Los argumentos pasan del máximo de ${formatCount(Number(m[1]))} bytes.`],
+  [/^invalid arguments: /, () => 'Los argumentos no cumplen el esquema de la herramienta.'],
+  [/^this exact call was already made in this run/, () => 'Llamada repetida: ya se hizo con los mismos argumentos en esta ejecución.'],
+  // Validación de las sugerencias (proposal.go).
+  [/^reason must have 1 to (\d+) characters$/, (m) => `El motivo debe tener de 1 a ${m[1]} caracteres.`],
+  [/^slug was not returned by any tool in this run$/, () => 'El post enlazado no salió de ninguna herramienta en esta ejecución.'],
+  [/^a post cannot link to itself$/, () => 'Un post no puede enlazarse a sí mismo.'],
+  [/^anchorText must have 1 to (\d+) characters$/, (m) => `El texto del link debe tener de 1 a ${m[1]} caracteres.`],
+  [/^anchorText does not exist in the draft content$/, () => 'El texto del link no está en el contenido del borrador.'],
+  [/^before must have 1 to (\d+) characters$/, (m) => `El texto de antes debe tener de 1 a ${m[1]} caracteres.`],
+  [/^after must have 1 to (\d+) characters$/, (m) => `El texto de después debe tener de 1 a ${m[1]} caracteres.`],
+  [/^after is the same as before$/, () => 'El texto de después es igual al de antes.'],
+  [/^before does not exist in the draft$/, () => 'El texto de antes no está en el borrador.'],
+  [/^subject must have 1 to (\d+) characters$/, (m) => `El tema debe tener de 1 a ${m[1]} caracteres.`],
+  [/^alt must have 1 to (\d+) characters$/, (m) => `El texto alternativo debe tener de 1 a ${m[1]} caracteres.`],
+  [/^unknown suggestion kind$/, () => 'Tipo de sugerencia desconocido.'],
+  // Errores del modelo (agent.go y domain), que pueden venir envueltos.
+  [/the final answer is not the proposal JSON/, () => 'La respuesta final del modelo no es el JSON de la propuesta.'],
+  [/prompt blocked/, () => 'Gemini bloqueó la petición con sus filtros.'],
+  [/no candidate content/, () => 'Gemini respondió sin contenido.'],
+  [/ai provider quota exhausted/, () => 'Se agotó la cuota de Gemini.'],
+  [/ai provider is unavailable/, () => 'Gemini no respondió.'],
+  [/ai provider rejected the request/, () => 'Gemini rechazó la petición.'],
+  [/writing assistant returned an invalid suggestion/, () => 'El modelo devolvió una respuesta inválida.'],
+];
+
+/** El mensaje en español si es uno conocido; si no, el original tal cual. */
+export function agentMessage(text: string): AgentMessage {
+  for (const [pattern, translate] of TRANSLATIONS) {
+    const match = text.match(pattern);
+    if (match) {
+      return { text: translate(match), original: text };
+    }
+  }
+  return { text, original: null };
+}
+
 /** Lo que la traza señala de un paso: rechazado, con error o recortado. */
 export interface StepFlag {
   tone: AgentTone;
   label: string;
+  /** En español si es un mensaje conocido. */
   detail?: string;
+  /** El mensaje original de la API, en inglés, cuando `detail` es la traducción. */
+  original?: string;
+}
+
+function flag(tone: AgentTone, label: string, message: string): StepFlag {
+  const { text, original } = agentMessage(message);
+  return original === null ? { tone, label, detail: text } : { tone, label, detail: text, original };
 }
 
 export function stepFlags(step: AgentStep): StepFlag[] {
   const flags: StepFlag[] = [];
   if (step.rejected) {
-    flags.push({ tone: 'reject', label: 'Rechazado por el orquestador', detail: step.rejected });
+    flags.push(flag('reject', 'Rechazado por el orquestador', step.rejected));
   }
   if (step.error) {
-    flags.push({ tone: 'reject', label: 'Error', detail: step.error });
+    flags.push(flag('reject', 'Error', step.error));
   }
   if (step.truncated) {
     flags.push({ tone: 'review', label: 'Resultado recortado antes de llegar al modelo' });

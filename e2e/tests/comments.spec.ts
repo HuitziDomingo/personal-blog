@@ -3,7 +3,10 @@ import { join } from 'node:path';
 
 import { expect, Page, test } from '@playwright/test';
 
-import { login, Post, run } from './support';
+import { openAdmin, Post, run } from './support';
+
+// La sesión de admin compartida (admin-session.setup.ts): sin login propio.
+test.use({ storageState: run.adminSession });
 
 type PublicCommentPage = import('@personal-blog/api-types').components['schemas']['PublicCommentPage'];
 
@@ -68,7 +71,7 @@ test('comentarios: envío en la web, cola del admin y publicación', async ({ pa
   }
 
   await test.step('el admin publica un post', async () => {
-    await login(page);
+    await openAdmin(page);
     const created = await page.request.post(`${run.apiUrl}/api/v1/admin/posts`, {
       data: { title: `Comentarios ${slug}`, slug, content: '# Hola\n\nUn post para comentar.\n', status: 'published' },
     });

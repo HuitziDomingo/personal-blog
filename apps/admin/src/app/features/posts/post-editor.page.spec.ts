@@ -6,8 +6,8 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/angular';
 import { firstValueFrom, Observable, of, Subject, throwError } from 'rxjs';
 
-import { CoverAcceptance, CoverPreview, CoverStatus, Post, PostWrite } from '../../core/api/api-types';
-import { provideFakeAgentApi } from '../../core/api/fake-agent-api';
+import { AgentRun, CoverAcceptance, CoverPreview, CoverStatus, Post, PostWrite } from '../../core/api/api-types';
+import { FakeAgentApi, provideFakeAgentApi } from '../../core/api/fake-agent-api';
 import { PostsApi } from '../../core/api/posts-api';
 import { FakeWritingAssistant, provideFakeWritingAssistant } from '../../core/assistant/fake-writing-assistant';
 import { provideHttpWritingAssistant } from '../../core/assistant/http-writing-assistant';
@@ -660,6 +660,101 @@ describe('PostEditorPage', () => {
 
       await fireEvent.click(screen.getByRole('button', { name: 'Guardar borrador' }));
       expect(screen.getByTestId('cover-current')).toBeTruthy();
+    });
+  });
+
+  describe('sugerencias del agente (BLOG-198)', () => {
+    const RUN: AgentRun = {
+      id: 'r1',
+      postId: 'p1',
+      status: 'done',
+      model: 'gemini-test',
+      budget: { maxTurns: 8, maxToolCalls: 12, maxInputTokens: 120000, maxOutputTokens: 16000, maxDurationMs: 120000, maxToolResultBytes: 8192 },
+      usage: { turns: 2, toolCalls: 2, inputTokens: 1000, outputTokens: 100, durationMs: 4000 },
+      steps: [],
+      suggestions: [
+        { kind: 'style_seo', reason: 'Más concreto.', before: 'Hola mundo', after: 'Hola, agentes' },
+        { kind: 'internal_link', reason: 'Habla de lo mismo.', slug: 'agentes-ia', anchorText: 'agentes de IA' },
+        { kind: 'cover_idea', reason: 'Sin portada.', subject: 'Robots que se pasan notas', alt: 'Dos robots se pasan una nota.' },
+      ],
+      discarded: [],
+      startedAt: NOW,
+      finishedAt: NOW,
+      expiresAt: NOW,
+    };
+
+    async function renderWithRun(api: FakePostsApi) {
+      const agent = new FakeAgentApi();
+      const { id, postId, status, model, budget, usage, startedAt, finishedAt, expiresAt } = RUN;
+      agent.respondList({ items: [{ id, postId, status, model, budget, usage, startedAt, finishedAt, expiresAt, suggestionCount: 3 }] });
+      api.post = stored({ content: '# Hola\n\nTexto sobre agentes de IA.' });
+      const rendered = await renderEditor(api, 'p1', [provideFakeAgentApi(agent)]);
+      await fireEvent.click(within(screen.getByTestId('agent-runs')).getByRole('button'));
+      agent.run$.next(RUN);
+      await rendered.fixture.whenStable();
+      return { ...rendered, agent };
+    }
+
+    const suggestion = (kind: string) =>
+      screen.getAllByTestId('agent-suggestion').find((element) => element.dataset['kind'] === kind)!;
+
+    it('aplicar cambia el formulario, lo deja con cambios sin guardar y no llama a la API', async () => {
+      const api = new FakePostsApi();
+      const { page, agent } = await renderWithRun(api);
+      const update = vi.spyOn(api, 'update');
+      const create = vi.spyOn(api, 'create');
+      expect(page.hasUnsavedChanges()).toBe(false);
+
+      await fireEvent.click(within(suggestion('style_seo')).getByRole('button', { name: 'Aplicar' }));
+      await fireEvent.click(within(suggestion('internal_link')).getByRole('button', { name: 'Aplicar' }));
+
+      expect((screen.getByLabelText('Título') as HTMLInputElement).value).toBe('Hola, agentes');
+      expect((screen.getByLabelText('Contenido') as HTMLTextAreaElement).value).toBe(
+        '# Hola\n\nTexto sobre [agentes de IA](/blog/agentes-ia).',
+      );
+      expect(page.hasUnsavedChanges()).toBe(true);
+      // Nada se guarda, publica ni relanza: solo el formulario.
+      expect(update).not.toHaveBeenCalled();
+      expect(create).not.toHaveBeenCalled();
+      expect(api.archived).toEqual([]);
+      expect(agent.launched).toEqual([]);
+      expect(screen.getByRole('status').textContent).toBe('');
+    });
+
+    it('descartar no cambia el formulario', async () => {
+      const api = new FakePostsApi();
+      const { page } = await renderWithRun(api);
+
+      await fireEvent.click(within(suggestion('style_seo')).getByRole('button', { name: 'Descartar' }));
+
+      expect((screen.getByLabelText('Título') as HTMLInputElement).value).toBe('Hola mundo');
+      expect(page.hasUnsavedChanges()).toBe(false);
+    });
+
+    it('la idea de portada abre el panel de portadas con tema y alt, sin generar la imagen', async () => {
+      const api = new FakePostsApi();
+      api.coversEnabled = true;
+      const preview = vi.spyOn(api, 'previewCover');
+      const { page, fixture } = await renderWithRun(api);
+
+      await fireEvent.click(within(suggestion('cover_idea')).getByRole('button', { name: 'Llevar al panel de portadas' }));
+      await fixture.whenStable();
+
+      const idea = screen.getByTestId('cover-idea');
+      expect(within(idea).getByTestId('cover-idea-subject').textContent).toBe('Robots que se pasan notas');
+      expect(within(idea).getByTestId('cover-idea-alt').textContent).toBe('Dos robots se pasan una nota.');
+      expect(document.activeElement).toBe(idea);
+      expect(screen.getByTestId('cover-announcement').textContent).toContain('no se genera hasta que pulses');
+      expect(preview).not.toHaveBeenCalled();
+      expect(page.hasUnsavedChanges()).toBe(false);
+
+      // León genera; el alt del agente se puede usar en la vista previa.
+      await fireEvent.click(screen.getByRole('button', { name: 'Generar portada' }));
+      expect(preview).toHaveBeenCalledTimes(1);
+      expect((screen.getByLabelText('Texto alternativo') as HTMLInputElement).value).toBe('Robots en un escritorio.');
+      await fireEvent.click(screen.getByRole('button', { name: 'Usar el texto alternativo del agente' }));
+      expect((screen.getByLabelText('Texto alternativo') as HTMLInputElement).value).toBe('Dos robots se pasan una nota.');
+      expect(api.accepted).toEqual([]);
     });
   });
 

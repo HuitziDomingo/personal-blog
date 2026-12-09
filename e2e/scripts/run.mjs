@@ -270,7 +270,9 @@ async function main() {
       // Los límites por defecto (ADR-016), salvo dos que en producción no
       // comparte nadie: el global anónimo, porque aquí la web (next dev), el
       // navegador del lector y Playwright salen de 127.0.0.1, y la ráfaga de
-      // login, porque la suite hace 9 logins seguidos desde la misma IP.
+      // login, porque la suite hace 8 logins seguidos desde la misma IP: uno
+      // para la sesión compartida (tests/admin-session.setup.ts) y los de los
+      // specs que prueban el login, el cierre de sesión y la contraseña.
       RATE_LIMIT_GLOBAL_PER_MINUTE: '600',
       RATE_LIMIT_GLOBAL_BURST: '200',
       RATE_LIMIT_LOGIN_BURST: '10',
@@ -348,6 +350,9 @@ async function main() {
       E2E_WEB_URL: webUrl,
       E2E_ADMIN_EMAIL: admin.email,
       E2E_ADMIN_PASSWORD: admin.password,
+      // La sesión de admin compartida (proyecto setup de playwright.config.ts),
+      // dentro del directorio temporal de la corrida: se borra al terminar.
+      E2E_ADMIN_SESSION: join(tempDir, 'admin-session.json'),
     }),
   });
   children.push(playwright);
