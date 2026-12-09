@@ -417,11 +417,48 @@ func (r *AgentRunRepository) ListByPost(ctx context.Context, postID string, limi
 	return runs, nil
 }
 
-// agentRunIndexes son el índice de ListByPost y el TTL que borra cada
-// ejecución en su expiresAt (30 días, ADR-035, punto 8).
+// StartedByUserSince devuelve los inicios de las ejecuciones del usuario
+// desde since, de la más vieja a la más nueva, hasta limit (de 1 a 100). Solo
+// lee startedAt: el índice userId + startedAt la cubre sin abrir documentos.
+func (r *AgentRunRepository) StartedByUserSince(ctx context.Context, userID string, since time.Time, limit int) ([]time.Time, error) {
+	if limit < 1 {
+		return nil, fmt.Errorf("list agent run starts: %w: limit must be at least 1", domain.ErrInvalidInput)
+	}
+
+	findOptions := options.Find().
+		SetSort(bson.D{{Key: "startedAt", Value: 1}}).
+		SetLimit(int64(min(limit, maxAgentRunList))).
+		SetProjection(bson.M{"_id": 0, "startedAt": 1})
+
+	filter := bson.M{"userId": userID, "startedAt": bson.M{"$gte": since}}
+
+	cursor, err := r.runs.Find(ctx, filter, findOptions)
+	if err != nil {
+		return nil, fmt.Errorf("list agent run starts: %w", err)
+	}
+
+	var documents []struct {
+		StartedAt time.Time `bson:"startedAt"`
+	}
+	if err := cursor.All(ctx, &documents); err != nil {
+		return nil, fmt.Errorf("list agent run starts: %w", err)
+	}
+
+	starts := make([]time.Time, 0, len(documents))
+	for _, document := range documents {
+		starts = append(starts, document.StartedAt.UTC())
+	}
+
+	return starts, nil
+}
+
+// agentRunIndexes son el índice de ListByPost, el del tope diario
+// (StartedByUserSince) y el TTL que borra cada ejecución en su expiresAt (30
+// días, ADR-035, punto 8).
 func agentRunIndexes() []mongo.IndexModel {
 	return []mongo.IndexModel{
 		{Keys: bson.D{{Key: "postId", Value: 1}, {Key: "startedAt", Value: -1}}},
+		{Keys: bson.D{{Key: "userId", Value: 1}, {Key: "startedAt", Value: 1}}},
 		{Keys: bson.D{{Key: "expiresAt", Value: 1}}, Options: options.Index().SetExpireAfterSeconds(0)},
 	}
 }

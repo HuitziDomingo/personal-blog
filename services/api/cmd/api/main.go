@@ -182,7 +182,6 @@ func run(logger *slog.Logger) error {
 			Images:         handler.RateLimit(cfg.ImagesRateLimit),
 			ImagesDaily:    handler.WindowLimit{Max: cfg.ImagesPerDay, Window: 24 * time.Hour},
 			Agent:          handler.RateLimit(cfg.AgentRateLimit),
-			AgentDaily:     handler.WindowLimit{Max: cfg.Agent.RunsPerDay, Window: 24 * time.Hour},
 		},
 	}
 

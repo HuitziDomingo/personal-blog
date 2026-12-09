@@ -182,7 +182,47 @@ func TestAgentRunIndexes(t *testing.T) {
 		byName[index["name"].(string)] = index
 	}
 
-	assert.Len(t, byName, 3, "_id, el de la lista y el TTL")
+	assert.Len(t, byName, 4, "_id, el de la lista, el del tope diario y el TTL")
 	assert.EqualValues(t, 0, byName["expiresAt_1"]["expireAfterSeconds"], "TTL: borra en expiresAt, 30 días después del inicio")
 	assert.Contains(t, byName, "postId_1_startedAt_-1")
+	assert.Contains(t, byName, "userId_1_startedAt_1")
+}
+
+func TestAgentRunStartedByUserSince(t *testing.T) {
+	repository, _ := newTestAgentRunRepository(t)
+	userID := bson.NewObjectID().Hex()
+	since := agentRunTestTime.Add(-domain.AgentDailyWindow)
+
+	// Una fuera de la ventana, tres dentro (una en el borde) y una de otro
+	// usuario. El estado no importa: todas gastaron cuota.
+	starts := []time.Time{
+		since.Add(-time.Second),
+		agentRunTestTime.Add(-time.Hour),
+		since,
+		agentRunTestTime,
+	}
+	for i, startedAt := range starts {
+		run := newAgentRun(bson.NewObjectID().Hex(), startedAt)
+		run.UserID = userID
+		if i == 1 {
+			run.Status = domain.AgentRunFailed
+		}
+		require.NoError(t, repository.Create(t.Context(), run))
+	}
+	require.NoError(t, repository.Create(t.Context(), newAgentRun(bson.NewObjectID().Hex(), agentRunTestTime)))
+
+	got, err := repository.StartedByUserSince(t.Context(), userID, since, 10)
+	require.NoError(t, err)
+	assert.Equal(t, []time.Time{since, agentRunTestTime.Add(-time.Hour), agentRunTestTime}, got, "de la más vieja a la más nueva, solo las del usuario en la ventana")
+
+	limited, err := repository.StartedByUserSince(t.Context(), userID, since, 2)
+	require.NoError(t, err)
+	assert.Equal(t, []time.Time{since, agentRunTestTime.Add(-time.Hour)}, limited)
+
+	empty, err := repository.StartedByUserSince(t.Context(), bson.NewObjectID().Hex(), since, 10)
+	require.NoError(t, err)
+	assert.Empty(t, empty)
+
+	_, err = repository.StartedByUserSince(t.Context(), userID, since, 0)
+	require.ErrorIs(t, err, domain.ErrInvalidInput)
 }

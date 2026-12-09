@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"time"
 
 	"github.com/HuitziDomingo/personal-blog/services/api/internal/domain"
 )
@@ -28,6 +29,7 @@ type AgentRunner interface {
 type agentRunReader interface {
 	GetByID(ctx context.Context, id string) (*domain.AgentRun, error)
 	ListByPost(ctx context.Context, postID string, limit int) ([]*domain.AgentRun, error)
+	StartedByUserSince(ctx context.Context, userID string, since time.Time, limit int) ([]time.Time, error)
 }
 
 // agentPosts es lo que el service necesita de los posts: comprobar que el
@@ -41,24 +43,32 @@ type agentPosts interface {
 // operaciones devuelven domain.ErrAgentDisabled sin tocar la base ni el
 // proveedor.
 type AgentService struct {
-	runner AgentRunner
-	runs   agentRunReader
-	posts  agentPosts
-	logger *slog.Logger
+	runner     AgentRunner
+	runs       agentRunReader
+	posts      agentPosts
+	runsPerDay int
+	now        func() time.Time
+	logger     *slog.Logger
 }
 
-// NewAgentService crea el service encendido. Todas las dependencias son
-// obligatorias, salvo logger (nil es slog.Default()).
-func NewAgentService(runner AgentRunner, runs agentRunReader, posts agentPosts, logger *slog.Logger) (*AgentService, error) {
-	if runner == nil || runs == nil || posts == nil {
-		return nil, errors.New("agent service needs a runner, the agent runs and the posts")
+// NewAgentService crea el service encendido. runsPerDay es el tope de
+// ejecuciones por usuario en las últimas 24 h, de 1 a
+// domain.MaxAgentRunsPerDay. Todas las dependencias son obligatorias, salvo
+// logger (nil es slog.Default()).
+func NewAgentService(runner AgentRunner, runs agentRunReader, posts agentPosts, runsPerDay int, now func() time.Time, logger *slog.Logger) (*AgentService, error) {
+	if runner == nil || runs == nil || posts == nil || now == nil {
+		return nil, errors.New("agent service needs a runner, the agent runs, the posts and a clock")
+	}
+
+	if runsPerDay < 1 || runsPerDay > domain.MaxAgentRunsPerDay {
+		return nil, fmt.Errorf("agent runs per day must be between 1 and %d, got %d", domain.MaxAgentRunsPerDay, runsPerDay)
 	}
 
 	if logger == nil {
 		logger = slog.Default()
 	}
 
-	return &AgentService{runner: runner, runs: runs, posts: posts, logger: logger}, nil
+	return &AgentService{runner: runner, runs: runs, posts: posts, runsPerDay: runsPerDay, now: now, logger: logger}, nil
 }
 
 // NewDisabledAgent crea el service apagado.
@@ -75,6 +85,11 @@ func (s *AgentService) Enabled() bool {
 // ejecución terminada. El slug del borrador sale del post guardado: es el que
 // find_related_posts excluye de los resultados.
 //
+// Antes de llamar al modelo comprueba el tope diario contando en agent_runs
+// las ejecuciones del usuario de las últimas 24 h (ADR-035, punto 4): el
+// conteo es el mismo en todas las instancias y sobrevive a un reinicio. Con
+// el tope alcanzado devuelve un *domain.AgentDailyLimitError.
+//
 // Una ejecución que quedó guardada no es un error, aunque terminara como
 // provider_unavailable, quota_exhausted o failed: su estado y su traza dicen
 // qué pasó (ADR-035, punto 6). Solo es un error que no se haya podido guardar
@@ -86,6 +101,10 @@ func (s *AgentService) Launch(ctx context.Context, userID, postID string, draft 
 
 	post, err := s.posts.GetByID(ctx, postID)
 	if err != nil {
+		return domain.AgentRun{}, fmt.Errorf("launch agent run: %w", err)
+	}
+
+	if err := s.checkDailyLimit(ctx, userID); err != nil {
 		return domain.AgentRun{}, fmt.Errorf("launch agent run: %w", err)
 	}
 
@@ -107,6 +126,28 @@ func (s *AgentService) Launch(ctx context.Context, userID, postID string, draft 
 	}
 
 	return run, nil
+}
+
+// checkDailyLimit lee los inicios de las ejecuciones del usuario en la
+// ventana, hasta el tope. Si llegan al tope, la siguiente se libera cuando la
+// más vieja salga de la ventana.
+//
+// Dos lanzamientos simultáneos pueden contar lo mismo y pasar los dos: el
+// límite por minuto (2) acota ese exceso, y a cambio no hace falta una
+// transacción.
+func (s *AgentService) checkDailyLimit(ctx context.Context, userID string) error {
+	now := s.now()
+
+	starts, err := s.runs.StartedByUserSince(ctx, userID, now.Add(-domain.AgentDailyWindow), s.runsPerDay)
+	if err != nil {
+		return fmt.Errorf("check daily agent run limit: %w", err)
+	}
+
+	if len(starts) < s.runsPerDay {
+		return nil
+	}
+
+	return &domain.AgentDailyLimitError{RetryAfter: starts[0].Add(domain.AgentDailyWindow).Sub(now)}
 }
 
 // Get devuelve una ejecución del post postID con su traza. Una ejecución de
