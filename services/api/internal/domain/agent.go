@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"context"
 	"errors"
 	"time"
 )
@@ -106,8 +107,9 @@ type AgentStep struct {
 	InputTokens   int
 	OutputTokens  int
 
-	// Tool, Args y Result describen un paso de herramienta. Args y Result van
-	// recortados; ResultBytes es el tamaño completo del resultado.
+	// Tool, Args y Result describen un paso de herramienta. Args va recortado.
+	// Result es un resumen del resultado, nunca su contenido: tamaño, número
+	// de resultados y slugs, recortado. ResultBytes es el tamaño completo.
 	Tool        string
 	Args        string
 	Result      string
@@ -154,9 +156,19 @@ type AgentDiscarded struct {
 	Reason     string
 }
 
-// AgentRun es el resultado de una ejecución: estado, consumo, traza y
-// sugerencias. Aún no se guarda (BLOG-195).
+// AgentRunRetention es cuánto se guarda una ejecución (ADR-035, punto 8):
+// después la borra el índice TTL de expiresAt. Una traza vieja no tiene valor,
+// porque el post ya cambió.
+const AgentRunRetention = 30 * 24 * time.Hour
+
+// AgentRun es una ejecución: estado, consumo, traza y sugerencias. Se guarda
+// en agent_runs al empezar, paso a paso y al terminar (ADR-035, punto 8).
 type AgentRun struct {
+	// ID lo asigna el repositorio al crear la ejecución.
+	ID string
+	// PostID es el post revisado; UserID, quien lanzó la ejecución.
+	PostID string
+	UserID string
 	Status AgentRunStatus
 	// CutReason dice qué límite se alcanzó cuando Status es cut.
 	CutReason AgentCutReason
@@ -172,4 +184,24 @@ type AgentRun struct {
 	RetryAfter time.Duration
 	StartedAt  time.Time
 	FinishedAt time.Time
+	// ExpiresAt es StartedAt más AgentRunRetention.
+	ExpiresAt time.Time
+}
+
+// AgentRunRepository guarda las ejecuciones del agente (ADR-035, punto 8). La
+// traza se escribe paso a paso: una ejecución interrumpida queda visible
+// hasta donde llegó.
+type AgentRunRepository interface {
+	// Create guarda la ejecución al empezar y le asigna un ID.
+	Create(ctx context.Context, run *AgentRun) error
+	// AppendStep agrega un paso al final de la traza.
+	AppendStep(ctx context.Context, runID string, step AgentStep) error
+	// Finish guarda el estado final: estado, consumo, sugerencias y la
+	// traza completa.
+	Finish(ctx context.Context, run *AgentRun) error
+	// GetByID devuelve una ejecución con su traza, o ErrNotFound.
+	GetByID(ctx context.Context, id string) (*AgentRun, error)
+	// ListByPost devuelve las últimas ejecuciones de un post, de la más
+	// nueva a la más vieja, sin los pasos de la traza.
+	ListByPost(ctx context.Context, postID string, limit int) ([]*AgentRun, error)
 }

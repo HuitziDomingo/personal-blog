@@ -3,14 +3,16 @@
 // servidor MCP del blog, conectado en memoria. El código pone las reglas y los
 // límites; el modelo solo decide qué herramienta pedir y qué proponer.
 //
-// No escribe nada ni guarda la traza: la ejecución devuelve un
-// domain.AgentRun y lo demás es de BLOG-195 y BLOG-196.
+// No escribe nada en el blog. La traza la guarda un Recorder paso a paso
+// (BLOG-195); los endpoints son de BLOG-196.
 package agent
 
 import (
 	"context"
 
 	"google.golang.org/genai"
+
+	"github.com/HuitziDomingo/personal-blog/services/api/internal/domain"
 )
 
 // Model es el puerto del modelo con tool calling. Usa los tipos de genai a
@@ -59,3 +61,16 @@ type Tools interface {
 	List(ctx context.Context) ([]Tool, error)
 	Call(ctx context.Context, name string, args map[string]any) (ToolResult, error)
 }
+
+// Recorder es el puerto de la traza (ADR-035, punto 8): el orquestador crea la
+// ejecución al empezar, agrega cada paso en cuanto ocurre y guarda el estado
+// final. Así una ejecución interrumpida queda visible hasta donde llegó.
+// domain.AgentRunRepository lo cumple; nil es no guardar nada.
+type Recorder interface {
+	Create(ctx context.Context, run *domain.AgentRun) error
+	AppendStep(ctx context.Context, runID string, step domain.AgentStep) error
+	Finish(ctx context.Context, run *domain.AgentRun) error
+}
+
+// El repositorio de ejecuciones sirve de Recorder sin adaptador.
+var _ Recorder = domain.AgentRunRepository(nil)

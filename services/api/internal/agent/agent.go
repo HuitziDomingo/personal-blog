@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"regexp"
 	"time"
 
@@ -36,6 +37,8 @@ const (
 	// bytesPerToken estima tokens a partir de bytes cuando aún no hay
 	// usageMetadata. Es una cota gruesa: el español en UTF-8 ronda los 4.
 	bytesPerToken = 4
+	// recordTimeout es el tiempo de cada escritura de la traza.
+	recordTimeout = 5 * time.Second
 )
 
 // DefaultAllowedTools son las herramientas de la primera versión (ADR-035,
@@ -71,6 +74,19 @@ type Config struct {
 	// Now es el reloj del presupuesto de tiempo; nil es time.Now. Los tests lo
 	// cambian para cortar por tiempo sin esperar.
 	Now func() time.Time
+	// Recorder guarda la traza paso a paso (ADR-035, punto 8); nil es no
+	// guardarla.
+	Recorder Recorder
+	// Logger escribe una línea por paso y otra por ejecución, sin contenido;
+	// nil es slog.Default().
+	Logger *slog.Logger
+}
+
+// RunRequest es una ejecución que lanzó un usuario sobre un post.
+type RunRequest struct {
+	PostID string
+	UserID string
+	Draft  domain.AgentDraft
 }
 
 // Orchestrator ejecuta el ciclo del agente.
@@ -110,6 +126,9 @@ func New(model Model, tools Tools, cfg Config) (*Orchestrator, error) {
 	if cfg.Now == nil {
 		cfg.Now = time.Now
 	}
+	if cfg.Logger == nil {
+		cfg.Logger = slog.Default()
+	}
 
 	return &Orchestrator{model: model, tools: tools, cfg: cfg}, nil
 }
@@ -119,19 +138,42 @@ func New(model Model, tools Tools, cfg Config) (*Orchestrator, error) {
 // error. El error envuelve domain.ErrProviderUnavailable (estado
 // provider_unavailable), domain.ErrQuotaExhausted (quota_exhausted) o la causa
 // de un fallo (failed). Un corte por presupuesto no es un error.
-func (o *Orchestrator) Run(ctx context.Context, draft domain.AgentDraft) (domain.AgentRun, error) {
+//
+// Con Recorder, la ejecución se guarda antes de la primera llamada (si no se
+// puede guardar, no se gasta cuota y termina como failed), cada paso se
+// agrega en cuanto ocurre y el estado final se guarda al terminar. Un fallo
+// al agregar un paso no corta la ejecución: el estado final lleva la traza
+// completa.
+func (o *Orchestrator) Run(ctx context.Context, req RunRequest) (domain.AgentRun, error) {
 	start := o.cfg.Now()
 	r := &runState{
-		o:         o,
-		draft:     draft,
-		start:     start,
+		o:     o,
+		draft: req.Draft,
+		start: start,
+		// Las escrituras de la traza no dependen de la cancelación de la
+		// ejecución: si se acaba el tiempo o el cliente se va, el estado
+		// final igual se guarda. Cada escritura lleva su propio timeout.
+		recordCtx: context.WithoutCancel(ctx),
 		toolSlugs: map[string]bool{},
 		result: domain.AgentRun{
+			PostID:    req.PostID,
+			UserID:    req.UserID,
 			Status:    domain.AgentRunRunning,
 			Model:     o.cfg.Model,
 			Budget:    o.cfg.Budget,
 			StartedAt: start,
+			ExpiresAt: start.Add(domain.AgentRunRetention),
 		},
+	}
+
+	if err := r.record(func(ctx context.Context, recorder Recorder) error {
+		return recorder.Create(ctx, &r.result)
+	}); err != nil {
+		r.result.Status = domain.AgentRunFailed
+		r.result.FinishedAt = o.cfg.Now()
+		r.logRun()
+
+		return r.result, fmt.Errorf("agent run: create run: %w", err)
 	}
 
 	// El presupuesto de tiempo se mide con cfg.Now, pero el contexto también
@@ -145,6 +187,13 @@ func (o *Orchestrator) Run(ctx context.Context, draft domain.AgentDraft) (domain
 	r.result.FinishedAt = o.cfg.Now()
 	r.result.Usage.Duration = r.result.FinishedAt.Sub(start)
 
+	if finishErr := r.record(func(ctx context.Context, recorder Recorder) error {
+		return recorder.Finish(ctx, &r.result)
+	}); finishErr != nil {
+		err = errors.Join(err, fmt.Errorf("agent run: finish run: %w", finishErr))
+	}
+	r.logRun()
+
 	return r.result, err
 }
 
@@ -154,6 +203,9 @@ type runState struct {
 	draft  domain.AgentDraft
 	start  time.Time
 	result domain.AgentRun
+	// recordCtx es el contexto de las escrituras de la traza, sin la
+	// cancelación de la ejecución.
+	recordCtx context.Context //nolint:containedctx // vive lo que dura Run, como runState
 
 	// contents es el historial que se reenvía en cada vuelta. Los Content del
 	// modelo se guardan tal cual llegan, con sus firmas de pensamiento.
@@ -505,7 +557,7 @@ func (r *runState) runTool(ctx context.Context, call *genai.FunctionCall) *genai
 	text, truncated := truncateBytes(result.Text, r.o.cfg.Budget.MaxToolResultBytes)
 	step.ResultBytes = len(result.Text)
 	step.Truncated = truncated
-	step.Result = clip(text, maxTraceText)
+	step.Result = resultSummary(result.Text)
 
 	if result.IsError {
 		step.Error = clip(text, maxTraceText)
@@ -586,9 +638,33 @@ func (r *runState) fail(ctx context.Context, err error) error {
 	return fmt.Errorf("agent run: %w", err)
 }
 
+// addStep agrega el paso a la traza, lo guarda y lo anota en el log.
 func (r *runState) addStep(step domain.AgentStep) {
 	step.Number = len(r.result.Steps) + 1
 	r.result.Steps = append(r.result.Steps, step)
+
+	if err := r.record(func(ctx context.Context, recorder Recorder) error {
+		return recorder.AppendStep(ctx, r.result.ID, step)
+	}); err != nil {
+		// Sin contenido: el error del repositorio no lleva el paso.
+		r.o.cfg.Logger.WarnContext(r.recordCtx, "agent step not recorded",
+			"run_id", r.result.ID, "step", step.Number, "error", err.Error())
+	}
+
+	r.logStep(step)
+}
+
+// record hace una escritura de la traza con su propio timeout. Sin Recorder
+// no hace nada.
+func (r *runState) record(write func(ctx context.Context, recorder Recorder) error) error {
+	if r.o.cfg.Recorder == nil {
+		return nil
+	}
+
+	ctx, cancel := context.WithTimeout(r.recordCtx, recordTimeout)
+	defer cancel()
+
+	return write(ctx, r.o.cfg.Recorder)
 }
 
 func (r *runState) lastStep() *domain.AgentStep {

@@ -268,6 +268,10 @@ var testDraft = domain.AgentDraft{
 	Content: "# Agentes con MCP\n\nUn agente usa herramientas del protocolo MCP para leer posts.",
 }
 
+// testRequest es la ejecución de prueba: testDraft lanzado por un usuario
+// sobre un post.
+var testRequest = RunRequest{PostID: "post-1", UserID: "user-1", Draft: testDraft}
+
 func discardLogger() *slog.Logger {
 	return slog.New(slog.NewTextHandler(io.Discard, nil))
 }
@@ -294,7 +298,7 @@ func newRun(t *testing.T, model *scriptedModel, tools Tools, configure func(*Con
 	}
 	model.t = t
 
-	cfg := Config{Model: testModel, Budget: DefaultBudget(), Now: model.clock.Now}
+	cfg := Config{Model: testModel, Budget: DefaultBudget(), Now: model.clock.Now, Logger: discardLogger()}
 	if configure != nil {
 		configure(&cfg)
 	}

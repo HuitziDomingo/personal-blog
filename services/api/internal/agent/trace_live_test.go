@@ -86,7 +86,7 @@ func TestAgentTraceAgainstGemini(t *testing.T) {
 	orchestrator, err := agent.New(recorder, tools, agent.Config{Model: modelName, Budget: budget})
 	require.NoError(t, err)
 
-	run, runErr := orchestrator.Run(t.Context(), liveDraft)
+	run, runErr := orchestrator.Run(t.Context(), agent.RunRequest{Draft: liveDraft})
 
 	fmt.Printf("\n=== Peticiones HTTP a Gemini: %d (tope %d)\n", counter.calls.Load(), maxCalls)
 	fmt.Println("\n=== Llamadas al modelo")
