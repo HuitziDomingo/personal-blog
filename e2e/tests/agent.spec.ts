@@ -2,7 +2,10 @@ import { expect, test } from '@playwright/test';
 
 import type { components } from '@personal-blog/api-types';
 
-import { login, Post, run } from './support';
+import { openAdmin, Post, run } from './support';
+
+// La sesión de admin compartida (admin-session.setup.ts): sin login propio.
+test.use({ storageState: run.adminSession });
 
 type AgentRun = components['schemas']['AgentRun'];
 
@@ -33,7 +36,7 @@ test('el agente revisa un borrador y termina en cada estado', async ({ page }) =
   };
 
   await test.step('el admin publica un post relacionado y guarda un borrador', async () => {
-    await login(page);
+    await openAdmin(page);
     const published = await page.request.post(`${run.apiUrl}/api/v1/admin/posts`, {
       data: { title: `Orquestación ${id}`, slug: publishedSlug, tags: [tag], content: `# Orquestación\n\nSobre ${tag}.\n`, status: 'published' },
     });

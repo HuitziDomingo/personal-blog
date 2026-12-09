@@ -19,6 +19,8 @@ export const run = {
   apiUrl: required('E2E_API_URL'),
   email: required('E2E_ADMIN_EMAIL'),
   password: required('E2E_ADMIN_PASSWORD'),
+  /** El storageState de la sesión de admin compartida (admin-session.setup.ts). */
+  adminSession: required('E2E_ADMIN_SESSION'),
 };
 
 /** Inicia sesión con el admin de prueba y espera la lista de posts. */
@@ -27,6 +29,16 @@ export async function login(page: Page): Promise<void> {
   await page.getByLabel('Email').fill(run.email);
   await page.getByLabel('Contraseña').fill(run.password);
   await page.getByRole('button', { name: 'Entrar' }).click();
+  await expect(page).toHaveURL(/\/posts$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Posts' })).toBeVisible();
+}
+
+/**
+ * Con la sesión compartida (test.use({ storageState: run.adminSession })):
+ * abre la lista de posts como lo deja login(), sin gastar un login.
+ */
+export async function openAdmin(page: Page): Promise<void> {
+  await page.goto('/posts');
   await expect(page).toHaveURL(/\/posts$/);
   await expect(page.getByRole('heading', { level: 1, name: 'Posts' })).toBeVisible();
 }

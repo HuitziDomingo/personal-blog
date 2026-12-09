@@ -1,11 +1,13 @@
 import { expect, Locator, Page, test } from '@playwright/test';
 
-import { login, Post, run } from './support';
+import { openAdmin, Post, run } from './support';
+
+// La sesión de admin compartida (admin-session.setup.ts): sin login propio.
+test.use({ storageState: run.adminSession });
 
 // Panel «Agente editorial» del editor, de punta a punta (BLOG-198). La API de
 // E2E usa el modelo con guion de internal/agent/e2efake (BLOG-207): sin
-// marcador en el título termina en done con una sugerencia de cada tipo. Un
-// solo login para todo el spec: la suite comparte la ráfaga de login (10).
+// marcador en el título termina en done con una sugerencia de cada tipo.
 test('el panel del agente lanza, muestra la traza y aplica o descarta cada sugerencia', async ({ page }) => {
   const id = Date.now();
   // La etiqueta es la consulta de find_related_posts y el ancla del link.
@@ -30,7 +32,7 @@ test('el panel del agente lanza, muestra la traza y aplica o descarta cada suger
   const content = (p: Page) => p.getByRole('textbox', { name: 'Contenido' });
 
   await test.step('el admin publica un post relacionado y guarda un borrador', async () => {
-    await login(page);
+    await openAdmin(page);
     const published = await page.request.post(`${run.apiUrl}/api/v1/admin/posts`, {
       data: { title: `Agentes ${id}`, slug: publishedSlug, tags: [tag], content: `# Agentes\n\nSobre ${tag}.\n`, status: 'published' },
     });

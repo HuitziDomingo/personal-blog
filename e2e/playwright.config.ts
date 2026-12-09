@@ -20,6 +20,25 @@ export default defineConfig({
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },
-  // ADR-003 con ADR-013: solo Chromium.
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  // ADR-003 con ADR-013: solo Chromium. La ráfaga de login de la API es de 10
+  // (scripts/run.mjs), así que los specs que solo necesitan un admin con
+  // sesión reutilizan la de `setup` (test.use({ storageState }) en cada uno).
+  // password.spec.ts cierra las demás sesiones al cambiar la contraseña, y con
+  // ellas la compartida: va en su propio proyecto, después de los demás. Si un
+  // spec de `chromium` falla, Playwright no lo corre.
+  projects: [
+    { name: 'setup', testMatch: /\.setup\.ts$/, use: { ...devices['Desktop Chrome'] } },
+    {
+      name: 'chromium',
+      dependencies: ['setup'],
+      testIgnore: /password\.spec\.ts$/,
+      use: { ...devices['Desktop Chrome'] },
+    },
+    {
+      name: 'password',
+      dependencies: ['chromium'],
+      testMatch: /password\.spec\.ts$/,
+      use: { ...devices['Desktop Chrome'] },
+    },
+  ],
 });
