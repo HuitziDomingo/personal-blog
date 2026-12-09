@@ -62,7 +62,7 @@ test('cambiar la contraseña cierra las otras sesiones y deja abierta la actual 
     }
 
     // La anterior ya no entra y la nueva sí. Son 2 logins más: la suite queda
-    // en 8, dentro de la ráfaga de 10 que run.mjs le da a E2E.
+    // en 9, dentro de la ráfaga de 10 que run.mjs le da a E2E.
     const fresh = await playwright.request.newContext({ extraHTTPHeaders: { Origin: adminOrigin } });
     try {
       const loginWith = (password: string) =>

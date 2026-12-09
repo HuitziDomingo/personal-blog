@@ -225,6 +225,7 @@
 - [ ] BLOG-197 (M): panel «Agente editorial» en el editor del admin (ADR-035): lanzar, traza como línea de tiempo, consumo frente al presupuesto y estado final.
 - [ ] BLOG-198 (M): aplicar o descartar cada sugerencia del agente con el diff de BLOG-185 (ADR-035).
 - [ ] BLOG-199 (M): set de evaluación del agente con casos de prompt injection y `make api-agent-eval` (gasta cuota; nunca en CI), comparado contra el workflow fijo (ADR-035).
+- [x] BLOG-207 (S): modelo con guion del agente editorial para E2E (build tag `e2e`, fuera del binario de producción) y smoke de `agent-runs` con cada estado final (ADR-035). ([#237](https://github.com/HuitziDomingo/personal-blog/pull/237))
 - [ ] BLOG-200 (S): runbook para encender `AGENT_ENABLED` en producción (lo hace León) y revisar los logs del primer día (ADR-035).
 - [ ] BLOG-201 (M, opcional): traza del agente en vivo en el admin (*streaming* de cada paso) (ADR-035).
 - [x] ~~BLOG-023: Definir `domain/comment.go` e implementar comentarios.~~ Reemplazada por BLOG-090 (ADR-022). ([#91](https://github.com/HuitziDomingo/personal-blog/pull/91))

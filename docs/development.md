@@ -302,7 +302,7 @@ Los valores de producción son los previstos; el despliegue está pendiente (BLO
 | --- | --- |
 | `make api-run` | Carga `.env` y levanta la API |
 | `make api-watch` | Como `api-run`, pero recompila y reinicia la API al guardar un `.go` (Air) |
-| `make api-test` | Corre los tests de Go con `-race`; los de integración se saltan |
+| `make api-test` | Corre los tests de Go con `-race`; los de integración se saltan. Después corre los de `cmd/api` e `internal/agent` con `-tags e2e`, que incluyen el modelo con guion de los E2E |
 | `make api-test-integration` | Levanta MongoDB y corre los tests de `internal/repository` y de `cmd/reset-admin-password` contra él |
 | `make api-moderation-samples` | Corre los comentarios de ejemplo de la moderación contra Gemini real (`gemini-3.6-flash`). Gasta cuota: nunca en CI |
 | `make api-migrate-covers` | Asigna la portada a los 2 posts migrados (`arreglos` y `backend-api`). Pide `MIGRATE_MONGO_URI` en el entorno (nunca la toma de `.env`), `MIGRATE_DB` y `SITE_URL`; `DRY_RUN=1` solo informa. Idempotente. Ver «Portadas de los posts migrados» |
@@ -371,7 +371,7 @@ go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...
 
 ## E2E
 
-Playwright (ADR-003), solo Chromium, en el paquete `e2e/` del workspace. Cubre el flujo crítico de ADR-006 (login, crear un borrador, editarlo, publicarlo, verlo en la API pública y archivarlo), la contraseña incorrecta, el logout, el cambio de contraseña y los comentarios de punta a punta (`comments.spec.ts`, ADR-022): enviar desde la web en español y en inglés, el aviso «en revisión», el campo trampa, el límite por IP con su `Retry-After`, que nada se publique sin aprobar, la cola del admin, aprobar, rechazar, el HTML de un comentario mostrado como texto y que la lectura pública no exponga moderación.
+Playwright (ADR-003), solo Chromium, en el paquete `e2e/` del workspace. Cubre el flujo crítico de ADR-006 (login, crear un borrador, editarlo, publicarlo, verlo en la API pública y archivarlo), la contraseña incorrecta, el logout, el cambio de contraseña y los comentarios de punta a punta (`comments.spec.ts`, ADR-022): enviar desde la web en español y en inglés, el aviso «en revisión», el campo trampa, el límite por IP con su `Retry-After`, que nada se publique sin aprobar, la cola del admin, aprobar, rechazar, el HTML de un comentario mostrado como texto y que la lectura pública no exponga moderación. `agent.spec.ts` es un smoke del agente editorial por la API, sin la UI (esa es de BLOG-198): lanza ejecuciones sobre un borrador y comprueba cada estado final (ver «El modelo con guion del agente», más abajo).
 
 ```sh
 make e2e                      # todo, headless
@@ -384,12 +384,27 @@ Con `E2E_SCREENSHOTS_DIR=<carpeta>`, `comments.spec.ts` guarda capturas de cada 
 `make e2e` levanta MongoDB (`make db-up`), descarga los navegadores de Playwright la primera vez (`playwright install chromium`: Chromium, Chrome Headless Shell y ffmpeg, unos 570 MB en `~/Library/Caches/ms-playwright`) y corre `e2e/scripts/run.mjs`, que:
 
 1. Comprueba que `MONGO_URI` apunta al MongoDB local de docker compose (`127.0.0.1:27017` o `localhost:27017`); si no, no corre, porque el borrado de la base se hace dentro de ese contenedor.
-2. Genera una base temporal `e2e_<id>`, un admin de prueba con email `e2e-<id>@example.test` y contraseña aleatoria, y un `JWT_SECRET` aleatorio. De `.env` solo toma `MONGO_URI`: los procesos hijos no heredan el resto de la configuración ni los secretos, y lo que la corrida no fija usa los valores por defecto de la API.
-3. Compila la API y la levanta en un puerto libre contra esa base, con `ALLOWED_ORIGINS` igual a los orígenes del admin y de la web, y los comentarios encendidos sin LLM (`COMMENTS_ENABLED=true`, `COMMENTS_MODERATION_ENABLED=false`, 3 cada 10 minutos). Los rate limits quedan con sus valores por defecto salvo dos que en producción nadie comparte: el global anónimo (600/min, ráfaga 200), porque aquí la web, el navegador del lector y Playwright salen todos de `127.0.0.1`, y la ráfaga de login (10), porque la suite hace 6 logins seguidos. Con sesión, el admin usa el bucket por usuario (ADR-016). Con `--repeat-each` o reintentos, el login puede recibir 429, y `comments.spec.ts` lo recibe al enviar comentarios: cada corrida levanta una API nueva y empieza de cero.
+2. Genera una base temporal `e2e_<id>`, un admin de prueba con email `e2e-<id>@example.test` y contraseña aleatoria, y un `JWT_SECRET` aleatorio. De `.env` solo toma `MONGO_URI`: los procesos hijos no heredan el resto de la configuración de la API ni los secretos (tampoco `GEMINI_*`, `ASSISTANT_*`, `AGENT_*`, `RAG_*`, `IMAGES_*`, `CLOUDFLARE_*` ni `COMMENTS_*`), y lo que la corrida no fija usa los valores por defecto de la API.
+3. Compila la API con `-tags e2e` (el agente editorial usa el modelo con guion) y la levanta en un puerto libre contra esa base, con `ALLOWED_ORIGINS` igual a los orígenes del admin y de la web, y los comentarios encendidos sin LLM (`COMMENTS_ENABLED=true`, `COMMENTS_MODERATION_ENABLED=false`, 3 cada 10 minutos). Los rate limits quedan con sus valores por defecto salvo dos que en producción nadie comparte: el global anónimo (600/min, ráfaga 200), porque aquí la web, el navegador del lector y Playwright salen todos de `127.0.0.1`, y la ráfaga de login (10), porque la suite hace 9 logins seguidos. Con sesión, el admin usa el bucket por usuario (ADR-016). El agente va encendido con el modelo con guion: `AGENT_ENABLED=true`, y el asistente que la config exige con una key y un modelo ficticios (`GEMINI_API_KEY=e2e-not-a-real-key`, `GEMINI_MODEL=e2e-scripted-model`), `RAG_ENABLED=false` e `IMAGES_ENABLED=false`, y 10 ejecuciones por minuto en vez de 2. Además, `HTTP_PROXY` y `HTTPS_PROXY` apuntan a `127.0.0.1:9`, donde no escucha nadie: cualquier petición HTTP de la API hacia fuera (Gemini, Cloudflare) falla al instante. MongoDB no usa HTTP. Con `--repeat-each` o reintentos, el login puede recibir 429, y `comments.spec.ts` lo recibe al enviar comentarios: cada corrida levanta una API nueva y empieza de cero.
 4. Levanta el admin con `ng serve` en otro puerto libre de `127.0.0.1`, apuntando a la API en `127.0.0.1`. Admin y API van en el mismo host porque la cookie es `SameSite=Strict`.
 5. Levanta la web con `next dev` en otro puerto libre, con `API_BASE_URL` en esa API y `COMMENTS_ENABLED=true`. En `next dev` los `fetch` con `revalidate` también se guardan; `comments.spec.ts` pide la página del post con `Cache-Control: no-cache` para ver un aprobado al recargar sin esperar el minuto del ISR.
 6. Corre `playwright test` con las URLs (`E2E_ADMIN_URL`, `E2E_API_URL`, `E2E_WEB_URL`) y las credenciales de prueba por variables de entorno.
 7. Siempre, aunque algo falle o se interrumpa (Ctrl+C, `SIGTERM` o cerrar la terminal): para los procesos y borra la base temporal con `mongosh` dentro del contenedor, después de comprobar que existe ahí.
+
+### El modelo con guion del agente
+
+`internal/agent/e2efake` (BLOG-207) es un `agent.Model` con guion fijo y determinista. Todos sus archivos llevan `//go:build e2e`, igual que `cmd/api/agent_e2e.go`, que al iniciar cambia `newAgentModel` (Gemini) por ese guion. Así el binario normal, el de `make api-build` y el de la imagen Docker, no lo contiene, y no hay variable de entorno que lo encienda: solo el `go build -tags e2e` de `run.mjs`. `TestOnlyTheE2EBuildLinksTheScriptedModel` (en `cmd/api`) lo comprueba con `go list -deps` con y sin el tag.
+
+El orquestador, las herramientas MCP, el service y la base son los reales; solo el modelo es falso, y no guarda estado: cada respuesta sale de la petición.
+
+- **Sin marcador:** una vuelta que pide `find_related_posts` (con la primera etiqueta del borrador, o el título) y `review_style_seo` sobre el borrador, y el cierre con una sugerencia de cada tipo, derivadas para que pasen la validación real: `internal_link` al primer slug que devolvió la herramienta, con la etiqueta como ancla si está en el contenido (si no, la primera frase); `style_seo` con la primera frase del primer párrafo como «antes»; y `cover_idea`. Termina en `done`.
+- **Un marcador en el título del borrador** elige otro final:
+  - `[e2e:cut]` pide otra herramienta en cada vuelta (cambia `limit` para no repetirse) hasta agotar `AGENT_MAX_TURNS`; el orquestador hace el turno de cierre y la ejecución termina en `cut` con `cutReason: turns` y sugerencias.
+  - `[e2e:quota]` responde como un 429 con `Retry-After` de 42 s: `quota_exhausted` con `retryAfterSeconds: 42`.
+  - `[e2e:unavailable]` responde como un 503 tras los reintentos, también al respaldo si hay: `provider_unavailable`.
+  - `[e2e:failed]` responde como un rechazo del proveedor: `failed`.
+
+Los errores son los mismos que devuelve `gemini.AgentModel` (`domain.ErrQuotaExhausted` dentro de un `domain.ProviderRetryAfterError`, `domain.ErrProviderUnavailable`, `domain.ErrProviderRejected`), así que el orquestador los clasifica igual. Los tests del guion (`internal/agent/e2efake`) y de `cmd/api` con el tag corren en `make api-test` y en CI (`go test -tags e2e`); `golangci-lint` usa `build-tags: [e2e]` en `.golangci.yml` para revisarlos también.
 
 Los logs de la API, del admin y de la web quedan en `e2e/test-results/{api,admin,web}.log`, y el reporte de Playwright en `e2e/playwright-report/` (los dos ignorados por git). El trace de un test fallido guarda lo que se escribió en los campos, incluida la contraseña de prueba (efímera).
 
