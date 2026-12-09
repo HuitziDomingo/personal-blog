@@ -186,7 +186,7 @@ type AgentDiscarded struct {
 }
 
 // AgentRunRetention es cuánto se guarda una ejecución (ADR-035, punto 8):
-// después la borra el índice TTL de expiresAt. Una traza vieja no tiene valor,
+// después la borra el índice TTL de expires_at. Una traza vieja no tiene valor,
 // porque el post ya cambió.
 const AgentRunRetention = 30 * 24 * time.Hour
 
