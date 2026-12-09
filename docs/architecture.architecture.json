@@ -10,7 +10,7 @@
       "url": "https://github.com/HuitziDomingo/personal-blog.git",
       "provider": "github",
       "link_mode": "web",
-      "revision": "e4d61ca6fe68f6625e41d8e659878755847c9396"
+      "revision": "f4584a72fab45cd8b25ac1984c95943c7bb49503"
     }
   },
   "components": [
@@ -36,7 +36,8 @@
       ] },
     { "id": "agent", "type": "backend", "label": "internal/agent", "sublabel": "agente editorial · tool calling", "pos": [1180, 200], "size": [150, 64],
       "sources": [
-        { "path": "services/api/internal/agent/agent.go", "line": 116, "end_line": 150, "label": "Run" },
+        { "path": "services/api/internal/agent/agent.go", "line": 147, "end_line": 198, "label": "Run" },
+        { "path": "services/api/internal/agent/ports.go", "line": 65, "end_line": 73, "label": "Recorder (traza)" },
         { "path": "services/api/internal/agent/mcp.go", "line": 26, "end_line": 43, "label": "cliente MCP en memoria" }
       ] },
     { "id": "service", "type": "backend", "label": "service", "sublabel": "casos de uso", "pos": [760, 200], "size": [150, 64],
@@ -53,7 +54,8 @@
     { "id": "repository", "type": "backend", "label": "repository", "sublabel": "mongodb", "pos": [1000, 200], "size": [150, 64],
       "sources": [
         { "path": "services/api/internal/repository/mongodb/client.go", "line": 27, "end_line": 30 },
-        { "path": "services/api/internal/repository/mongodb/comment_repository.go", "line": 123 }
+        { "path": "services/api/internal/repository/mongodb/comment_repository.go", "line": 123 },
+        { "path": "services/api/internal/repository/mongodb/agent_run_repository.go", "line": 422, "end_line": 427, "label": "agent_runs · TTL 30 días" }
       ] },
     { "id": "gemini_adapter", "type": "backend", "label": "assistant/gemini", "sublabel": "asistente · moderación · embeddings", "pos": [760, 380], "size": [150, 64],
       "sources": [
@@ -78,7 +80,7 @@
       ] },
     { "id": "cloudflare", "type": "cloud", "label": "Workers AI", "sublabel": "Cloudflare · FLUX.1 schnell", "pos": [1180, 540], "size": [150, 64],
       "sources": [{ "path": "services/api/internal/images/cloudflare/cloudflare.go", "line": 119, "end_line": 158 }] },
-    { "id": "mongo", "type": "database", "label": "MongoDB", "sublabel": "posts · cv · post_chunks", "pos": [1000, 540], "size": [150, 64],
+    { "id": "mongo", "type": "database", "label": "MongoDB", "sublabel": "posts · cv · post_chunks · agent_runs", "pos": [1000, 540], "size": [150, 64],
       "sources": [{ "path": "services/api/internal/repository/mongodb/client.go", "line": 27, "end_line": 30 }] },
     { "id": "gemini", "type": "cloud", "label": "Gemini API", "sublabel": "Google · plan gratuito", "pos": [760, 540], "size": [150, 64],
       "sources": [{ "path": "services/api/internal/assistant/gemini/gemini.go", "line": 172, "end_line": 180 }] }
@@ -98,6 +100,7 @@
     { "id": "mcp-service", "from": "mcp", "to": "service", "label": "lee posts · relacionados · idea de portada" },
     { "id": "agent-mcp", "from": "agent", "to": "mcp", "label": "tools/list · tools/call en memoria" },
     { "id": "agent-gemini", "from": "agent", "to": "gemini_adapter", "label": "tool calling", "variant": "dashed" },
+    { "id": "agent-repository", "from": "agent", "to": "repository", "label": "traza paso a paso (Recorder)", "variant": "dashed" },
     { "id": "service-domain", "from": "service", "to": "domain", "label": "puertos", "variant": "dashed" },
     { "id": "service-repository", "from": "service", "to": "repository", "label": "persiste", "variant": "emphasis" },
     { "id": "repository-domain", "from": "repository", "to": "domain", "label": "implementa", "variant": "dashed" },

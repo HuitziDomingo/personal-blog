@@ -86,6 +86,10 @@ func (c *Client) EnsureIndexes(ctx context.Context) error {
 		return fmt.Errorf("create chunk indexes: %w", err)
 	}
 
+	if _, err := c.database.Collection(agentRunsCollection).Indexes().CreateMany(ctx, agentRunIndexes()); err != nil {
+		return fmt.Errorf("create agent run indexes: %w", err)
+	}
+
 	return nil
 }
 

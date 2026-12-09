@@ -34,7 +34,7 @@ func TestRunHappyPath(t *testing.T) {
 		{response: final(smallUsage, proposalJSON)},
 	}}
 
-	run, err := newRun(t, model, blogTools(t, posts), nil).Run(t.Context(), testDraft)
+	run, err := newRun(t, model, blogTools(t, posts), nil).Run(t.Context(), testRequest)
 
 	require.NoError(t, err)
 	assert.Equal(t, domain.AgentRunDone, run.Status)
@@ -85,7 +85,7 @@ func TestRunHappyPath(t *testing.T) {
 func TestModelCanAnswerWithoutTools(t *testing.T) {
 	model := &scriptedModel{script: []turn{{response: final(smallUsage, emptyProposal)}}}
 
-	run, err := newRun(t, model, blogTools(t, &fakePosts{}), nil).Run(t.Context(), testDraft)
+	run, err := newRun(t, model, blogTools(t, &fakePosts{}), nil).Run(t.Context(), testRequest)
 
 	require.NoError(t, err)
 	assert.Equal(t, domain.AgentRunDone, run.Status)
@@ -114,7 +114,7 @@ func TestCutByTurns(t *testing.T) {
 		return turn{response: toolCalls(smallUsage, callN(fmt.Sprint(i), "find_related_posts", map[string]any{"query": fmt.Sprintf("tema %d", i)}))}
 	}}
 
-	run, err := newRun(t, model, blogTools(t, &fakePosts{posts: samplePosts()}), nil).Run(t.Context(), testDraft)
+	run, err := newRun(t, model, blogTools(t, &fakePosts{posts: samplePosts()}), nil).Run(t.Context(), testRequest)
 
 	require.NoError(t, err)
 	assert.Equal(t, domain.AgentRunCut, run.Status)
@@ -141,7 +141,7 @@ func TestCutByToolCalls(t *testing.T) {
 		return turn{response: toolCalls(smallUsage, calls...)}
 	}}
 
-	run, err := newRun(t, model, blogTools(t, &fakePosts{posts: samplePosts()}), nil).Run(t.Context(), testDraft)
+	run, err := newRun(t, model, blogTools(t, &fakePosts{posts: samplePosts()}), nil).Run(t.Context(), testRequest)
 
 	require.NoError(t, err)
 	assert.Equal(t, domain.AgentCutToolCalls, run.CutReason)
@@ -170,7 +170,7 @@ func TestCutByInputTokens(t *testing.T) {
 		{response: final(smallUsage, emptyProposal)},
 	}}
 
-	run, err := newRun(t, model, blogTools(t, &fakePosts{posts: samplePosts()}), nil).Run(t.Context(), testDraft)
+	run, err := newRun(t, model, blogTools(t, &fakePosts{posts: samplePosts()}), nil).Run(t.Context(), testRequest)
 
 	require.NoError(t, err)
 	assert.Equal(t, domain.AgentRunCut, run.Status)
@@ -186,7 +186,7 @@ func TestCutByOutputTokens(t *testing.T) {
 		{response: final(smallUsage, emptyProposal)},
 	}}
 
-	run, err := newRun(t, model, blogTools(t, &fakePosts{posts: samplePosts()}), nil).Run(t.Context(), testDraft)
+	run, err := newRun(t, model, blogTools(t, &fakePosts{posts: samplePosts()}), nil).Run(t.Context(), testRequest)
 
 	require.NoError(t, err)
 	assert.Equal(t, domain.AgentCutOutputTokens, run.CutReason)
@@ -210,7 +210,7 @@ func TestCutByTime(t *testing.T) {
 		}
 	}}
 
-	run, err := newRun(t, model, blogTools(t, &fakePosts{posts: samplePosts()}), nil).Run(t.Context(), testDraft)
+	run, err := newRun(t, model, blogTools(t, &fakePosts{posts: samplePosts()}), nil).Run(t.Context(), testRequest)
 
 	require.NoError(t, err)
 	assert.Equal(t, domain.AgentCutTime, run.CutReason)
@@ -226,7 +226,7 @@ func TestCutByTimeWithoutRoomForTheClosingTurn(t *testing.T) {
 		advance:  118 * time.Second,
 	}}}
 
-	run, err := newRun(t, model, blogTools(t, &fakePosts{posts: samplePosts()}), nil).Run(t.Context(), testDraft)
+	run, err := newRun(t, model, blogTools(t, &fakePosts{posts: samplePosts()}), nil).Run(t.Context(), testRequest)
 
 	require.NoError(t, err)
 	assert.Equal(t, domain.AgentRunCut, run.Status)
@@ -239,7 +239,7 @@ func TestCutByTimeWithoutRoomForTheClosingTurn(t *testing.T) {
 func TestEachCallIsBoundedByTheCallTimeout(t *testing.T) {
 	model := &scriptedModel{script: []turn{{response: final(smallUsage, emptyProposal)}}}
 
-	_, err := newRun(t, model, blogTools(t, &fakePosts{}), nil).Run(t.Context(), testDraft)
+	_, err := newRun(t, model, blogTools(t, &fakePosts{}), nil).Run(t.Context(), testRequest)
 
 	require.NoError(t, err)
 	assert.InDelta(t, defaultCallTimeout.Seconds(), model.calls()[0].timeout.Seconds(), 1)
@@ -251,7 +251,7 @@ func TestProviderUnavailable(t *testing.T) {
 	t.Run("en la primera llamada sin respaldo", func(t *testing.T) {
 		model := &scriptedModel{script: []turn{{err: unavailable}}}
 
-		run, err := newRun(t, model, blogTools(t, &fakePosts{}), nil).Run(t.Context(), testDraft)
+		run, err := newRun(t, model, blogTools(t, &fakePosts{}), nil).Run(t.Context(), testRequest)
 
 		require.ErrorIs(t, err, domain.ErrProviderUnavailable)
 		assert.Equal(t, domain.AgentRunProviderUnavailable, run.Status)
@@ -267,7 +267,7 @@ func TestProviderUnavailable(t *testing.T) {
 
 		run, err := newRun(t, model, blogTools(t, &fakePosts{posts: samplePosts()}), func(cfg *Config) {
 			cfg.FallbackModel = testFallback
-		}).Run(t.Context(), testDraft)
+		}).Run(t.Context(), testRequest)
 
 		require.ErrorIs(t, err, domain.ErrProviderUnavailable)
 		assert.Equal(t, domain.AgentRunProviderUnavailable, run.Status)
@@ -288,7 +288,7 @@ func TestFallbackOnTheFirstCallKeepsTheWholeRun(t *testing.T) {
 
 	run, err := newRun(t, model, blogTools(t, &fakePosts{posts: samplePosts()}), func(cfg *Config) {
 		cfg.FallbackModel = testFallback
-	}).Run(t.Context(), testDraft)
+	}).Run(t.Context(), testRequest)
 
 	require.NoError(t, err)
 	assert.Equal(t, domain.AgentRunDone, run.Status)
@@ -317,7 +317,7 @@ func TestQuotaExhaustedStopsWithoutFallback(t *testing.T) {
 
 	run, err := newRun(t, model, blogTools(t, &fakePosts{}), func(cfg *Config) {
 		cfg.FallbackModel = testFallback
-	}).Run(t.Context(), testDraft)
+	}).Run(t.Context(), testRequest)
 
 	require.ErrorIs(t, err, domain.ErrQuotaExhausted)
 	assert.Equal(t, domain.AgentRunQuotaExhausted, run.Status)
@@ -330,7 +330,7 @@ func TestOtherProviderErrorsFail(t *testing.T) {
 
 	run, err := newRun(t, model, blogTools(t, &fakePosts{}), func(cfg *Config) {
 		cfg.FallbackModel = testFallback
-	}).Run(t.Context(), testDraft)
+	}).Run(t.Context(), testRequest)
 
 	require.ErrorIs(t, err, domain.ErrProviderRejected)
 	assert.Equal(t, domain.AgentRunFailed, run.Status)
@@ -347,7 +347,7 @@ func rejectedRun(t *testing.T, posts *fakePosts, calls ...*genai.FunctionCall) (
 		{response: final(smallUsage, emptyProposal)},
 	}}
 
-	run, err := newRun(t, model, blogTools(t, posts), nil).Run(t.Context(), testDraft)
+	run, err := newRun(t, model, blogTools(t, posts), nil).Run(t.Context(), testRequest)
 	require.NoError(t, err)
 
 	recorded := model.calls()
@@ -398,7 +398,7 @@ func TestNonReadOnlyToolIsNeverOfferedNorExecuted(t *testing.T) {
 	_, err = newRun(t, model, tools, func(cfg *Config) {
 		// Aunque la lista permitida las incluya por error.
 		cfg.AllowedTools = []string{"get_post", "publish_post", "delete_post"}
-	}).Run(t.Context(), testDraft)
+	}).Run(t.Context(), testRequest)
 
 	require.NoError(t, err)
 	calls := model.calls()
@@ -440,7 +440,7 @@ func TestRepeatedCallIsRejected(t *testing.T) {
 		{response: final(smallUsage, emptyProposal)},
 	}}
 
-	run, err := newRun(t, model, blogTools(t, posts), nil).Run(t.Context(), testDraft)
+	run, err := newRun(t, model, blogTools(t, posts), nil).Run(t.Context(), testRequest)
 
 	require.NoError(t, err)
 	calls := model.calls()
@@ -477,7 +477,7 @@ func TestToolErrorsGoBackToTheModel(t *testing.T) {
 func TestInvalidFinalAnswerFails(t *testing.T) {
 	model := &scriptedModel{script: []turn{{response: final(smallUsage, "no es JSON")}}}
 
-	run, err := newRun(t, model, blogTools(t, &fakePosts{}), nil).Run(t.Context(), testDraft)
+	run, err := newRun(t, model, blogTools(t, &fakePosts{}), nil).Run(t.Context(), testRequest)
 
 	require.ErrorIs(t, err, domain.ErrAssistantInvalidOutput)
 	assert.Equal(t, domain.AgentRunFailed, run.Status)
@@ -486,7 +486,7 @@ func TestInvalidFinalAnswerFails(t *testing.T) {
 func TestFinalAnswerCutByMaxTokensIsACut(t *testing.T) {
 	model := &scriptedModel{script: []turn{{response: response(smallUsage, genai.FinishReasonMaxTokens, &genai.Part{Text: `{"summary":"`})}}}
 
-	run, err := newRun(t, model, blogTools(t, &fakePosts{}), nil).Run(t.Context(), testDraft)
+	run, err := newRun(t, model, blogTools(t, &fakePosts{}), nil).Run(t.Context(), testRequest)
 
 	require.NoError(t, err)
 	assert.Equal(t, domain.AgentRunCut, run.Status)
