@@ -2,6 +2,7 @@ API_DIR := services/api
 # Swagger UI para ver el contrato en local; fijada por tag y digest.
 SWAGGER_UI_IMAGE := swaggerapi/swagger-ui:v5.33.3@sha256:b26661cd754a7efbb2e1aab419ffb5603320d8f35f0bd086d1d7506e23934d23
 
+.PHONY: web-dev web-lint web-typecheck web-test web-build web-start web-runtime-check e2e e2e-clean admin-dev admin-lint admin-test admin-build admin-preview admin-csp-test api-run api-watch api-test api-test-integration api-moderation-samples api-rag-eval api-agent-trace api-cover-sample api-migrate-covers api-migrate-inline-images prod-migrate-content reset-admin-password api-import-old-posts api-lint api-build mcp-build api-docker-build api-docs api-flows generate db-up db-down db-logs db-reset docs-architecture
 .PHONY: web-dev web-lint web-typecheck web-test web-build web-start web-runtime-check e2e e2e-clean admin-dev admin-lint admin-test admin-build admin-preview admin-csp-test api-run api-watch api-test api-test-integration api-moderation-samples api-rag-eval api-cover-sample api-migrate-covers api-migrate-inline-images prod-migrate-content reset-admin-password api-import-old-posts api-lint api-build mcp-build api-docker-build api-docs api-flows generate db-up db-down db-logs db-reset db-pull-posts docs-architecture
 
 api-run:
@@ -99,6 +100,14 @@ api-import-old-posts:
 api-rag-eval:
 	@test -f .env || { echo "Falta .env: copia .env.example a .env y pon GEMINI_API_KEY"; exit 1; }
 	@set -a && . ./.env && set +a && cd $(API_DIR) && go test -tags gemini_live -run TestRAGEvalAgainstGemini -count=1 -v ./internal/assistant/gemini/
+
+# Corre UNA ejecución del agente editorial (ADR-035) contra Gemini real e
+# imprime la traza paso a paso. Gasta como mucho 3 peticiones (tope en el
+# transporte, reintentos incluidos): nunca en CI. Carga .env sin imprimirlo;
+# AGENT_LIVE_MODEL cambia el modelo (por defecto GEMINI_MODEL).
+api-agent-trace:
+	@test -f .env || { echo "Falta .env: copia .env.example a .env y pon GEMINI_API_KEY"; exit 1; }
+	@set -a && . ./.env && set +a && cd $(API_DIR) && go test -tags gemini_live -run TestAgentTraceAgainstGemini -count=1 -v ./internal/agent/
 
 api-lint:
 	cd $(API_DIR) && golangci-lint run ./...
