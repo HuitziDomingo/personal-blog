@@ -187,9 +187,13 @@ func bucketsRouter(t *testing.T, limits RateLimits) *gin.Engine {
 	cfg.RateLimits = RateLimits{
 		Global: generous, Login: generous, Refresh: generous, Preflight: generous, User: generous, Assistant: generous, Comments: generousWindow,
 		CVUploads: generousWindow, Images: generous, ImagesDaily: generousWindow, AccountChanges: generousWindow,
+		Agent: generous, AgentDaily: generousWindow,
 	}
 	if limits.ImagesDaily != (WindowLimit{}) {
 		cfg.RateLimits.ImagesDaily = limits.ImagesDaily
+	}
+	if limits.AgentDaily != (WindowLimit{}) {
+		cfg.RateLimits.AgentDaily = limits.AgentDaily
 	}
 
 	for _, change := range []struct {
@@ -201,6 +205,7 @@ func bucketsRouter(t *testing.T, limits RateLimits) *gin.Engine {
 		{limits.User, &cfg.RateLimits.User},
 		{limits.Assistant, &cfg.RateLimits.Assistant},
 		{limits.Images, &cfg.RateLimits.Images},
+		{limits.Agent, &cfg.RateLimits.Agent},
 	} {
 		if change.value != (RateLimit{}) {
 			*change.target = change.value

@@ -31,6 +31,7 @@ func testRouterConfig() RouterConfig {
 		RateLimits: RateLimits{
 			Global: generous, Login: generous, Refresh: generous, Preflight: generous, User: generous, Assistant: generous, Comments: generousWindow,
 			CVUploads: generousWindow, Images: generous, ImagesDaily: generousWindow, AccountChanges: generousWindow,
+			Agent: generous, AgentDaily: generousWindow,
 		},
 		Sessions:  newFakeSessions(),
 		Posts:     newFakePosts(),
@@ -39,6 +40,7 @@ func testRouterConfig() RouterConfig {
 		CVs:       newFakeCVs(),
 		Covers:    &fakeCovers{},
 		RAG:       &fakeRAG{},
+		Agent:     &fakeAgent{},
 	}
 }
 

@@ -77,7 +77,8 @@ func requestError(c *gin.Context, err error) {
 // handlerError responde a los errores que devuelven las operaciones.
 // Los errores del login y la sesión se traducen a 401 o 429 sin decir el
 // motivo concreto. Los del dominio de posts y comentarios, a 400, 403, 404 o
-// 409, y los del asistente, la moderación y las portadas, a 503.
+// 409, y los del asistente, la moderación, las portadas y el agente
+// apagado, a 503.
 func handlerError(c *gin.Context, err error) {
 	var tooMany *service.TooManyAttemptsError
 	var providerRetryAfter *domain.ProviderRetryAfterError
@@ -131,6 +132,8 @@ func handlerError(c *gin.Context, err error) {
 		writeProblem(c, http.StatusServiceUnavailable, detailModerationDisabled)
 	case errors.Is(err, domain.ErrModerationUnavailable):
 		writeProblem(c, http.StatusServiceUnavailable, detailModerationUnavailable)
+	case errors.Is(err, domain.ErrAgentDisabled):
+		writeProblem(c, http.StatusServiceUnavailable, detailAgentDisabled)
 	case errors.Is(err, domain.ErrRAGDisabled):
 		writeProblem(c, http.StatusServiceUnavailable, detailRAGDisabled)
 	case errors.Is(err, domain.ErrAssistantDisabled):

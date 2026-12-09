@@ -32,6 +32,11 @@ tags:
     description: >-
       Índice de los posts publicados para «mejorar con contexto» (ADR-027).
       Apagado por defecto (RAG_ENABLED=false).
+  - name: admin-agent
+    description: >-
+      Agente editorial (ADR-035): revisa el borrador de un post con las
+      herramientas de solo lectura del servidor MCP y propone sugerencias. No
+      escribe nada. Apagado por defecto (AGENT_ENABLED=false).
 
 paths:
   /api/v1/auth/login:
@@ -819,6 +824,139 @@ paths:
         default:
           $ref: "#/components/responses/UnexpectedError"
 
+  /api/v1/admin/posts/{id}/agent-runs:
+    parameters:
+      - $ref: "#/components/parameters/PostId"
+    post:
+      tags: [admin-agent]
+      operationId: launchAgentRun
+      summary: Lanza el agente editorial sobre el borrador de un post.
+      description: >-
+        Ejecuta el agente sobre el borrador enviado (ADR-035, punto 1) y
+        responde cuando termina: la petición puede durar hasta el tiempo total
+        del presupuesto (120 s por defecto), y la ruta tiene su propio
+        WriteTimeout. No guarda nada en el post: la ejecución queda en
+        agent_runs con su traza durante 30 días. El resultado de la ejecución
+        va en `status`, no en el código HTTP: un 201 también puede traer
+        `cut`, `provider_unavailable` (Gemini no respondió tras los reintentos
+        de ADR-033), `quota_exhausted` (Gemini respondió 429; `retryAfterSeconds`
+        dice cuándo volver a intentar) o `failed`, siempre con la traza hasta
+        donde llegó. Tiene su propio límite por usuario (ADR-035, punto 4): por
+        defecto 2 por minuto y 20 por día.
+      security:
+        - accessCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AgentDraft"
+      responses:
+        "201":
+          description: Ejecución terminada, con su estado, su traza y sus sugerencias.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentRun"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/AgentUnavailable"
+        default:
+          $ref: "#/components/responses/UnexpectedError"
+    get:
+      tags: [admin-agent]
+      operationId: listAgentRuns
+      summary: Lista las últimas ejecuciones del agente sobre un post.
+      description: >-
+        De la más nueva a la más vieja, sin los pasos de la traza (para eso,
+        getAgentRun). Solo las de los últimos 30 días (ADR-035, punto 8).
+      security:
+        - accessCookie: []
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          description: Número máximo de ejecuciones.
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 50
+            default: 10
+      responses:
+        "200":
+          description: Ejecuciones del post.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentRunList"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/AgentUnavailable"
+        default:
+          $ref: "#/components/responses/UnexpectedError"
+
+  /api/v1/admin/posts/{id}/agent-runs/{runId}:
+    parameters:
+      - $ref: "#/components/parameters/PostId"
+      - name: runId
+        in: path
+        required: true
+        description: Identificador de la ejecución.
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 24
+    get:
+      tags: [admin-agent]
+      operationId: getAgentRun
+      summary: Devuelve una ejecución del agente con su traza.
+      description: >-
+        Una ejecución de otro post responde 404, igual que una que no existe o
+        que ya venció. Una ejecución todavía en curso responde con `status`
+        `running` y los pasos que lleva.
+      security:
+        - accessCookie: []
+      responses:
+        "200":
+          description: Ejecución con su traza y sus sugerencias.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentRun"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/AgentUnavailable"
+        default:
+          $ref: "#/components/responses/UnexpectedError"
+
   /api/v1/admin/comments:
     get:
       tags: [admin-comments]
@@ -1332,6 +1470,16 @@ components:
           schema:
             type: integer
             minimum: 1
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    AgentUnavailable:
+      description: >-
+        El agente editorial está desactivado
+        (`detail`: "editorial agent is disabled"). Los fallos de Gemini a
+        mitad de una ejecución no son un 503: la ejecución termina con
+        `status` `provider_unavailable` o `quota_exhausted` (ADR-035, punto 6).
       content:
         application/problem+json:
           schema:
@@ -2123,3 +2271,267 @@ components:
         offset:
           type: integer
           format: int32
+
+    AgentDraft:
+      type: object
+      description: >-
+        El borrador que revisa el agente: lo que hay en el editor, aunque no
+        esté guardado. Solo el post del autor: nunca comentarios (ADR-035,
+        punto 7). El slug sale del post guardado.
+      required: [title, content]
+      properties:
+        title:
+          type: string
+          maxLength: 200
+          description: Puede estar vacío.
+        excerpt:
+          type: string
+          maxLength: 500
+        tags:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+            minLength: 1
+            maxLength: 50
+        content:
+          type: string
+          description: Contenido en Markdown.
+          minLength: 1
+          maxLength: 50000
+
+    AgentRunStatus:
+      type: string
+      description: >-
+        Estado de una ejecución (ADR-035, punto 8): `running` mientras corre,
+        `done` si el modelo terminó, `cut` si se alcanzó un límite del
+        presupuesto, `provider_unavailable` si Gemini no respondió,
+        `quota_exhausted` si Gemini respondió 429 y `failed` por cualquier
+        otro error.
+      enum: [running, done, cut, provider_unavailable, quota_exhausted, failed]
+
+    AgentCutReason:
+      type: string
+      description: Qué límite del presupuesto cortó la ejecución; solo con `status` `cut`.
+      enum: [turns, tool_calls, input_tokens, output_tokens, time]
+
+    AgentBudget:
+      type: object
+      description: Límites de la ejecución (ADR-035, punto 4).
+      required: [maxTurns, maxToolCalls, maxInputTokens, maxOutputTokens, maxDurationMs, maxToolResultBytes]
+      properties:
+        maxTurns:
+          type: integer
+          description: Llamadas al modelo con herramientas; el turno de cierre va aparte.
+        maxToolCalls:
+          type: integer
+        maxInputTokens:
+          type: integer
+        maxOutputTokens:
+          type: integer
+        maxDurationMs:
+          type: integer
+          format: int64
+        maxToolResultBytes:
+          type: integer
+
+    AgentUsage:
+      type: object
+      description: Consumo de la ejecución frente a su presupuesto.
+      required: [turns, toolCalls, inputTokens, outputTokens, durationMs]
+      properties:
+        turns:
+          type: integer
+        toolCalls:
+          type: integer
+        inputTokens:
+          type: integer
+        outputTokens:
+          type: integer
+        durationMs:
+          type: integer
+          format: int64
+
+    AgentStep:
+      type: object
+      description: >-
+        Un paso de la traza: una llamada al modelo (`kind` model) o a una
+        herramienta (`kind` tool). Guarda resúmenes recortados, nunca el post
+        completo ni el razonamiento interno del modelo. Todo el texto es no
+        confiable: el admin lo muestra como texto.
+      required: [number, kind, durationMs]
+      properties:
+        number:
+          type: integer
+        kind:
+          type: string
+          enum: [model, tool]
+        model:
+          type: string
+        closing:
+          type: boolean
+          description: Turno de cierre, sin herramientas.
+        decision:
+          type: string
+          description: Texto visible con que el modelo justificó el paso, recortado.
+        functionCalls:
+          type: integer
+        inputTokens:
+          type: integer
+        outputTokens:
+          type: integer
+        tool:
+          type: string
+        args:
+          type: string
+          description: Argumentos de la herramienta en JSON, recortados a 500 caracteres.
+        result:
+          type: string
+          description: Resumen del resultado (tamaño, número de resultados, slugs), recortado.
+        resultBytes:
+          type: integer
+        truncated:
+          type: boolean
+          description: El resultado se recortó antes de llegar al modelo.
+        rejected:
+          type: string
+          description: Por qué el orquestador no ejecutó la petición.
+        error:
+          type: string
+        durationMs:
+          type: integer
+          format: int64
+
+    AgentSuggestion:
+      type: object
+      description: >-
+        Sugerencia validada (ADR-035, punto 3.5). `internal_link` usa `slug` y
+        `anchorText`; `style_seo`, `before` y `after`; `cover_idea`, `subject`
+        y `alt`. Es texto no confiable: el admin lo sanitiza al mostrarlo.
+      required: [kind, reason]
+      properties:
+        kind:
+          type: string
+          enum: [internal_link, style_seo, cover_idea]
+        reason:
+          type: string
+        slug:
+          type: string
+        anchorText:
+          type: string
+        before:
+          type: string
+        after:
+          type: string
+        subject:
+          type: string
+        alt:
+          type: string
+
+    AgentDiscarded:
+      type: object
+      description: Sugerencia del modelo que no pasó la validación, con el motivo.
+      required: [suggestion, reason]
+      properties:
+        suggestion:
+          $ref: "#/components/schemas/AgentSuggestion"
+        reason:
+          type: string
+
+    AgentRunSummary:
+      type: object
+      description: Una ejecución sin su traza, para la lista del post.
+      required: [id, postId, status, model, budget, usage, suggestionCount, startedAt, expiresAt]
+      properties:
+        id:
+          type: string
+        postId:
+          type: string
+        status:
+          $ref: "#/components/schemas/AgentRunStatus"
+        cutReason:
+          $ref: "#/components/schemas/AgentCutReason"
+        model:
+          type: string
+          description: El único modelo de la ejecución (ADR-035, punto 6).
+        budget:
+          $ref: "#/components/schemas/AgentBudget"
+        usage:
+          $ref: "#/components/schemas/AgentUsage"
+        suggestionCount:
+          type: integer
+        retryAfterSeconds:
+          type: integer
+          minimum: 1
+          description: Solo con `quota_exhausted`, si Gemini dijo cuándo volver a intentar.
+        startedAt:
+          type: string
+          format: date-time
+        finishedAt:
+          type: string
+          format: date-time
+          description: Falta mientras la ejecución está en curso.
+        expiresAt:
+          type: string
+          format: date-time
+          description: Cuándo se borra la ejecución (30 días después de empezar).
+
+    AgentRun:
+      type: object
+      description: Una ejecución completa, con su traza y sus sugerencias.
+      required: [id, postId, status, model, budget, usage, steps, suggestions, discarded, startedAt, expiresAt]
+      properties:
+        id:
+          type: string
+        postId:
+          type: string
+        status:
+          $ref: "#/components/schemas/AgentRunStatus"
+        cutReason:
+          $ref: "#/components/schemas/AgentCutReason"
+        model:
+          type: string
+          description: El único modelo de la ejecución (ADR-035, punto 6).
+        budget:
+          $ref: "#/components/schemas/AgentBudget"
+        usage:
+          $ref: "#/components/schemas/AgentUsage"
+        summary:
+          type: string
+          description: Resumen final del modelo. Texto no confiable.
+        steps:
+          type: array
+          items:
+            $ref: "#/components/schemas/AgentStep"
+        suggestions:
+          type: array
+          items:
+            $ref: "#/components/schemas/AgentSuggestion"
+        discarded:
+          type: array
+          items:
+            $ref: "#/components/schemas/AgentDiscarded"
+        retryAfterSeconds:
+          type: integer
+          minimum: 1
+          description: Solo con `quota_exhausted`, si Gemini dijo cuándo volver a intentar.
+        startedAt:
+          type: string
+          format: date-time
+        finishedAt:
+          type: string
+          format: date-time
+          description: Falta mientras la ejecución está en curso.
+        expiresAt:
+          type: string
+          format: date-time
+          description: Cuándo se borra la ejecución (30 días después de empezar).
+
+    AgentRunList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/AgentRunSummary"

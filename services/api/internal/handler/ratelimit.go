@@ -70,6 +70,11 @@ type RateLimits struct {
 	// por día.
 	Images      RateLimit
 	ImagesDaily WindowLimit
+	// Agent y AgentDaily son por usuario, solo para lanzar el agente
+	// editorial y además de User (ADR-035, punto 4): uno por minuto y otro
+	// por día.
+	Agent      RateLimit
+	AgentDaily WindowLimit
 	// AccountChanges es por usuario (o por IP sin sesión), solo para cambiar la
 	// contraseña y además de Global o User (ADR-032). El nombre evita la
 	// palabra «password»: CodeQL tomaría el límite por una contraseña.
@@ -173,8 +178,8 @@ func (l *keyedLimiter) size() int {
 
 // rateLimiter aplica a /api/v1 el límite por usuario o el global por IP, uno
 // extra por IP a login, refresh y el envío de comentarios, uno extra por
-// usuario al asistente, a las vistas previas de portada, a la subida del CV y
-// al cambio de contraseña, y uno propio por IP a los preflight CORS.
+// usuario al asistente, a las vistas previas de portada, al agente editorial,
+// a la subida del CV y al cambio de contraseña, y uno propio por IP a los preflight CORS.
 type rateLimiter struct {
 	global     *keyedLimiter
 	login      *keyedLimiter
@@ -187,6 +192,8 @@ type rateLimiter struct {
 	images     *keyedLimiter
 	imagesDay  *keyedLimiter
 	accounts   *keyedLimiter
+	agent      *keyedLimiter
+	agentDay   *keyedLimiter
 	verify     accessVerifier
 }
 
@@ -196,14 +203,14 @@ func (limits RateLimits) validate() error {
 	for name, limit := range map[string]RateLimit{
 		"global": limits.Global, "login": limits.Login, "refresh": limits.Refresh,
 		"preflight": limits.Preflight, "user": limits.User, "assistant": limits.Assistant,
-		"images": limits.Images,
+		"images": limits.Images, "agent": limits.Agent,
 	} {
 		if limit.PerMinute <= 0 || limit.Burst <= 0 {
 			return fmt.Errorf("%s rate limit must be positive: %+v", name, limit)
 		}
 	}
 
-	for name, limit := range map[string]WindowLimit{"comments": limits.Comments, "cv uploads": limits.CVUploads, "daily images": limits.ImagesDaily, "password changes": limits.AccountChanges} {
+	for name, limit := range map[string]WindowLimit{"comments": limits.Comments, "cv uploads": limits.CVUploads, "daily images": limits.ImagesDaily, "password changes": limits.AccountChanges, "daily agent runs": limits.AgentDaily} {
 		if limit.Max <= 0 || limit.Window <= 0 {
 			return fmt.Errorf("%s rate limit must be positive: %+v", name, limit)
 		}
@@ -225,6 +232,8 @@ func newRateLimiter(limits RateLimits, verify accessVerifier, now func() time.Ti
 		images:     newKeyedLimiter(limits.Images, now),
 		imagesDay:  newWindowLimiter(limits.ImagesDaily, now),
 		accounts:   newWindowLimiter(limits.AccountChanges, now),
+		agent:      newKeyedLimiter(limits.Agent, now),
+		agentDay:   newWindowLimiter(limits.AgentDaily, now),
 		verify:     verify,
 	}
 }
@@ -277,6 +286,16 @@ func (r *rateLimiter) handle(c *gin.Context) {
 	if authenticated && isCoverPreview(c.Request) {
 		if admit(c, r.images, userID) {
 			admit(c, r.imagesDay, userID)
+		}
+
+		return
+	}
+
+	// Igual con el agente: el tope diario protege la cuota de Gemini que
+	// necesitan el asistente y la moderación (ADR-035, punto 4).
+	if authenticated && isAgentLaunch(c.Request) {
+		if admit(c, r.agent, userID) {
+			admit(c, r.agentDay, userID)
 		}
 
 		return
