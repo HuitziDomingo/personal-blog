@@ -48,6 +48,22 @@ type RAG struct {
 // RAG_REINDEX_TIMEOUT_SECONDS. Encendido sin el asistente, la API no arranca
 // (ADR-027, punto 11): la generación es una operación del asistente.
 func loadRAG(assistant Assistant) (RAG, error) {
+	rag, err := loadRAGSettings()
+	if err != nil {
+		return RAG{}, err
+	}
+
+	rag.GeminiAPIKey = assistant.GeminiAPIKey
+
+	if rag.Enabled && !assistant.Enabled {
+		return RAG{}, fmt.Errorf("RAG_ENABLED is true but the writing assistant is disabled: set ASSISTANT_ENABLED=true")
+	}
+
+	return rag, nil
+}
+
+// loadRAGSettings lee las variables RAG_*, sin la key ni el asistente.
+func loadRAGSettings() (RAG, error) {
 	enabled, err := loadBool("RAG_ENABLED")
 	if err != nil {
 		return RAG{}, err
@@ -85,7 +101,7 @@ func loadRAG(assistant Assistant) (RAG, error) {
 		model = defaultRAGEmbeddingModel
 	}
 
-	rag := RAG{
+	return RAG{
 		Enabled:        enabled,
 		EmbeddingModel: model,
 		MinScore:       minScore,
@@ -93,14 +109,7 @@ func loadRAG(assistant Assistant) (RAG, error) {
 		EmbedTimeout:   timeouts[0],
 		IndexTimeout:   timeouts[1],
 		ReindexTimeout: timeouts[2],
-		GeminiAPIKey:   assistant.GeminiAPIKey,
-	}
-
-	if enabled && !assistant.Enabled {
-		return RAG{}, fmt.Errorf("RAG_ENABLED is true but the writing assistant is disabled: set ASSISTANT_ENABLED=true")
-	}
-
-	return rag, nil
+	}, nil
 }
 
 // loadUnitFloat lee un número entre 0 y 1; vacía es el valor por defecto.

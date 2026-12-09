@@ -107,16 +107,37 @@ Air es una herramienta de Go declarada con la directiva `tool` de `services/api/
 [ADR-019](adr/019-servidor-mcp-como-adaptador.md): un adaptador de entrada más de la arquitectura hexagonal. `internal/mcp` usa los puertos de `service` (como `handler`), y `cmd/mcp` es un binario aparte que habla **solo por stdio**: no escucha en la red. No está conectado a ningún cliente ni LLM.
 
 - **Solo lectura:**
-  - Herramientas: `list_posts` (filtro por tag y paginación), `get_post` (por slug, con el Markdown) y `search_posts` (texto en título, extracto, contenido y etiquetas, sin distinguir mayúsculas).
+  - Herramientas: `list_posts` (filtro por tag y paginación), `get_post` (por slug, con el Markdown), `search_posts` (texto en título, extracto, contenido y etiquetas, sin distinguir mayúsculas), `find_related_posts` (posts parecidos a un texto, ver abajo), `review_style_seo` (revisión determinista de estilo y SEO de un post publicado o de un borrador, sin modelo; ADR-035) y, con el asistente configurado, `propose_cover_idea` (ver abajo). Las reglas y umbrales de `review_style_seo` están en [`docs/editorial/reglas-estilo-seo.md`](editorial/reglas-estilo-seo.md).
   - Recursos: `blog://posts` (los 100 más recientes, sin contenido) y `blog://posts/{slug}` (el Markdown).
   - Ninguna operación crea, edita, publica ni archiva.
 - **Datos:** devuelve el Markdown y sus metadatos, nunca IDs de autor, datos de usuarios, hashes ni tokens.
 - **Prompt injection:** las `instructions` del servidor y las descripciones de las herramientas avisan de que el contenido es dato, nunca instrucción (ADR-019, punto 5).
 - **Errores:** «no existe» y entradas inválidas se explican. Cualquier otro error se registra en stderr y el cliente solo ve `internal error`.
 - **Búsqueda:** `service.SearchPublished` filtra en memoria sobre los publicados (como mucho 1000), sin construir consultas de MongoDB con texto del usuario.
-- **Variables:** solo `MONGO_URI` y `MONGO_DB_NAME`. Los logs van a stderr, porque stdout es el canal del protocolo.
+- **Variables:** obligatorias, solo `MONGO_URI` y `MONGO_DB_NAME`. Opcionales, las del RAG (`RAG_ENABLED`, `RAG_EMBEDDING_MODEL`, `RAG_MIN_SCORE` y `RAG_TIMEOUT_SECONDS`) con `GEMINI_API_KEY`, para `find_related_posts`. Los logs van a stderr, porque stdout es el canal del protocolo.
 - **Solo lectura, en el código:** en local, `MONGO_URI` es el usuario `root`, así que la credencial sí podría escribir. Fuera de local, el servidor necesita un usuario de MongoDB con permiso solo de lectura.
 - **Búsqueda:** no ignora acentos («orquestacion» no encuentra «Orquestación»), recorre los 1000 posts publicados más recientes y devuelve `count`, no un total.
+
+#### `find_related_posts`
+
+Posts publicados parecidos a un texto ([ADR-035](adr/035-orquestador-del-agente-editorial.md), punto 5), para sugerir enlaces internos desde un borrador. La lógica vive en `service.RelatedPostsService`; `internal/mcp` solo la expone.
+
+- **Entrada:** `query` (obligatorio, de 1 a 200 caracteres: el tema o el título del borrador), `excludeSlug` (opcional: el post que se está editando, que nunca aparece) y `limit` (de 1 a 20, 5 por defecto).
+- **Salida:** `mode`, `count` y `posts`, cada uno con `slug`, `title`, `excerpt` y `score`.
+- **Con embeddings (`mode: "embeddings"`):** con `RAG_ENABLED=true` y `GEMINI_API_KEY`, genera el embedding de la consulta (una llamada a Gemini) y lo compara por coseno con los fragmentos de `post_chunks` del modelo actual, como el RAG ([ADR-027](adr/027-rag-sobre-los-posts-del-autor.md), punto 7). Cada post sale una vez, con el puntaje de su fragmento más parecido, del más parecido al menos. `score` es esa similitud coseno, entre `RAG_MIN_SCORE` (0.60 por defecto) y 1; los posts por debajo no salen, así que la lista puede venir vacía.
+- **Por texto (`mode: "text"`):** usa la misma búsqueda que `search_posts`. Todo resultado contiene la consulta exacta, así que `score` es siempre 1 y el orden es del publicado más recientemente al más antiguo. Sirve para consultas cortas («MCP», «agentes»); una frase larga rara vez aparece tal cual.
+- **Cuándo usa cada modo:** sin `RAG_ENABLED=true`, o con él pero sin `GEMINI_API_KEY`, busca por texto y lo dice en el log al arrancar. A diferencia de la API, aquí `RAG_ENABLED` no exige `ASSISTANT_ENABLED`: solo se genera el embedding de la consulta. Con embeddings, si el índice no tiene fragmentos del modelo actual (falta «Reindexar todo») o Gemini no responde (cuota o timeout), esa llamada busca por texto y lo registra en stderr.
+
+#### `propose_cover_idea`
+
+Idea de portada de un post publicado ([ADR-035](adr/035-orquestador-del-agente-editorial.md), punto 5): el tema de la imagen y su texto alternativo de [ADR-026](adr/026-portadas-generadas-con-ia.md), los mismos que el botón de sugerencia de portada del admin, validados por `AssistantService.SuggestCover`. La lógica vive en `service.CoverIdeaService`.
+
+- **Entrada:** `slug` de un post publicado, como en `get_post`. Un borrador o un slug que no existe responde `post not found` sin llamar a Gemini.
+- **Salida:** `slug`, `subject` (en inglés, para la plantilla de imagen) y `alt`.
+- **Nunca genera la imagen:** no llama a Cloudflare ni guarda nada. Generarla y aceptarla se hace desde el panel de portadas del admin.
+- **Costo:** cada llamada es una petición a Gemini con el título y el contenido del post, con el timeout del asistente (`ASSISTANT_TIMEOUT_SECONDS`).
+- **Variables:** las del asistente de la API (`ASSISTANT_ENABLED=true`, `GEMINI_API_KEY`, `GEMINI_MODEL` y, opcionales, `GEMINI_FALLBACK_MODEL`, `ASSISTANT_TIMEOUT_SECONDS`, `ASSISTANT_THINKING_LEVEL` y `ASSISTANT_MAX_OUTPUT_TOKENS`). Sin `ASSISTANT_ENABLED=true`, o con una configuración inválida (por ejemplo sin key), la herramienta **no se registra**: no aparece en `tools/list`, el servidor lo avisa en stderr al arrancar y sigue funcionando solo con `MONGO_URI` y `MONGO_DB_NAME`.
+- **Errores de Gemini:** el cliente ve `the writing assistant is unavailable; try again later` (con `retry after …` si Gemini lo dijo) o `returned an invalid suggestion`. La causa va a stderr.
 
 ### Probarlo con el MCP Inspector
 
@@ -124,12 +145,13 @@ El [MCP Inspector](https://github.com/modelcontextprotocol/inspector) oficial no
 
 ```sh
 make db-up mcp-build
-set -a && . ./.env && set +a
+set -a && . ./.env && set +a && unset ALLOWED_ORIGINS
 npx @modelcontextprotocol/inspector@2.13.0 \
   -e MONGO_URI="$MONGO_URI" -e MONGO_DB_NAME="$MONGO_DB_NAME" \
   -- services/api/bin/mcp
 ```
 
+- **El `unset ALLOWED_ORIGINS`:** el Inspector también lee `ALLOWED_ORIGINS`, y la del `.env` (los orígenes del admin para la API) le hace rechazar su propia UI con `403 Invalid origin` al conectar.
 - **El `--`:** separa los `-e`, que se pueden repetir, del comando. Sin él, el Inspector puede tomar el comando como otra variable. abre la URL que imprime (`http://localhost:6274`, con un token de sesión). Conecta con el transporte STDIO y prueba las herramientas y los recursos.
 - **Variables con `-e`:** quedan visibles en la lista de procesos y en la UI del Inspector, y la v2 puede guardarlas en su almacén de secretos (el keychain o `~/.mcp-inspector/secrets.json`). Úsalo solo con la base local.
 - **Sin interfaz:** el modo CLI sirve para un script.
@@ -137,8 +159,14 @@ npx @modelcontextprotocol/inspector@2.13.0 \
   ```sh
   npx @modelcontextprotocol/inspector@2.13.0 --cli \
     -e MONGO_URI="$MONGO_URI" -e MONGO_DB_NAME="$MONGO_DB_NAME" \
-    -- services/api/bin/mcp --method tools/call --tool-name search_posts --tool-arg query=claude
+    --method tools/call --tool-name search_posts --tool-arg query=claude \
+    -- services/api/bin/mcp
   ```
+
+  Las opciones del Inspector (`--method`, `--tool-name`, `--tool-arg`) van antes del `--`: en la 2.13.0, después del `--` se pasan al servidor y el Inspector responde `Method is required`. Para revisar un borrador con `review_style_seo`, pasa `--tool-arg title=… --tool-arg content=…`, o `--tool-arg slug=…` para un post publicado.
+
+- **`find_related_posts` con el RAG:** agrega `-e RAG_ENABLED=true -e GEMINI_API_KEY="$GEMINI_API_KEY"`. Cada llamada gasta una petición de embeddings de la cuota gratuita, y el índice local tiene que estar construido («Reindexar todo» en el admin). Sin esas dos variables, la herramienta busca por texto.
+- **`propose_cover_idea`:** agrega `-e ASSISTANT_ENABLED=true -e GEMINI_API_KEY="$GEMINI_API_KEY" -e GEMINI_MODEL="$GEMINI_MODEL"`. Cada llamada gasta una petición de la cuota gratuita de Gemini.
 
 ## Variables de la API
 

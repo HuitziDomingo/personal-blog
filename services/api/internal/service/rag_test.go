@@ -30,6 +30,8 @@ type fakeEmbedder struct {
 	// failAfter+1 (0 = nunca falla).
 	failAfter int
 	err       error
+	// queryErr hace fallar EmbedQuery.
+	queryErr error
 }
 
 var _ domain.Embedder = (*fakeEmbedder)(nil)
@@ -58,6 +60,9 @@ func (f *fakeEmbedder) EmbedQuery(_ context.Context, text string) ([]float32, er
 	defer f.mu.Unlock()
 
 	f.queries = append(f.queries, text)
+	if f.queryErr != nil {
+		return nil, f.queryErr
+	}
 
 	return wordVector(text), nil
 }
