@@ -143,6 +143,36 @@ async function launchWith(result: AgentRun) {
 }
 
 describe('AgentPanel', () => {
+  it('dice en español los rechazos y errores conocidos, con el original como detalle (BLOG-198)', async () => {
+    const evil = '<img src=x onerror=alert(1)>';
+    await launchWith(
+      run({
+        steps: [
+          { number: 1, kind: 'tool', tool: evil, args: '{}', rejected: `tool "${evil}" is not allowed in this run`, durationMs: 0 },
+          { number: 2, kind: 'tool', tool: 'get_post', args: '{}', error: 'mongo: connection reset', durationMs: 4 },
+        ],
+        discarded: [
+          { suggestion: { kind: 'internal_link', reason: 'Otro post.', slug: 'x' }, reason: 'slug was not returned by any tool in this run' },
+        ],
+      }),
+    );
+
+    const [rejected, failed] = screen.getAllByTestId('agent-step');
+    expect(rejected.textContent).toContain(`La herramienta «${evil}» no está permitida en esta ejecución.`);
+    expect(within(rejected).getByTestId('agent-step-flag-original').textContent).toContain(`tool "${evil}" is not allowed in this run`);
+    expect(within(rejected).getByTestId('agent-step-flag-original').querySelector('[lang=en]')).toBeTruthy();
+    // El nombre que eligió el modelo es texto, nunca HTML.
+    expect(rejected.querySelector('img')).toBeNull();
+
+    // Uno desconocido sale tal cual, sin «Mensaje original».
+    expect(failed.textContent).toContain('Error: mongo: connection reset');
+    expect(within(failed).queryByTestId('agent-step-flag-original')).toBeNull();
+
+    const discarded = screen.getByTestId('agent-discarded');
+    expect(discarded.textContent).toContain('El post enlazado no salió de ninguna herramienta en esta ejecución.');
+    expect(within(discarded).getByTestId('agent-discarded-original').textContent).toContain('slug was not returned by any tool in this run');
+  });
+
   it('en un post nuevo explica que hay que guardarlo y no llama a la API', async () => {
     // Nuevo desde el primer render: sin id no hay nada que pedir.
     const { api } = await renderPanel(new FakeAgentApi(), undefined, { postId: signal<string | null>(null) });

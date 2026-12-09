@@ -14,7 +14,7 @@ import { HlmButtonImports } from '@spartan-ng/helm/button';
 import { AgentDiscarded, AgentSuggestion } from '../../../core/api/api-types';
 import { diffText, TextDiff } from '../text-diff';
 import { TextDiffView } from '../text-diff-view';
-import { AgentTone } from './agent-display';
+import { AgentTone, agentMessage } from './agent-display';
 import { AGENT_FIELD_LABELS, AgentCoverIdea, AgentEdit, AgentFields, planSuggestion, postPath } from './agent-apply';
 
 export const AGENT_SUGGESTION_LABELS: Record<AgentSuggestion['kind'], string> = {
@@ -166,7 +166,13 @@ const EMPTY_FIELDS: AgentFields = { title: '', excerpt: '', content: '' };
             @for (item of discarded(); track $index) {
               <li>
                 <span class="font-medium">{{ labels[item.suggestion.kind] }}:</span> {{ item.suggestion.reason }}
-                <span class="agent-muted">· Motivo: {{ item.reason }}</span>
+                @let why = message(item.reason);
+                <span class="agent-muted">· Motivo: {{ why.text }}</span>
+                @if (why.original) {
+                  <span class="agent-muted block text-xs" data-testid="agent-discarded-original"
+                    >Mensaje original: <span lang="en">{{ why.original }}</span></span
+                  >
+                }
               </li>
             }
           </ul>
@@ -196,6 +202,7 @@ export class AgentSuggestions {
 
   protected readonly labels = AGENT_SUGGESTION_LABELS;
   protected readonly path = postPath;
+  protected readonly message = agentMessage;
   protected readonly statusTones: Record<Status, AgentTone> = { applied: 'approve', discarded: 'neutral' };
   protected readonly statusLabels: Record<AgentSuggestion['kind'], Record<Status, string>> = {
     internal_link: { applied: 'Aplicada', discarded: 'Descartada' },

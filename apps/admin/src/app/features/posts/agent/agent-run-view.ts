@@ -106,6 +106,12 @@ import { AgentSuggestions } from './agent-suggestions';
                 @for (flag of flags(step); track flag.label) {
                   <p class="agent-tone rounded border px-2 py-1" [attr.data-tone]="flag.tone" data-testid="agent-step-flag">
                     <span class="font-medium">{{ flag.label }}</span>@if (flag.detail) {<span>: {{ flag.detail }}</span>}
+                    @if (flag.original) {
+                      <!-- El mensaje de la API, en inglés: el detalle técnico. -->
+                      <span class="block text-xs" data-testid="agent-step-flag-original"
+                        >Mensaje original: <span lang="en">{{ flag.original }}</span></span
+                      >
+                    }
                   </p>
                 }
               </li>
