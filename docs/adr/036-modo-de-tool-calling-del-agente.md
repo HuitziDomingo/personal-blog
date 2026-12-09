@@ -1,5 +1,5 @@
 # ADR-036: Modo de *Tool Calling* del Agente Editorial
-* Estado: Propuesto
+* Estado: Aceptado
 * Fecha: 2026-12-08
 * Autor: León Nieves Huitzitzili Domingo (borrador de Claude para su revisión)
 * Reemplaza: ADR-035, punto 3.2, solo la combinación de `AllowedFunctionNames` con el modo `AUTO`
