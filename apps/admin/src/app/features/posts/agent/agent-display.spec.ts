@@ -50,6 +50,8 @@ describe('agent-display', () => {
         'Los argumentos no cumplen el esquema de la herramienta.',
       );
       expect(agentMessage('anchorText does not exist in the draft content').text).toBe('El texto del link no está en el contenido del borrador.');
+      expect(agentMessage('subject must not contain a URL').text).toBe('El tema de la portada no puede llevar una URL.');
+      expect(agentMessage('alt must not contain a URL').text).toBe('El texto alternativo de la portada no puede llevar una URL.');
     });
 
     it('reconoce los errores del modelo aunque vengan envueltos', () => {

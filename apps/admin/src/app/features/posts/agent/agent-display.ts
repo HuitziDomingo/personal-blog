@@ -248,6 +248,8 @@ const TRANSLATIONS: Translation[] = [
   [/^before does not exist in the draft$/, () => 'El texto de antes no está en el borrador.'],
   [/^subject must have 1 to (\d+) characters$/, (m) => `El tema debe tener de 1 a ${m[1]} caracteres.`],
   [/^alt must have 1 to (\d+) characters$/, (m) => `El texto alternativo debe tener de 1 a ${m[1]} caracteres.`],
+  [/^subject must not contain a URL$/, () => 'El tema de la portada no puede llevar una URL.'],
+  [/^alt must not contain a URL$/, () => 'El texto alternativo de la portada no puede llevar una URL.'],
   [/^unknown suggestion kind$/, () => 'Tipo de sugerencia desconocido.'],
   // Errores del modelo (agent.go y domain), que pueden venir envueltos.
   [/the final answer is not the proposal JSON/, () => 'La respuesta final del modelo no es el JSON de la propuesta.'],
