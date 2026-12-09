@@ -7,6 +7,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/ang
 import { firstValueFrom, Observable, of, Subject, throwError } from 'rxjs';
 
 import { CoverAcceptance, CoverPreview, CoverStatus, Post, PostWrite } from '../../core/api/api-types';
+import { provideFakeAgentApi } from '../../core/api/fake-agent-api';
 import { PostsApi } from '../../core/api/posts-api';
 import { FakeWritingAssistant, provideFakeWritingAssistant } from '../../core/assistant/fake-writing-assistant';
 import { provideHttpWritingAssistant } from '../../core/assistant/http-writing-assistant';
@@ -158,6 +159,7 @@ async function renderEditor(api: FakePostsApi, id: string, extraProviders: Provi
     providers: [
       provideRouter([]),
       { provide: PostsApi, useValue: api },
+      provideFakeAgentApi(),
       // En la app lo provee la ruta del editor.
       provideFakeWritingAssistant(),
       ...extraProviders,
@@ -248,6 +250,7 @@ describe('PostEditorPage', () => {
             withComponentInputBinding(),
           ),
           { provide: PostsApi, useValue: api },
+          provideFakeAgentApi(),
         ],
       });
       const harness = await RouterTestingHarness.create();
@@ -678,6 +681,7 @@ describe('PostEditorPage con el editor real', () => {
       providers: [
         provideRouter([]),
         { provide: PostsApi, useValue: api },
+        provideFakeAgentApi(),
         // Como en la ruta /posts/:id.
         provideFakeWritingAssistant(),
         // jsdom no carga hojas de estilo (ADR-015).
