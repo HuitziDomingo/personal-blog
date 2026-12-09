@@ -32,6 +32,7 @@ No inventes comandos. Cuando exista uno real, sustituye su TODO.
 - Pasar las imágenes en línea de los posts (`/img/...`) al bucket: `make api-migrate-inline-images` (lo corre León; simulacro salvo con `DRY_RUN=0`)
 - Importar los 2 posts de la web anterior al Mongo local: `make api-import-old-posts` (simulacro salvo con `DRY_RUN=0`)
 - Medir recall@4 del RAG con embeddings reales: `make api-rag-eval` (gasta cuota; nunca en CI)
+- Correr una ejecución del agente editorial contra Gemini real e imprimir la traza: `make api-agent-trace` (gasta cuota, hasta 3 peticiones; nunca en CI)
 - Tests del admin: `make admin-test`
 - E2E: `make e2e` (base temporal, API y admin propios; limpia al terminar)
 - Borrar bases de E2E que quedaron de una corrida interrumpida: `make e2e-clean`
