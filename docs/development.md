@@ -316,6 +316,7 @@ Los valores de producción son los previstos; el despliegue está pendiente (BLO
 | `make db-down` | Para MongoDB y conserva los datos |
 | `make db-logs` | Sigue los logs de MongoDB |
 | `make db-reset` | **Borra los datos de MongoDB**; pide escribir `borrar` |
+| `make db-pull-posts` | Copia la colección `posts` de Atlas al Mongo local de `.env` (BLOG-203). En Atlas solo lee; la URI sale de Secret Manager (`gcloud secrets versions access latest --secret=mongo-uri`). Reemplaza los posts locales con el mismo `_id`; no toca usuarios, sesiones ni comentarios. `SOURCE_DB` es la base de Atlas (por defecto, `MONGO_DB_NAME`). Simulacro salvo con `DRY_RUN=0`. Ver «Traer los posts de producción a local» |
 
 ## Tests y lint
 
@@ -748,6 +749,27 @@ API_URL=http://127.0.0.1:<puerto> ORIGIN=<origen permitido> \
 ```
 
 `scripts/smoke.sh` prueba `/health`, `/ready`, las cabeceras de seguridad, el listado de posts y un post, el CV y su descarga, y que otro origen no pueda cambiar estado. Con un admin, además crea y publica un post, sube un CV, envía un comentario y lo aprueba (si `COMMENTS_ENABLED`), y consulta el estado del RAG. Sale con código distinto de 0 si algo falla. Contra producción, solo `--read-only` (el workflow lo corre así después de cada despliegue).
+
+### Traer los posts de producción a local
+
+`make db-pull-posts` (`services/api/cmd/pull-posts`, BLOG-203) copia la colección `posts` de Atlas al Mongo local, para trabajar con el contenido real. Necesita `make db-up` y un `gcloud` con permiso para leer el secreto `mongo-uri`.
+
+```sh
+make db-pull-posts            # simulacro: informa qué haría
+make db-pull-posts DRY_RUN=0  # escribe en el Mongo local
+```
+
+- **Qué copia:** cada documento de `posts` completo, por su `_id`, con todas sus fechas y su portada tal cual (las URLs del bucket son públicas, así que la web local las carga). No copia usuarios, sesiones, comentarios, el CV ni el índice del RAG: después de traer posts nuevos, el RAG local queda desactualizado hasta reindexar.
+- **Qué reemplaza:** un post local con el mismo `_id` se reemplaza entero, aunque se haya editado en local después; el informe lo avisa («la copia local es más reciente»). Uno igual no se toca. Un post que solo existe en local se queda.
+- **Cuándo no escribe nada:** si un slug existe en local con otro `_id` (el índice único lo rechazaría). Bórralo o cámbiale el slug en local y vuelve a correrlo.
+- **Seguridad:** en Atlas solo lee (el comando recibe una interfaz que solo sabe leer posts). El destino tiene que ser un MongoDB de esta máquina: con un `MONGO_URI` remoto en `.env` se niega. La URI de Atlas no se imprime ni va como argumento.
+- **Probarlo sin Atlas:** con `SOURCE_MONGO_URI` en el entorno no llama a `gcloud`. Un segundo Mongo como origen; detén el contenedor por su id al terminar:
+
+  ```sh
+  cid=$(docker run -d --rm -p 127.0.0.1:27018:27017 mongo:8.0)
+  SOURCE_MONGO_URI=mongodb://127.0.0.1:27018/ make db-pull-posts SOURCE_DB=personal_blog
+  docker stop "$cid"
+  ```
 
 ### Migrar el contenido local a producción
 

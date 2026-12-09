@@ -22,6 +22,7 @@ No inventes comandos. Cuando exista uno real, sustituye su TODO.
 - Parar MongoDB local: `make db-down` (conserva los datos)
 - Ver logs de MongoDB local: `make db-logs`
 - Borrar los datos de MongoDB local: `make db-reset` (pide confirmación)
+- Copiar los posts de Atlas al Mongo local: `make db-pull-posts` (solo lee Atlas; simulacro salvo con `DRY_RUN=0`)
 - Levantar la API: `make api-run`
 - Levantar la API con recarga al guardar: `make api-watch`
 - Tests de Go: `make api-test`

@@ -3,6 +3,7 @@ API_DIR := services/api
 SWAGGER_UI_IMAGE := swaggerapi/swagger-ui:v5.33.3@sha256:b26661cd754a7efbb2e1aab419ffb5603320d8f35f0bd086d1d7506e23934d23
 
 .PHONY: web-dev web-lint web-typecheck web-test web-build web-start web-runtime-check e2e e2e-clean admin-dev admin-lint admin-test admin-build admin-preview admin-csp-test api-run api-watch api-test api-test-integration api-moderation-samples api-rag-eval api-agent-trace api-cover-sample api-migrate-covers api-migrate-inline-images prod-migrate-content reset-admin-password api-import-old-posts api-lint api-build mcp-build api-docker-build api-docs api-flows generate db-up db-down db-logs db-reset docs-architecture
+.PHONY: web-dev web-lint web-typecheck web-test web-build web-start web-runtime-check e2e e2e-clean admin-dev admin-lint admin-test admin-build admin-preview admin-csp-test api-run api-watch api-test api-test-integration api-moderation-samples api-rag-eval api-cover-sample api-migrate-covers api-migrate-inline-images prod-migrate-content reset-admin-password api-import-old-posts api-lint api-build mcp-build api-docker-build api-docs api-flows generate db-up db-down db-logs db-reset db-pull-posts docs-architecture
 
 api-run:
 	@test -f .env || { echo "Falta .env: copia .env.example a .env"; exit 1; }
@@ -212,6 +213,21 @@ db-reset:
 	read answer; \
 	[ "$$answer" = "borrar" ] || { echo "Cancelado."; exit 1; }
 	docker compose down -v
+
+# Copia la colección posts de Atlas al Mongo LOCAL de .env (BLOG-203). En Atlas
+# solo lee; la URI sale de Secret Manager con el gcloud de quien lo corre y no
+# se imprime. Reemplaza los posts locales con el mismo _id; no toca usuarios,
+# sesiones ni comentarios. SOURCE_DB es la base de Atlas (por defecto, la de
+# .env). Con SOURCE_MONGO_URI ya en el entorno no llama a gcloud: solo para
+# probar contra otro Mongo local. Simulacro salvo con DRY_RUN=0. Nunca en CI.
+db-pull-posts:
+	@test -f .env || { echo "Falta .env: copia .env.example a .env"; exit 1; }
+	@set -a && . ./.env && set +a && \
+		if [ -z "$$SOURCE_MONGO_URI" ]; then \
+			SOURCE_MONGO_URI="$$(gcloud secrets versions access latest --secret=mongo-uri)" || { echo "No se pudo leer el secreto mongo-uri con gcloud"; exit 1; }; \
+		fi && export SOURCE_MONGO_URI && cd $(API_DIR) && go run ./cmd/pull-posts \
+		-source-db "$(if $(SOURCE_DB),$(SOURCE_DB),$$MONGO_DB_NAME)" -target-db "$$MONGO_DB_NAME" \
+		-dry-run=$(if $(filter 0,$(DRY_RUN)),false,true)
 
 # Diagrama de arquitectura con archify (.claude/skills/archify, sin dependencias
 # npm). Valida el JSON y regenera el HTML. Sin consulta de actualizaciones.
