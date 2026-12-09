@@ -12,6 +12,8 @@ export const API_PATHS = {
   me: '/api/v1/auth/me',
   password: '/api/v1/auth/password',
   adminPosts: '/api/v1/admin/posts',
+  agentRuns: '/api/v1/admin/posts/{id}/agent-runs',
+  agentRun: '/api/v1/admin/posts/{id}/agent-runs/{runId}',
   coverStatus: '/api/v1/admin/covers/status',
   adminComments: '/api/v1/admin/comments',
   adminCV: '/api/v1/admin/cv',

@@ -38,6 +38,7 @@ import { PostsApi } from '../../core/api/posts-api';
 import { ApiError } from '../../core/http/api-error';
 import { ASSISTANT_ENABLED, MetadataSuggestion } from '../../core/assistant/writing-assistant';
 import { MarkdownEditor } from '../../shared/markdown-editor/markdown-editor';
+import { AgentPanel } from './agent/agent-panel';
 import { AssistantPanel } from './assistant-panel';
 import { CoverPanel } from './cover-panel';
 import { POST_STATUS_LABELS } from './post-display';
@@ -80,6 +81,7 @@ const SLUG_CONFLICTS: Record<string, string> = {
     NgIcon,
     MarkdownEditor,
     AssistantPanel,
+    AgentPanel,
     CoverPanel,
     HlmAlertDialogImports,
     HlmBadgeImports,
@@ -202,6 +204,16 @@ const SLUG_CONFLICTS: Record<string, string> = {
             (applyMetadata)="applyMetadata($event)"
           />
         }
+
+        <!-- Revisa lo que hay en el formulario, aunque no esté guardado (ADR-035). -->
+        <app-agent-panel
+          [postId]="post()?.id ?? null"
+          [title]="form.controls.title.value"
+          [excerpt]="form.controls.excerpt.value"
+          [tags]="form.controls.tags.value"
+          [content]="form.controls.content.value"
+          [disabled]="saving()"
+        />
 
         <app-cover-panel
           [postId]="post()?.id ?? null"

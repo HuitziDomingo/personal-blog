@@ -9,12 +9,15 @@ export type ProblemContext =
   | 'comment'
   | 'cv'
   | 'password'
+  | 'agent'
   | 'generic';
 
 const UNEXPECTED = 'Error inesperado del servidor. Inténtalo de nuevo.';
 const PASSWORD_UNAVAILABLE = 'No se pudo cambiar la contraseña: el servicio no está disponible. Inténtalo más tarde.';
 const COVER_NOT_AVAILABLE =
   'No se pudo generar la portada ahora (el proveedor falló o tardó demasiado). Inténtalo de nuevo en unos minutos.';
+const AGENT_NOT_REACHED =
+  'La API no respondió a tiempo. La ejecución pudo terminar igual: revisa la lista de ejecuciones antes de relanzarla.';
 const ASSISTANT_NOT_AVAILABLE =
   'El asistente no está disponible ahora (el proveedor falló o agotó su cuota). Inténtalo de nuevo en unos minutos.';
 
@@ -31,6 +34,9 @@ export function problemMessage(error: unknown, context: ProblemContext = 'generi
     case 0:
       return 'No se pudo conectar con el servidor. Revisa tu conexión e inténtalo de nuevo.';
     case 400:
+      if (context === 'agent') {
+        return 'El agente no aceptó el borrador. Revisa que tenga contenido, que no pase de 50 000 caracteres y que el título, el extracto y las etiquetas no superen sus límites.';
+      }
       if (context === 'assistant') {
         return 'El asistente no aceptó el borrador. Revisa que tenga contenido y que no sea demasiado largo.';
       }
@@ -60,6 +66,9 @@ export function problemMessage(error: unknown, context: ProblemContext = 'generi
       if (context === 'cv') {
         return 'Esa versión del CV ya no existe. Recarga la lista.';
       }
+      if (context === 'agent') {
+        return 'El post o la ejecución ya no existe (las ejecuciones se borran a los 30 días). Recarga la lista.';
+      }
       if (context === 'password') {
         // La sesión es válida, así que el 404 es la ruta: la API desplegada
         // todavía no tiene el endpoint. No hay nada «que buscar».
@@ -85,6 +94,9 @@ export function problemMessage(error: unknown, context: ProblemContext = 'generi
       if (context === 'assistant' || context === 'rag') {
         return ASSISTANT_NOT_AVAILABLE;
       }
+      if (context === 'agent') {
+        return AGENT_NOT_REACHED;
+      }
       return context === 'cover' ? COVER_NOT_AVAILABLE : UNEXPECTED;
     case 503:
       if (context === 'assistant' || context === 'rag') {
@@ -95,6 +107,9 @@ export function problemMessage(error: unknown, context: ProblemContext = 'generi
       }
       if (context === 'cover') {
         return coverUnavailable(error);
+      }
+      if (context === 'agent') {
+        return detailOf(error) === AGENT_DISABLED ? AGENT_DISABLED_MESSAGE : AGENT_NOT_REACHED;
       }
       return context === 'comment' ? moderationUnavailable(error) : UNEXPECTED;
     default:
@@ -115,7 +130,9 @@ function tooManyRequests(retryAfter: string | null, context: ProblemContext): st
           ? 'Demasiados intentos de cambiar la contraseña.'
           : context === 'cover'
             ? 'Generaste demasiadas portadas seguidas.'
-            : 'Demasiados intentos.';
+            : context === 'agent'
+              ? 'Lanzaste el agente demasiadas veces seguidas o llegaste al tope diario de revisiones.'
+              : 'Demasiados intentos.';
   const seconds = retryAfter === null ? Number.NaN : Number(retryAfter);
   if (!Number.isInteger(seconds) || seconds < 1) {
     return `${prefix} Inténtalo de nuevo más tarde.`;
@@ -144,6 +161,12 @@ function assistantUnavailable(error: HttpErrorResponse): string {
       return ASSISTANT_NOT_AVAILABLE;
   }
 }
+
+// El `detail` del 503 del agente (AgentUnavailable en openapi.yaml, ADR-035).
+// Los fallos de Gemini no son un 503: van en el `status` de la ejecución.
+export const AGENT_DISABLED = 'editorial agent is disabled';
+export const AGENT_DISABLED_MESSAGE =
+  'El agente editorial está apagado en la API (AGENT_ENABLED=false). Cuando se encienda, podrás revisar el borrador desde aquí.';
 
 // Los `detail` del 400 de changePassword (openapi.yaml, ADR-032). Si llega
 // otro, el validador del contrato rechazó el cuerpo.
@@ -216,9 +239,13 @@ function detailOf(error: HttpErrorResponse): string {
     : '';
 }
 
-function formatWait(seconds: number): string {
+/** Una espera en segundos, en palabras: segundos, minutos o, desde hora y media, horas. */
+export function formatWait(seconds: number): string {
   if (seconds < 60) {
     return seconds === 1 ? '1 segundo' : `${seconds} segundos`;
+  }
+  if (seconds >= 5400) {
+    return `${Math.ceil(seconds / 3600)} horas`;
   }
 
   const minutes = Math.ceil(seconds / 60);
