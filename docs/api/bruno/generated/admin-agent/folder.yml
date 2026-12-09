@@ -1,0 +1,10 @@
+info:
+  name: admin-agent
+  type: folder
+
+request:
+  auth: inherit
+
+docs:
+  content: "Agente editorial (ADR-035): revisa el borrador de un post con las herramientas de solo lectura del servidor MCP y propone sugerencias. No escribe nada. Apagado por defecto (AGENT_ENABLED=false)."
+  type: text/markdown

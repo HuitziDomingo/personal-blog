@@ -22,6 +22,11 @@ var (
 	// ErrProviderRejected indica que el proveedor rechazó la petición por otro
 	// motivo (un 4xx distinto de 429, un 500 o un error de red).
 	ErrProviderRejected = errors.New("ai provider rejected the request")
+
+	// ErrAgentDisabled indica que el agente editorial está apagado
+	// (AGENT_ENABLED no es true): sus endpoints responden 503 sin tocar el
+	// proveedor ni la base.
+	ErrAgentDisabled = errors.New("editorial agent is disabled")
 )
 
 // AgentRunStatus es el estado de una ejecución del agente editorial

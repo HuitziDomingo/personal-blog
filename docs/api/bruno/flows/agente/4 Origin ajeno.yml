@@ -1,0 +1,37 @@
+info:
+  name: 4 Origin ajeno
+  type: http
+  seq: 4
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/v1/admin/posts/{{postId}}/agent-runs"
+  headers:
+    - name: Origin
+      value: https://evil.example
+  body:
+    type: json
+    data: |-
+      {
+        "title": "Agente",
+        "content": "# Agente"
+      }
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "403"
+  scripts:
+    - type: tests
+      code: |-
+        test("the Origin check runs before the agent", function () {
+          expect(res.getHeader("content-type")).to.include("application/problem+json");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true

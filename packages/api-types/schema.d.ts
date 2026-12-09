@@ -389,6 +389,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/posts/{id}/agent-runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador del post. */
+                id: components["parameters"]["PostId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Lista las últimas ejecuciones del agente sobre un post.
+         * @description De la más nueva a la más vieja, sin los pasos de la traza (para eso, getAgentRun). Solo las de los últimos 30 días (ADR-035, punto 8).
+         */
+        get: operations["listAgentRuns"];
+        put?: never;
+        /**
+         * Lanza el agente editorial sobre el borrador de un post.
+         * @description Ejecuta el agente sobre el borrador enviado (ADR-035, punto 1) y responde cuando termina: la petición puede durar hasta el tiempo total del presupuesto (120 s por defecto), y la ruta tiene su propio WriteTimeout. No guarda nada en el post: la ejecución queda en agent_runs con su traza durante 30 días. El resultado de la ejecución va en `status`, no en el código HTTP: un 201 también puede traer `cut`, `provider_unavailable` (Gemini no respondió tras los reintentos de ADR-033), `quota_exhausted` (Gemini respondió 429; `retryAfterSeconds` dice cuándo volver a intentar) o `failed`, siempre con la traza hasta donde llegó. Tiene su propio límite por usuario (ADR-035, punto 4): por defecto 2 por minuto y 20 por día.
+         */
+        post: operations["launchAgentRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/posts/{id}/agent-runs/{runId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador del post. */
+                id: components["parameters"]["PostId"];
+                /** @description Identificador de la ejecución. */
+                runId: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Devuelve una ejecución del agente con su traza.
+         * @description Una ejecución de otro post responde 404, igual que una que no existe o que ya venció. Una ejecución todavía en curso responde con `status` `running` y los pasos que lleva.
+         */
+        get: operations["getAgentRun"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/comments": {
         parameters: {
             query?: never;
@@ -988,6 +1040,148 @@ export interface components {
             /** Format: int32 */
             offset: number;
         };
+        /** @description El borrador que revisa el agente: lo que hay en el editor, aunque no esté guardado. Solo el post del autor: nunca comentarios (ADR-035, punto 7). El slug sale del post guardado. */
+        AgentDraft: {
+            /** @description Puede estar vacío. */
+            title: string;
+            excerpt?: string;
+            tags?: string[];
+            /** @description Contenido en Markdown. */
+            content: string;
+        };
+        /**
+         * @description Estado de una ejecución (ADR-035, punto 8): `running` mientras corre, `done` si el modelo terminó, `cut` si se alcanzó un límite del presupuesto, `provider_unavailable` si Gemini no respondió, `quota_exhausted` si Gemini respondió 429 y `failed` por cualquier otro error.
+         * @enum {string}
+         */
+        AgentRunStatus: "running" | "done" | "cut" | "provider_unavailable" | "quota_exhausted" | "failed";
+        /**
+         * @description Qué límite del presupuesto cortó la ejecución; solo con `status` `cut`.
+         * @enum {string}
+         */
+        AgentCutReason: "turns" | "tool_calls" | "input_tokens" | "output_tokens" | "time";
+        /** @description Límites de la ejecución (ADR-035, punto 4). */
+        AgentBudget: {
+            /** @description Llamadas al modelo con herramientas; el turno de cierre va aparte. */
+            maxTurns: number;
+            maxToolCalls: number;
+            maxInputTokens: number;
+            maxOutputTokens: number;
+            /** Format: int64 */
+            maxDurationMs: number;
+            maxToolResultBytes: number;
+        };
+        /** @description Consumo de la ejecución frente a su presupuesto. */
+        AgentUsage: {
+            turns: number;
+            toolCalls: number;
+            inputTokens: number;
+            outputTokens: number;
+            /** Format: int64 */
+            durationMs: number;
+        };
+        /** @description Un paso de la traza: una llamada al modelo (`kind` model) o a una herramienta (`kind` tool). Guarda resúmenes recortados, nunca el post completo ni el razonamiento interno del modelo. Todo el texto es no confiable: el admin lo muestra como texto. */
+        AgentStep: {
+            number: number;
+            /** @enum {string} */
+            kind: "model" | "tool";
+            model?: string;
+            /** @description Turno de cierre, sin herramientas. */
+            closing?: boolean;
+            /** @description Texto visible con que el modelo justificó el paso, recortado. */
+            decision?: string;
+            functionCalls?: number;
+            inputTokens?: number;
+            outputTokens?: number;
+            tool?: string;
+            /** @description Argumentos de la herramienta en JSON, recortados a 500 caracteres. */
+            args?: string;
+            /** @description Resumen del resultado (tamaño, número de resultados, slugs), recortado. */
+            result?: string;
+            resultBytes?: number;
+            /** @description El resultado se recortó antes de llegar al modelo. */
+            truncated?: boolean;
+            /** @description Por qué el orquestador no ejecutó la petición. */
+            rejected?: string;
+            error?: string;
+            /** Format: int64 */
+            durationMs: number;
+        };
+        /** @description Sugerencia validada (ADR-035, punto 3.5). `internal_link` usa `slug` y `anchorText`; `style_seo`, `before` y `after`; `cover_idea`, `subject` y `alt`. Es texto no confiable: el admin lo sanitiza al mostrarlo. */
+        AgentSuggestion: {
+            /** @enum {string} */
+            kind: "internal_link" | "style_seo" | "cover_idea";
+            reason: string;
+            slug?: string;
+            anchorText?: string;
+            before?: string;
+            after?: string;
+            subject?: string;
+            alt?: string;
+        };
+        /** @description Sugerencia del modelo que no pasó la validación, con el motivo. */
+        AgentDiscarded: {
+            suggestion: components["schemas"]["AgentSuggestion"];
+            reason: string;
+        };
+        /** @description Una ejecución sin su traza, para la lista del post. */
+        AgentRunSummary: {
+            id: string;
+            postId: string;
+            status: components["schemas"]["AgentRunStatus"];
+            cutReason?: components["schemas"]["AgentCutReason"];
+            /** @description El único modelo de la ejecución (ADR-035, punto 6). */
+            model: string;
+            budget: components["schemas"]["AgentBudget"];
+            usage: components["schemas"]["AgentUsage"];
+            suggestionCount: number;
+            /** @description Solo con `quota_exhausted`, si Gemini dijo cuándo volver a intentar. */
+            retryAfterSeconds?: number;
+            /** Format: date-time */
+            startedAt: string;
+            /**
+             * Format: date-time
+             * @description Falta mientras la ejecución está en curso.
+             */
+            finishedAt?: string;
+            /**
+             * Format: date-time
+             * @description Cuándo se borra la ejecución (30 días después de empezar).
+             */
+            expiresAt: string;
+        };
+        /** @description Una ejecución completa, con su traza y sus sugerencias. */
+        AgentRun: {
+            id: string;
+            postId: string;
+            status: components["schemas"]["AgentRunStatus"];
+            cutReason?: components["schemas"]["AgentCutReason"];
+            /** @description El único modelo de la ejecución (ADR-035, punto 6). */
+            model: string;
+            budget: components["schemas"]["AgentBudget"];
+            usage: components["schemas"]["AgentUsage"];
+            /** @description Resumen final del modelo. Texto no confiable. */
+            summary?: string;
+            steps: components["schemas"]["AgentStep"][];
+            suggestions: components["schemas"]["AgentSuggestion"][];
+            discarded: components["schemas"]["AgentDiscarded"][];
+            /** @description Solo con `quota_exhausted`, si Gemini dijo cuándo volver a intentar. */
+            retryAfterSeconds?: number;
+            /** Format: date-time */
+            startedAt: string;
+            /**
+             * Format: date-time
+             * @description Falta mientras la ejecución está en curso.
+             */
+            finishedAt?: string;
+            /**
+             * Format: date-time
+             * @description Cuándo se borra la ejecución (30 días después de empezar).
+             */
+            expiresAt: string;
+        };
+        AgentRunList: {
+            items: components["schemas"]["AgentRunSummary"][];
+        };
     };
     responses: {
         /** @description La petición no cumple el contrato. */
@@ -1100,6 +1294,15 @@ export interface components {
             headers: {
                 /** @description Solo cuando el proveedor de texto (Gemini) agotó su cuota (429) y dijo cuándo volver a intentar: segundos de espera, redondeados hacia arriba (ADR-033). Se expone a los orígenes permitidos con Access-Control-Expose-Headers. */
                 "Retry-After"?: number;
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description El agente editorial está desactivado (`detail`: "editorial agent is disabled"). Los fallos de Gemini a mitad de una ejecución no son un 503: la ejecución termina con `status` `provider_unavailable` o `quota_exhausted` (ADR-035, punto 6). */
+        AgentUnavailable: {
+            headers: {
                 [name: string]: unknown;
             };
             content: {
@@ -1839,6 +2042,105 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["UnexpectedError"];
+        };
+    };
+    listAgentRuns: {
+        parameters: {
+            query?: {
+                /** @description Número máximo de ejecuciones. */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Identificador del post. */
+                id: components["parameters"]["PostId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Ejecuciones del post. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentRunList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["AgentUnavailable"];
+            default: components["responses"]["UnexpectedError"];
+        };
+    };
+    launchAgentRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador del post. */
+                id: components["parameters"]["PostId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentDraft"];
+            };
+        };
+        responses: {
+            /** @description Ejecución terminada, con su estado, su traza y sus sugerencias. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentRun"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            413: components["responses"]["PayloadTooLarge"];
+            429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["AgentUnavailable"];
+            default: components["responses"]["UnexpectedError"];
+        };
+    };
+    getAgentRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador del post. */
+                id: components["parameters"]["PostId"];
+                /** @description Identificador de la ejecución. */
+                runId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Ejecución con su traza y sus sugerencias. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentRun"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["AgentUnavailable"];
             default: components["responses"]["UnexpectedError"];
         };
     };

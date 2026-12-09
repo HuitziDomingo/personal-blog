@@ -69,6 +69,12 @@ type RouterConfig struct {
 	// Covers implementa las portadas generadas con IA; es obligatorio, aunque
 	// estén desactivadas (ADR-026).
 	Covers Covers
+	// Agent implementa el agente editorial; es obligatorio, aunque esté
+	// desactivado (ADR-035).
+	Agent Agent
+	// AgentRunTimeout es el tiempo total de una ejecución del agente: alarga
+	// el WriteTimeout del servidor solo al lanzarlo (ADR-035, Consecuencias).
+	AgentRunTimeout time.Duration
 	// CoverPreviewTimeout es lo más que puede tardar una vista previa de
 	// portada: el timeout del asistente más el del generador de imágenes.
 	CoverPreviewTimeout time.Duration
@@ -88,8 +94,8 @@ func SetMode(mode string) {
 // LoadSpec: el validador hace panic si no puede construir su router.
 //
 // Orden de la cadena: logger → recovery → cabeceras → límite de preflight →
-// CORS/Origin → rate limit → límite de cuerpo → deadlines de las rutas de IA y
-// de la vista previa de portadas → lectura de la sesión → validador del
+// CORS/Origin → rate limit → límite de cuerpo → deadlines de las rutas de IA,
+// de la vista previa de portadas y del agente → lectura de la sesión → validador del
 // contrato → handlers.
 func NewRouter(pinger Pinger, spec *openapi3.T, cfg RouterConfig) (*gin.Engine, error) {
 	if cfg.Sessions == nil {
@@ -118,6 +124,10 @@ func NewRouter(pinger Pinger, spec *openapi3.T, cfg RouterConfig) (*gin.Engine, 
 
 	if cfg.CVs == nil {
 		return nil, errors.New("router needs cvs")
+	}
+
+	if cfg.Agent == nil {
+		return nil, errors.New("router needs an agent")
 	}
 
 	registerBodyDecoders()
@@ -158,6 +168,7 @@ func NewRouter(pinger Pinger, spec *openapi3.T, cfg RouterConfig) (*gin.Engine, 
 		limitBody(cfg.MaxBodyBytes),
 		extendWriteDeadlines(cfg.WriteDeadlines),
 		extendCoverPreviewWriteDeadline(cfg.CoverPreviewTimeout),
+		extendAgentWriteDeadline(cfg.AgentRunTimeout),
 	)
 	router.NoRoute(routeNotFound)
 	router.GET("/health", health)
@@ -175,7 +186,7 @@ func NewRouter(pinger Pinger, spec *openapi3.T, cfg RouterConfig) (*gin.Engine, 
 			AuthenticationFunc: authenticateRequest,
 		},
 	})
-	handlers := gen.NewStrictHandlerWithOptions(server{sessions: cfg.Sessions, posts: cfg.Posts, assistant: cfg.Assistant, comments: cfg.Comments, cvs: cfg.CVs, covers: cfg.Covers, rag: cfg.RAG}, nil, gen.StrictGinServerOptions{
+	handlers := gen.NewStrictHandlerWithOptions(server{sessions: cfg.Sessions, posts: cfg.Posts, assistant: cfg.Assistant, comments: cfg.Comments, cvs: cfg.CVs, covers: cfg.Covers, rag: cfg.RAG, agent: cfg.Agent}, nil, gen.StrictGinServerOptions{
 		RequestErrorHandlerFunc:  requestError,
 		HandlerErrorFunc:         handlerError,
 		ResponseErrorHandlerFunc: responseError,

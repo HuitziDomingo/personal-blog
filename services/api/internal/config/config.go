@@ -91,6 +91,12 @@ type Config struct {
 	ImagesRateLimit RateLimit
 	ImagesPerDay    int
 
+	// Agent es la configuración del agente editorial (ADR-035).
+	Agent Agent
+	// AgentRateLimit es el bucket por minuto y por usuario para lanzar el
+	// agente (ADR-035, punto 4); el tope diario es Agent.RunsPerDay.
+	AgentRateLimit RateLimit
+
 	// Opcionales: solo se usan para crear el administrador inicial.
 	InitialAdminEmail    string
 	InitialAdminPassword string
@@ -191,6 +197,11 @@ func Load() (Config, error) {
 		return Config{}, err
 	}
 
+	agent, err := loadAgent(assistant)
+	if err != nil {
+		return Config{}, err
+	}
+
 	var limits [len(rateLimitSpecs)]RateLimit
 	for i, spec := range rateLimitSpecs {
 		if limits[i], err = loadRateLimit(spec); err != nil {
@@ -208,6 +219,8 @@ func Load() (Config, error) {
 		AssistantRateLimit:   limits[5],
 		ImagesRateLimit:      limits[6],
 		ImagesPerDay:         imagesPerDay,
+		Agent:                agent,
+		AgentRateLimit:       limits[7],
 		Assistant:            assistant,
 		RAG:                  rag,
 		Comments:             comments,
@@ -351,8 +364,9 @@ type rateLimitSpec struct {
 
 // rateLimitSpecs son los valores por defecto de ADR-010 (global, login y
 // refresh), de ADR-016 (preflight y usuario autenticado), de ADR-021
-// (asistente) y de ADR-026 (vistas previas de portada, por minuto; el límite
-// por día es RATE_LIMIT_IMAGES_PER_DAY).
+// (asistente), de ADR-026 (vistas previas de portada, por minuto; el límite
+// por día es RATE_LIMIT_IMAGES_PER_DAY) y de ADR-035 (agente editorial, por
+// minuto; el límite por día es RATE_LIMIT_AGENT_PER_DAY).
 var rateLimitSpecs = [...]rateLimitSpec{
 	{name: "GLOBAL", defaults: RateLimit{PerMinute: 60, Burst: 20}},
 	{name: "LOGIN", defaults: RateLimit{PerMinute: 5, Burst: 5}},
@@ -361,6 +375,7 @@ var rateLimitSpecs = [...]rateLimitSpec{
 	{name: "USER", defaults: RateLimit{PerMinute: 300, Burst: 100}},
 	{name: "ASSISTANT", defaults: RateLimit{PerMinute: 5, Burst: 5}},
 	{name: "IMAGES", defaults: RateLimit{PerMinute: 2, Burst: 2}},
+	{name: "AGENT", defaults: RateLimit{PerMinute: 2, Burst: 2}},
 }
 
 func loadRateLimit(spec rateLimitSpec) (RateLimit, error) {

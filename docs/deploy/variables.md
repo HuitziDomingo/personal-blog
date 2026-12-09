@@ -36,6 +36,8 @@ Las obligatorias que faltan se nombran todas juntas al arrancar (`missing requir
 | `RATE_LIMIT_ASSISTANT_PER_MINUTE`, `RATE_LIMIT_ASSISTANT_BURST` | Límite del asistente de escritura (ADR-021). | No (5/min, 5) | Defecto |
 | `RATE_LIMIT_IMAGES_PER_MINUTE`, `RATE_LIMIT_IMAGES_BURST` | Límite de generación de portadas (ADR-026). | No (2/min, 2) | Defecto |
 | `RATE_LIMIT_IMAGES_PER_DAY` | Tope diario de portadas generadas por usuario. | No (20) | Defecto |
+| `RATE_LIMIT_AGENT_PER_MINUTE`, `RATE_LIMIT_AGENT_BURST` | Límite para lanzar el agente editorial (ADR-035). | No (2/min, 2) | Defecto |
+| `RATE_LIMIT_AGENT_PER_DAY` | Tope diario de ejecuciones del agente por usuario. | No (20) | Defecto |
 | `RATE_LIMIT_CV_UPLOADS_MAX`, `RATE_LIMIT_CV_UPLOADS_WINDOW_MINUTES` | Subidas del CV por usuario en la ventana (ADR-028). | No (10 cada 60 min) | Defecto |
 | `ASSISTANT_ENABLED` | Enciende el asistente de escritura del admin. | No (`false`) | Archivo (`true`, ADR-025 punto 10) |
 | `GEMINI_API_KEY` | Clave de Gemini, de un proyecto sin facturación (ADR-021). | Con el asistente, la moderación o el RAG | SM `gemini-api-key` |
@@ -58,6 +60,12 @@ Las obligatorias que faltan se nombran todas juntas al arrancar (`missing requir
 | `RAG_TIMEOUT_SECONDS` | Tope de la búsqueda de contexto. | No (10) | Defecto |
 | `RAG_INDEX_TIMEOUT_SECONDS` | Tope de indexar un post al publicarlo. | No (30) | Defecto |
 | `RAG_REINDEX_TIMEOUT_SECONDS` | Tope del reindexado completo. | No (120) | Defecto |
+| `AGENT_ENABLED` | Enciende el agente editorial del admin (ADR-035). Necesita el asistente. | No (`false`) | Archivo (`false` hasta BLOG-200) |
+| `AGENT_MAX_TURNS` | Llamadas al modelo con herramientas por ejecución, sin el cierre. | No (8) | Defecto |
+| `AGENT_MAX_TOOL_CALLS` | Llamadas a herramientas por ejecución. | No (12) | Defecto |
+| `AGENT_MAX_INPUT_TOKENS`, `AGENT_MAX_OUTPUT_TOKENS` | Tokens de entrada y de salida acumulados por ejecución. | No (120 000 y 16 000) | Defecto |
+| `AGENT_TIMEOUT_SECONDS` | Tiempo total de una ejecución; alarga el `WriteTimeout` de su ruta. | No (120) | Defecto |
+| `AGENT_MAX_TOOL_RESULT_BYTES` | Tamaño máximo del resultado de una herramienta. | No (8192) | Defecto |
 | `FILES_STORE` | Almacén de portadas y CV: vacío (subir responde 503), `local` (desarrollo) o `gcs`. | No | Archivo (`gcs`) |
 | `FILES_GCS_BUCKET` | Bucket público de portadas (`covers/`) y CV (`cv/`). | Con `FILES_STORE=gcs` | GitHub `FILES_GCS_BUCKET` |
 | `FILES_GCS_PUBLIC_URL` | Origen público del bucket, `https`. | No (`https://storage.googleapis.com`) | Defecto |

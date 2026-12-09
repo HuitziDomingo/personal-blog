@@ -19,6 +19,7 @@ type server struct {
 	cvs       CVs
 	covers    Covers
 	rag       RAG
+	agent     Agent
 }
 
 var _ gen.StrictServerInterface = server{}

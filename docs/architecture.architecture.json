@@ -10,7 +10,7 @@
       "url": "https://github.com/HuitziDomingo/personal-blog.git",
       "provider": "github",
       "link_mode": "web",
-      "revision": "f4584a72fab45cd8b25ac1984c95943c7bb49503"
+      "revision": "39957f512d6e55d38759d4fc2e06079e9d7696ae"
     }
   },
   "components": [
@@ -28,7 +28,10 @@
     { "id": "admin", "type": "frontend", "label": "apps/admin", "sublabel": "Angular · Spartan", "pos": [240, 360], "size": [140, 64],
       "sources": [{ "path": "apps/admin/src/app/core/http/credentials.interceptor.ts", "line": 1, "end_line": 17, "label": "cookies" }] },
     { "id": "handler", "type": "backend", "label": "handler", "sublabel": "Gin · oapi-codegen", "pos": [500, 200], "size": [150, 64],
-      "sources": [{ "path": "services/api/internal/handler/router.go", "line": 84, "end_line": 168 }] },
+      "sources": [
+        { "path": "services/api/internal/handler/router.go", "line": 100, "end_line": 198 },
+        { "path": "services/api/internal/handler/agent.go", "line": 33, "end_line": 53, "label": "lanzar el agente" }
+      ] },
     { "id": "mcp", "type": "backend", "label": "cmd/mcp", "sublabel": "MCP stdio · solo lectura", "pos": [760, 40], "size": [150, 64],
       "sources": [
         { "path": "services/api/cmd/mcp/main.go", "line": 39, "end_line": 64 },
@@ -37,13 +40,14 @@
     { "id": "agent", "type": "backend", "label": "internal/agent", "sublabel": "agente editorial · tool calling", "pos": [1180, 200], "size": [150, 64],
       "sources": [
         { "path": "services/api/internal/agent/agent.go", "line": 147, "end_line": 198, "label": "Run" },
-        { "path": "services/api/internal/agent/ports.go", "line": 65, "end_line": 73, "label": "Recorder (traza)" },
-        { "path": "services/api/internal/agent/mcp.go", "line": 26, "end_line": 43, "label": "cliente MCP en memoria" }
+        { "path": "services/api/internal/agent/mcp.go", "line": 26, "end_line": 43, "label": "cliente MCP en memoria" },
+        { "path": "services/api/cmd/api/agent.go", "line": 33, "end_line": 94, "label": "cableado (AGENT_ENABLED)" }
       ] },
     { "id": "service", "type": "backend", "label": "service", "sublabel": "casos de uso", "pos": [760, 200], "size": [150, 64],
       "sources": [
-        { "path": "services/api/cmd/api/main.go", "line": 101, "end_line": 143 },
-        { "path": "services/api/internal/service/comment.go", "line": 84 }
+        { "path": "services/api/cmd/api/main.go", "line": 101, "end_line": 188 },
+        { "path": "services/api/internal/service/comment.go", "line": 84 },
+        { "path": "services/api/internal/service/agent.go", "line": 82, "end_line": 108, "label": "lanza el agente (AgentRunner)" }
       ] },
     { "id": "domain", "type": "backend", "label": "domain", "sublabel": "entidades · puertos", "pos": [1000, 40], "size": [150, 64],
       "sources": [
@@ -98,6 +102,7 @@
     { "id": "admin-api", "from": "admin", "to": "handler", "label": "cookies", "variant": "security" },
     { "id": "handler-service", "from": "handler", "to": "service", "label": "casos de uso", "variant": "emphasis" },
     { "id": "mcp-service", "from": "mcp", "to": "service", "label": "lee posts · relacionados · idea de portada" },
+    { "id": "service-agent", "from": "service", "to": "agent", "label": "lanza" },
     { "id": "agent-mcp", "from": "agent", "to": "mcp", "label": "tools/list · tools/call en memoria" },
     { "id": "agent-gemini", "from": "agent", "to": "gemini_adapter", "label": "tool calling", "variant": "dashed" },
     { "id": "agent-repository", "from": "agent", "to": "repository", "label": "traza paso a paso (Recorder)", "variant": "dashed" },

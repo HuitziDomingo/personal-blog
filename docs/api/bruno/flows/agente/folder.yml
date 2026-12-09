@@ -1,0 +1,17 @@
+info:
+  name: agente
+  type: folder
+
+request:
+  auth: inherit
+
+docs:
+  content: |-
+    Agente editorial (ADR-035) con la configuración por defecto,
+    AGENT_ENABLED=false: lanzar, listar y leer una ejecución responden 503 y
+    nada llega a Gemini; lanzar desde un Origin ajeno responde 403 antes. Con
+    el agente encendido, este flujo falla a propósito en vez de gastar la
+    cuota. Lanzar gasta un token del bucket del agente (2 por minuto y 20 por
+    día por defecto). Crea un borrador y lo archiva al final. Pide adminEmail
+    y adminPassword, variables secretas del environment local.
+  type: text/markdown

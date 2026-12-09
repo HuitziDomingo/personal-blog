@@ -1,0 +1,333 @@
+info:
+  name: Lista las últimas ejecuciones del agente sobre un post
+  type: http
+  seq: 2
+  tags:
+    - admin-agent
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/v1/admin/posts/:id/agent-runs"
+  headers:
+    - name: access_token
+      value: "{{apiKey}}"
+      description: Token de acceso JWT, en cookie HttpOnly (ADR-005).
+  params:
+    - name: id
+      value: ""
+      type: path
+      description: Identificador del post.
+    - name: limit
+      value: "10"
+      type: query
+      description: Número máximo de ejecuciones.
+  auth:
+    type: apikey
+    key: access_token
+    value: "{{apiKey}}"
+    placement: header
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+examples:
+  - name: 200 Response
+    description: Ejecuciones del post.
+    request:
+      url: "{{baseUrl}}/api/v1/admin/posts/:id/agent-runs"
+      method: GET
+      headers:
+        - name: access_token
+          value: "{{apiKey}}"
+          description: Token de acceso JWT, en cookie HttpOnly (ADR-005).
+      params:
+        - name: id
+          value: ""
+          type: path
+          description: Identificador del post.
+        - name: limit
+          value: "10"
+          type: query
+          description: Número máximo de ejecuciones.
+    response:
+      status: 200
+      statusText: OK
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: |-
+          {
+            "items": [
+              {
+                "id": "",
+                "postId": "",
+                "status": "running",
+                "cutReason": "turns",
+                "model": "",
+                "budget": {
+                  "maxTurns": 0,
+                  "maxToolCalls": 0,
+                  "maxInputTokens": 0,
+                  "maxOutputTokens": 0,
+                  "maxDurationMs": 0,
+                  "maxToolResultBytes": 0
+                },
+                "usage": {
+                  "turns": 0,
+                  "toolCalls": 0,
+                  "inputTokens": 0,
+                  "outputTokens": 0,
+                  "durationMs": 0
+                },
+                "suggestionCount": 0,
+                "retryAfterSeconds": 0,
+                "startedAt": "",
+                "finishedAt": "",
+                "expiresAt": ""
+              }
+            ]
+          }
+  - name: 400 Response
+    description: La petición no cumple el contrato.
+    request:
+      url: "{{baseUrl}}/api/v1/admin/posts/:id/agent-runs"
+      method: GET
+      headers:
+        - name: access_token
+          value: "{{apiKey}}"
+          description: Token de acceso JWT, en cookie HttpOnly (ADR-005).
+      params:
+        - name: id
+          value: ""
+          type: path
+          description: Identificador del post.
+        - name: limit
+          value: "10"
+          type: query
+          description: Número máximo de ejecuciones.
+    response:
+      status: 400
+      statusText: Bad Request
+      headers:
+        - name: Content-Type
+          value: application/problem+json
+      body:
+        type: json
+        data: |-
+          {
+            "type": "",
+            "title": "",
+            "status": 0,
+            "detail": "",
+            "instance": ""
+          }
+  - name: 401 Response
+    description: Faltan credenciales o no son válidas.
+    request:
+      url: "{{baseUrl}}/api/v1/admin/posts/:id/agent-runs"
+      method: GET
+      headers:
+        - name: access_token
+          value: "{{apiKey}}"
+          description: Token de acceso JWT, en cookie HttpOnly (ADR-005).
+      params:
+        - name: id
+          value: ""
+          type: path
+          description: Identificador del post.
+        - name: limit
+          value: "10"
+          type: query
+          description: Número máximo de ejecuciones.
+    response:
+      status: 401
+      statusText: Unauthorized
+      headers:
+        - name: Content-Type
+          value: application/problem+json
+      body:
+        type: json
+        data: |-
+          {
+            "type": "",
+            "title": "",
+            "status": 0,
+            "detail": "",
+            "instance": ""
+          }
+  - name: 403 Response
+    description: Las credenciales no dan permiso, o el Origin está fuera de la allowlist.
+    request:
+      url: "{{baseUrl}}/api/v1/admin/posts/:id/agent-runs"
+      method: GET
+      headers:
+        - name: access_token
+          value: "{{apiKey}}"
+          description: Token de acceso JWT, en cookie HttpOnly (ADR-005).
+      params:
+        - name: id
+          value: ""
+          type: path
+          description: Identificador del post.
+        - name: limit
+          value: "10"
+          type: query
+          description: Número máximo de ejecuciones.
+    response:
+      status: 403
+      statusText: Forbidden
+      headers:
+        - name: Content-Type
+          value: application/problem+json
+      body:
+        type: json
+        data: |-
+          {
+            "type": "",
+            "title": "",
+            "status": 0,
+            "detail": "",
+            "instance": ""
+          }
+  - name: 404 Response
+    description: El recurso no existe.
+    request:
+      url: "{{baseUrl}}/api/v1/admin/posts/:id/agent-runs"
+      method: GET
+      headers:
+        - name: access_token
+          value: "{{apiKey}}"
+          description: Token de acceso JWT, en cookie HttpOnly (ADR-005).
+      params:
+        - name: id
+          value: ""
+          type: path
+          description: Identificador del post.
+        - name: limit
+          value: "10"
+          type: query
+          description: Número máximo de ejecuciones.
+    response:
+      status: 404
+      statusText: Not Found
+      headers:
+        - name: Content-Type
+          value: application/problem+json
+      body:
+        type: json
+        data: |-
+          {
+            "type": "",
+            "title": "",
+            "status": 0,
+            "detail": "",
+            "instance": ""
+          }
+  - name: 429 Response
+    description: Se superó el límite de peticiones de la IP, o el de logins fallidos del email.
+    request:
+      url: "{{baseUrl}}/api/v1/admin/posts/:id/agent-runs"
+      method: GET
+      headers:
+        - name: access_token
+          value: "{{apiKey}}"
+          description: Token de acceso JWT, en cookie HttpOnly (ADR-005).
+      params:
+        - name: id
+          value: ""
+          type: path
+          description: Identificador del post.
+        - name: limit
+          value: "10"
+          type: query
+          description: Número máximo de ejecuciones.
+    response:
+      status: 429
+      statusText: Too Many Requests
+      headers:
+        - name: Content-Type
+          value: application/problem+json
+      body:
+        type: json
+        data: |-
+          {
+            "type": "",
+            "title": "",
+            "status": 0,
+            "detail": "",
+            "instance": ""
+          }
+  - name: 503 Response
+    description: 'El agente editorial está desactivado (`detail`: "editorial agent is disabled"). Los fallos de Gemini a mitad de una ejecución no son un 503: la ejecución termina con `status` `provider_unavailable` o `quota_exhausted` (ADR-035, punto 6).'
+    request:
+      url: "{{baseUrl}}/api/v1/admin/posts/:id/agent-runs"
+      method: GET
+      headers:
+        - name: access_token
+          value: "{{apiKey}}"
+          description: Token de acceso JWT, en cookie HttpOnly (ADR-005).
+      params:
+        - name: id
+          value: ""
+          type: path
+          description: Identificador del post.
+        - name: limit
+          value: "10"
+          type: query
+          description: Número máximo de ejecuciones.
+    response:
+      status: 503
+      statusText: Service Unavailable
+      headers:
+        - name: Content-Type
+          value: application/problem+json
+      body:
+        type: json
+        data: |-
+          {
+            "type": "",
+            "title": "",
+            "status": 0,
+            "detail": "",
+            "instance": ""
+          }
+  - name: default Response
+    description: Error inesperado.
+    request:
+      url: "{{baseUrl}}/api/v1/admin/posts/:id/agent-runs"
+      method: GET
+      headers:
+        - name: access_token
+          value: "{{apiKey}}"
+          description: Token de acceso JWT, en cookie HttpOnly (ADR-005).
+      params:
+        - name: id
+          value: ""
+          type: path
+          description: Identificador del post.
+        - name: limit
+          value: "10"
+          type: query
+          description: Número máximo de ejecuciones.
+    response:
+      headers:
+        - name: Content-Type
+          value: application/problem+json
+      body:
+        type: json
+        data: |-
+          {
+            "type": "",
+            "title": "",
+            "status": 0,
+            "detail": "",
+            "instance": ""
+          }
+
+docs: De la más nueva a la más vieja, sin los pasos de la traza (para eso, getAgentRun). Solo las de los últimos 30 días (ADR-035, punto 8).

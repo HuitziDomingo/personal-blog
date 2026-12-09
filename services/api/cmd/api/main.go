@@ -101,8 +101,9 @@ func run(logger *slog.Logger) error {
 	}
 
 	postRepository := mongodb.NewPostRepository(client)
+	chunks := mongodb.NewChunkRepository(client)
 
-	rag, err := newRAG(ctx, cfg.RAG, postRepository, mongodb.NewChunkRepository(client), assistant, logger)
+	rag, err := newRAG(ctx, cfg.RAG, postRepository, chunks, assistant, logger)
 	if err != nil {
 		return errors.Join(err, client.Disconnect(ctx))
 	}
@@ -129,6 +130,18 @@ func run(logger *slog.Logger) error {
 		return errors.Join(err, client.Disconnect(ctx))
 	}
 
+	agents, closeAgent, err := newAgent(ctx, cfg, agentDeps{
+		client: client, posts: posts, postRepo: postRepository, chunks: chunks, assistant: assistant, logger: logger,
+	})
+	if err != nil {
+		return errors.Join(err, client.Disconnect(ctx))
+	}
+	defer func() {
+		if err := closeAgent(); err != nil {
+			slog.Warn("close editorial agent failed", "error", err)
+		}
+	}()
+
 	routerConfig := handler.RouterConfig{
 		AllowedOrigins: cfg.AllowedOrigins,
 		MaxBodyBytes:   cfg.MaxBodyBytes,
@@ -141,6 +154,10 @@ func run(logger *slog.Logger) error {
 		Covers:         covers,
 		Media:          media,
 		RAG:            rag,
+		Agent:          agents,
+		// La ejecución del agente responde cuando termina (ADR-035,
+		// Consecuencias): su ruta tiene su propio WriteTimeout.
+		AgentRunTimeout: agentWriteTimeout(cfg.Agent),
 		WriteDeadlines: handler.WriteDeadlines{
 			// «Mejorar con contexto» genera el embedding de la consulta y
 			// después llama al asistente.
@@ -164,6 +181,8 @@ func run(logger *slog.Logger) error {
 			AccountChanges: handler.WindowLimit{Max: service.MaxAccountChanges, Window: service.AccountChangesWindow},
 			Images:         handler.RateLimit(cfg.ImagesRateLimit),
 			ImagesDaily:    handler.WindowLimit{Max: cfg.ImagesPerDay, Window: 24 * time.Hour},
+			Agent:          handler.RateLimit(cfg.AgentRateLimit),
+			AgentDaily:     handler.WindowLimit{Max: cfg.Agent.RunsPerDay, Window: 24 * time.Hour},
 		},
 	}
 
