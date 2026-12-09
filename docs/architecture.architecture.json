@@ -10,7 +10,7 @@
       "url": "https://github.com/HuitziDomingo/personal-blog.git",
       "provider": "github",
       "link_mode": "web",
-      "revision": "e4d61ca6fe68f6625e41d8e659878755847c9396"
+      "revision": "f4584a72fab45cd8b25ac1984c95943c7bb49503"
     }
   },
   "components": [
@@ -55,7 +55,7 @@
       "sources": [
         { "path": "services/api/internal/repository/mongodb/client.go", "line": 27, "end_line": 30 },
         { "path": "services/api/internal/repository/mongodb/comment_repository.go", "line": 123 },
-        { "path": "services/api/internal/repository/mongodb/agent_run_repository.go", "line": 422, "end_line": 428, "label": "agent_runs · TTL 30 días" }
+        { "path": "services/api/internal/repository/mongodb/agent_run_repository.go", "line": 422, "end_line": 427, "label": "agent_runs · TTL 30 días" }
       ] },
     { "id": "gemini_adapter", "type": "backend", "label": "assistant/gemini", "sublabel": "asistente · moderación · embeddings", "pos": [760, 380], "size": [150, 64],
       "sources": [
