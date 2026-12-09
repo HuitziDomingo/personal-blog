@@ -65,7 +65,8 @@ No inventes comandos. Cuando exista uno real, sustituye su TODO.
 - Si un PR agrega o cambia un comando, actualiza `docs/development.md` en el mismo PR.
 - Si un PR cambia algo que README.md describe (estructura, estado, cómo empezar), actualízalo en el mismo PR.
 - Si un PR cambia la arquitectura (un componente, un adaptador o una dependencia entre partes), actualiza `docs/architecture.architecture.json` y corre `make docs-architecture` en el mismo PR.
-- Merge solo con CI verde; el check obligatorio es `ci`. El merge lo hace León, no Claude:
+- Merge solo con CI verde; el check obligatorio es `ci`. El merge lo hace León, no Claude.
+- Los PR [ALTO] nunca se mergean sin el OK explícito de León para ese PR. «Avísame cuando esté en verde» o pedir un rebase no es ese OK: deja el PR en verde, avisa y detente. Si dudas, pregunta. León mergea:
 
   ```sh
   gh pr checks --watch && gh pr merge --squash --delete-branch
@@ -123,7 +124,7 @@ Ver [ADR-003](docs/adr/003-estrategia-global-de-testing.md), [ADR-006](docs/adr/
 - Secciones: Contexto, Alternativas consideradas, Decisión y Consecuencias.
 - ADR para decisiones difíciles de revertir, que afectan a varias partes del sistema o con implicaciones de seguridad. Los detalles de implementación que se revierten fácilmente se documentan en el PR y en docs/. Si dudas, pregunta.
 - Los ADRs aprobados en main son inmutables. Solo se edita la línea Estado. Las correcciones van en un ADR nuevo que indica a cuál reemplaza, y el anterior se marca como reemplazado.
-- Si una tarea contradice un ADR, detente y pregunta a León.
+- Ante una contradicción con un ADR aceptado, detente y pregunta a León antes de seguir. Vale también si aparece al implementar o probar (por ejemplo, el proveedor rechaza lo que el ADR decide): no elijas una alternativa ni la entregues en un PR. Los agentes que lances siguen la misma regla y te la reportan sin resolverla.
 
 ## Backlog
 
