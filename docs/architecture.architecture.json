@@ -10,7 +10,7 @@
       "url": "https://github.com/HuitziDomingo/personal-blog.git",
       "provider": "github",
       "link_mode": "web",
-      "revision": "e7e87a24f6641a2b5c5ed0439e4fb8d15116af1e"
+      "revision": "e4d61ca6fe68f6625e41d8e659878755847c9396"
     }
   },
   "components": [
@@ -33,6 +33,11 @@
       "sources": [
         { "path": "services/api/cmd/mcp/main.go", "line": 39, "end_line": 64 },
         { "path": "services/api/internal/mcp/server.go", "line": 148, "end_line": 201 }
+      ] },
+    { "id": "agent", "type": "backend", "label": "internal/agent", "sublabel": "agente editorial · tool calling", "pos": [1180, 200], "size": [150, 64],
+      "sources": [
+        { "path": "services/api/internal/agent/agent.go", "line": 116, "end_line": 150, "label": "Run" },
+        { "path": "services/api/internal/agent/mcp.go", "line": 26, "end_line": 43, "label": "cliente MCP en memoria" }
       ] },
     { "id": "service", "type": "backend", "label": "service", "sublabel": "casos de uso", "pos": [760, 200], "size": [150, 64],
       "sources": [
@@ -79,7 +84,7 @@
       "sources": [{ "path": "services/api/internal/assistant/gemini/gemini.go", "line": 172, "end_line": 180 }] }
   ],
   "boundaries": [
-    { "kind": "region", "label": "services/api (Go, hexagonal)", "wraps": ["handler", "mcp", "service", "domain", "repository", "gemini_adapter", "files_adapter", "images_adapter"] }
+    { "kind": "region", "label": "services/api (Go, hexagonal)", "wraps": ["handler", "agent", "mcp", "service", "domain", "repository", "gemini_adapter", "files_adapter", "images_adapter"] }
   ],
   "connections": [
     { "id": "lector-web", "from": "lector", "to": "web", "label": "HTTPS" },
@@ -91,6 +96,8 @@
     { "id": "admin-api", "from": "admin", "to": "handler", "label": "cookies", "variant": "security" },
     { "id": "handler-service", "from": "handler", "to": "service", "label": "casos de uso", "variant": "emphasis" },
     { "id": "mcp-service", "from": "mcp", "to": "service", "label": "lee posts · relacionados · idea de portada" },
+    { "id": "agent-mcp", "from": "agent", "to": "mcp", "label": "tools/list · tools/call en memoria" },
+    { "id": "agent-gemini", "from": "agent", "to": "gemini_adapter", "label": "tool calling", "variant": "dashed" },
     { "id": "service-domain", "from": "service", "to": "domain", "label": "puertos", "variant": "dashed" },
     { "id": "service-repository", "from": "service", "to": "repository", "label": "persiste", "variant": "emphasis" },
     { "id": "repository-domain", "from": "repository", "to": "domain", "label": "implementa", "variant": "dashed" },
@@ -105,7 +112,7 @@
   ],
   "cards": [
     { "dot": "cyan", "title": "Frontends", "items": ["web lee la API en el servidor con ISR", "admin usa cookies de sesión (ADR-012)", "el formulario de comentarios envía desde el navegador (#105)"] },
-    { "dot": "emerald", "title": "API hexagonal", "items": ["handler → service → domain ← repository", "handler/gen se genera del contrato OpenAPI", "MCP por stdio, sin red y solo lectura"] },
+    { "dot": "emerald", "title": "API hexagonal", "items": ["handler → service → domain ← repository", "handler/gen se genera del contrato OpenAPI", "MCP por stdio, sin red y solo lectura", "agente editorial: MCP en memoria, presupuesto y turno de cierre (ADR-035)"] },
     { "dot": "rose", "title": "IA", "items": ["Gemini solo sugiere: el autor decide", "moderación y asistente apagados por defecto", "timeout y sin reintentos", "RAG: búsqueda coseno en memoria sobre post_chunks (ADR-027)"] }
   ]
 }
