@@ -59,6 +59,7 @@ No inventes comandos. Cuando exista uno real, sustituye su TODO.
 ## Flujo
 
 - Una rama por PR, creada desde `main`.
+- PRs apilados (la base de uno es la rama de otro): antes de que León mergee el de abajo, cambia la base del de arriba a `main` con `gh pr edit N --base main`. El merge borra la rama base, y GitHub cierra el PR de arriba sin dejar reabrirlo.
 - PRs chicos.
 - Conventional Commits con scope: `api`, `web`, `admin` o `docs`.
 - Responde a León en español; los mensajes de commit siguen en inglés con Conventional Commits.
@@ -144,6 +145,7 @@ Ubicación: [docs/roadmap.md](docs/roadmap.md).
 
 - No toques GCP, Vercel, Atlas, DNS, secretos ni producción.
 - Nada de credenciales en el código.
+- No cargues `.env`, ni en una subshell. Si el E2E u otro comando necesita sus variables, pide a León que lo corra.
 - Nunca mates procesos por patrón (`pkill -f`, `killall`). Detén solo los procesos que tú iniciaste, por el PID que guardaste al arrancarlos.
 
 ## Modo aprendizaje Go
