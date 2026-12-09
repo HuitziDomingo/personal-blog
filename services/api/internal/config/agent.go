@@ -18,6 +18,9 @@ const (
 	// defaultAgentRunsPerDay es el tope diario por usuario (ADR-035, punto
 	// 4); el de por minuto es RATE_LIMIT_AGENT_PER_MINUTE.
 	defaultAgentRunsPerDay = 20
+	// maxAgentRunsPerDay es domain.MaxAgentRunsPerDay: el conteo del tope
+	// diario lee como mucho esa cantidad de ejecuciones.
+	maxAgentRunsPerDay = 100
 )
 
 // Agent es la configuración del agente editorial (ADR-035).
@@ -77,6 +80,10 @@ func loadAgent(assistant Assistant) (Agent, error) {
 		Timeout:            time.Duration(values[4]) * time.Second,
 		MaxToolResultBytes: values[5],
 		RunsPerDay:         values[6],
+	}
+
+	if agent.RunsPerDay > maxAgentRunsPerDay {
+		return Agent{}, fmt.Errorf("RATE_LIMIT_AGENT_PER_DAY must be at most %d, got %d", maxAgentRunsPerDay, agent.RunsPerDay)
 	}
 
 	if enabled && !assistant.Enabled {

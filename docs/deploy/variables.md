@@ -37,7 +37,7 @@ Las obligatorias que faltan se nombran todas juntas al arrancar (`missing requir
 | `RATE_LIMIT_IMAGES_PER_MINUTE`, `RATE_LIMIT_IMAGES_BURST` | Límite de generación de portadas (ADR-026). | No (2/min, 2) | Defecto |
 | `RATE_LIMIT_IMAGES_PER_DAY` | Tope diario de portadas generadas por usuario. | No (20) | Defecto |
 | `RATE_LIMIT_AGENT_PER_MINUTE`, `RATE_LIMIT_AGENT_BURST` | Límite para lanzar el agente editorial (ADR-035). | No (2/min, 2) | Defecto |
-| `RATE_LIMIT_AGENT_PER_DAY` | Tope diario de ejecuciones del agente por usuario. | No (20) | Defecto |
+| `RATE_LIMIT_AGENT_PER_DAY` | Tope de ejecuciones del agente por usuario en las últimas 24 h, contado en `agent_runs` (vale para todas las instancias). Como mucho 100. | No (20) | Defecto |
 | `RATE_LIMIT_CV_UPLOADS_MAX`, `RATE_LIMIT_CV_UPLOADS_WINDOW_MINUTES` | Subidas del CV por usuario en la ventana (ADR-028). | No (10 cada 60 min) | Defecto |
 | `ASSISTANT_ENABLED` | Enciende el asistente de escritura del admin. | No (`false`) | Archivo (`true`, ADR-025 punto 10) |
 | `GEMINI_API_KEY` | Clave de Gemini, de un proyecto sin facturación (ADR-021). | Con el asistente, la moderación o el RAG | SM `gemini-api-key` |

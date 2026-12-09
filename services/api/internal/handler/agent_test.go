@@ -415,8 +415,9 @@ func TestNewRouterRequiresAnAgent(t *testing.T) {
 	require.EqualError(t, err, "router needs an agent")
 }
 
-// Lanzar el agente tiene sus propios buckets por usuario (ADR-035, punto 4):
-// 2 por minuto y 20 por día por defecto. Leer las ejecuciones no los gasta.
+// Lanzar el agente tiene su propio límite por usuario (ADR-035, punto 4): 2
+// por minuto en memoria y 20 por día contados en agent_runs. Leer las
+// ejecuciones no los gasta.
 func TestLaunchAgentRunHasItsOwnBuckets(t *testing.T) {
 	t.Run("por minuto", func(t *testing.T) {
 		agent := &fakeAgent{run: doneAgentRun()}
@@ -442,21 +443,16 @@ func TestLaunchAgentRunHasItsOwnBuckets(t *testing.T) {
 			"and the agent does not spend the cover bucket")
 	})
 
+	// El tope diario lo cuenta el service en agent_runs; el handler solo
+	// traduce su error a 429 con Retry-After.
 	t.Run("por día", func(t *testing.T) {
-		agent := &fakeAgent{run: doneAgentRun()}
-		cfg := testRouterConfig()
-		cfg.Agent = agent
-		cfg.RateLimits.AgentDaily = WindowLimit{Max: 3, Window: 24 * time.Hour}
-		router := newTestRouterWith(t, cfg)
+		agent := &fakeAgent{err: fmt.Errorf("launch agent run: %w", &domain.AgentDailyLimitError{RetryAfter: 90*time.Minute + 500*time.Millisecond})}
 
-		for range 3 {
-			assert.Equal(t, http.StatusCreated, send(router, http.MethodPost, agentRunsPath, agentDraftBody, adminSession()).Code)
-		}
+		response := send(agentRouter(t, agent), http.MethodPost, agentRunsPath, agentDraftBody, adminSession())
 
-		response := send(router, http.MethodPost, agentRunsPath, agentDraftBody, adminSession())
-		requireProblem(t, response, http.StatusTooManyRequests)
-		assert.Equal(t, "28800", response.Header().Get("Retry-After"), "one token every 8 hours")
-		assert.Len(t, agent.launches, 3)
+		problem := requireProblem(t, response, http.StatusTooManyRequests)
+		assert.Equal(t, "rate limit exceeded", deref(problem.Detail))
+		assert.Equal(t, "5401", response.Header().Get("Retry-After"), "rounded up to whole seconds")
 	})
 
 	t.Run("por usuario", func(t *testing.T) {

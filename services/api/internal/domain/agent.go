@@ -27,7 +27,31 @@ var (
 	// (AGENT_ENABLED no es true): sus endpoints responden 503 sin tocar el
 	// proveedor ni la base.
 	ErrAgentDisabled = errors.New("editorial agent is disabled")
+
+	// ErrAgentDailyLimit indica que el usuario ya lanzó el tope de
+	// ejecuciones de las últimas 24 h (ADR-035, punto 4). Viaja en un
+	// AgentDailyLimitError, que dice cuándo se libera la siguiente.
+	ErrAgentDailyLimit = errors.New("daily agent run limit reached")
 )
+
+// AgentDailyWindow es la ventana del tope diario: se cuentan las ejecuciones
+// del usuario que empezaron en las últimas 24 h.
+const AgentDailyWindow = 24 * time.Hour
+
+// MaxAgentRunsPerDay es el tope diario más alto que acepta la configuración:
+// el conteo lee como mucho esa cantidad de inicios.
+const MaxAgentRunsPerDay = 100
+
+// AgentDailyLimitError es un ErrAgentDailyLimit con la espera hasta que la
+// ejecución más vieja de la ventana salga de ella. La API la devuelve en la
+// cabecera Retry-After.
+type AgentDailyLimitError struct {
+	RetryAfter time.Duration
+}
+
+func (e *AgentDailyLimitError) Error() string { return ErrAgentDailyLimit.Error() }
+
+func (e *AgentDailyLimitError) Unwrap() error { return ErrAgentDailyLimit }
 
 // AgentRunStatus es el estado de una ejecución del agente editorial
 // (ADR-035, punto 8).
@@ -209,4 +233,8 @@ type AgentRunRepository interface {
 	// ListByPost devuelve las últimas ejecuciones de un post, de la más
 	// nueva a la más vieja, sin los pasos de la traza.
 	ListByPost(ctx context.Context, postID string, limit int) ([]*AgentRun, error)
+	// StartedByUserSince devuelve cuándo empezaron las ejecuciones del
+	// usuario desde since, de la más vieja a la más nueva, hasta limit. Sirve
+	// al tope diario: cuenta todas, terminen como terminen.
+	StartedByUserSince(ctx context.Context, userID string, since time.Time, limit int) ([]time.Time, error)
 }
