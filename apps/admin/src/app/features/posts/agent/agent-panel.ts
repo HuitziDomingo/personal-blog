@@ -9,6 +9,7 @@ import {
   inject,
   Injector,
   input,
+  output,
   signal,
   untracked,
   viewChild,
@@ -32,6 +33,7 @@ import {
   usageLine,
 } from './agent-display';
 import { splitList } from '../post-form';
+import { AgentCoverIdea, AgentEdit, AgentFields } from './agent-apply';
 import { AgentRunView } from './agent-run-view';
 
 /** Máximo de `content` en AgentDraft (openapi.yaml), en caracteres. */
@@ -51,7 +53,8 @@ type Availability = 'idle' | 'loading' | 'enabled' | 'disabled' | 'error';
  * agente sobre lo que hay en el formulario, aunque no esté guardado, espera a
  * que termine (hasta ~2 minutos, sin traza en vivo) y muestra la ejecución:
  * estado final, consumo y traza. Lista las últimas ejecuciones del post. No
- * cambia nada del post: aplicar sugerencias es BLOG-198.
+ * cambia nada del post por su cuenta: aplicar una sugerencia solo cambia el
+ * formulario (BLOG-198), y León guarda.
  */
 @Component({
   selector: 'app-agent-panel',
@@ -110,7 +113,14 @@ type Availability = 'idle' | 'loading' | 'enabled' | 'disabled' | 'error';
       }
 
       @if (selected(); as run) {
-        <app-agent-run-view #runView [run]="run" />
+        <app-agent-run-view
+          #runView
+          [run]="run"
+          [fields]="fields()"
+          [disabled]="disabled()"
+          (applyEdit)="applyEdit.emit($event)"
+          (coverIdea)="coverIdea.emit($event)"
+        />
       } @else if (loadingRunId()) {
         <p class="agent-muted flex items-center gap-2 text-sm">
           <ng-icon name="lucideLoaderCircle" class="animate-spin motion-reduce:animate-none" aria-hidden="true" />Cargando la ejecución…
@@ -163,6 +173,20 @@ export class AgentPanel {
   /** Mientras el editor guarda. */
   readonly disabled = input(false);
 
+  /**
+   * Aplicar una sugerencia: el editor cambia ese campo del formulario y nada
+   * más (BLOG-198). El panel nunca guarda ni publica.
+   */
+  readonly applyEdit = output<AgentEdit>();
+  /** Llevar una idea de portada al panel de portadas, sin generar la imagen. */
+  readonly coverIdea = output<AgentCoverIdea>();
+
+  protected readonly fields = computed<AgentFields>(() => ({
+    title: this.title(),
+    excerpt: this.excerpt(),
+    content: this.content(),
+  }));
+
   protected readonly availability = signal<Availability>('idle');
   protected readonly runs = signal<AgentRunSummary[]>([]);
   protected readonly selected = signal<AgentRun | null>(null);
@@ -198,7 +222,7 @@ export class AgentPanel {
       case 'error':
         return 'No se pudo saber si el agente está encendido.';
       case 'enabled':
-        return 'Revisa lo que hay en el editor, aunque no esté guardado, y propone links internos, mejoras de estilo y SEO e ideas de portada. No cambia nada del post. Usa Gemini en su plan gratuito: Google puede usar el borrador para mejorar sus modelos.';
+        return 'Revisa lo que hay en el editor, aunque no esté guardado, y propone links internos, mejoras de estilo y SEO e ideas de portada. Aplicar una sugerencia solo cambia el formulario: nada se guarda hasta que guardes. Usa Gemini en su plan gratuito: Google puede usar el borrador para mejorar sus modelos.';
     }
   });
 

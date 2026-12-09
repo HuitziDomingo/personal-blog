@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 
 import { AgentRun, AgentStep } from '../../../core/api/api-types';
 import {
@@ -12,6 +12,7 @@ import {
   summarizeArgs,
   usageRows,
 } from './agent-display';
+import { AgentCoverIdea, AgentEdit, AgentFields } from './agent-apply';
 import { AgentSuggestions } from './agent-suggestions';
 
 /**
@@ -113,12 +114,26 @@ import { AgentSuggestions } from './agent-suggestions';
         }
       </section>
 
-      <app-agent-suggestions [suggestions]="current.suggestions" [discarded]="current.discarded" />
+      <app-agent-suggestions
+        [runId]="current.id"
+        [suggestions]="current.suggestions"
+        [discarded]="current.discarded"
+        [fields]="fields()"
+        [disabled]="disabled()"
+        (applyEdit)="applyEdit.emit($event)"
+        (coverIdea)="coverIdea.emit($event)"
+      />
     </article>
   `,
 })
 export class AgentRunView {
   readonly run = input.required<AgentRun>();
+  /** El formulario del editor tal como está ahora, para aplicar sugerencias. */
+  readonly fields = input<AgentFields>({ title: '', excerpt: '', content: '' });
+  readonly disabled = input(false);
+
+  readonly applyEdit = output<AgentEdit>();
+  readonly coverIdea = output<AgentCoverIdea>();
 
   protected readonly statusLabels = AGENT_STATUS_LABELS;
   protected readonly outcome = computed(() => runOutcome(this.run(), this.run().suggestions.length));

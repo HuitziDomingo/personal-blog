@@ -29,6 +29,7 @@ import {
   WritingAssistant,
 } from '../../core/assistant/writing-assistant';
 import { diffText, TextDiff } from './text-diff';
+import { TextDiffView } from './text-diff-view';
 
 export type AssistantAction = 'improve' | 'metadata' | 'cover' | 'context';
 
@@ -68,7 +69,7 @@ const ACTION_LABELS: Record<AssistantAction, string> = {
  */
 @Component({
   selector: 'app-assistant-panel',
-  imports: [HlmButtonImports, NgIcon, RouterLink],
+  imports: [HlmButtonImports, NgIcon, RouterLink, TextDiffView],
   providers: [provideIcons({ lucideCircleAlert, lucideExternalLink })],
   styleUrl: './assistant-panel.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -148,50 +149,13 @@ const ACTION_LABELS: Record<AssistantAction, string> = {
                 </div>
                 @switch (improveView()) {
                   @case ('diff') {
-                    @let diff = improveDiff()!;
-                    <div id="suggestion-body" class="flex flex-col gap-2">
-                      <p id="suggestion-diff-summary" class="font-medium" data-testid="suggestion-diff-summary">{{ diffSummary() }}</p>
-                      @if (diff.changes > 0) {
-                        <!-- Leyenda para quien ve la pantalla; el lector de pantalla oye las etiquetas de cada cambio. -->
-                        <p class="assistant-muted flex flex-wrap gap-3 text-xs" aria-hidden="true">
-                          <span><ins class="diff-added">agregado</ins> subrayado</span>
-                          <span><del class="diff-removed">quitado</del> tachado</span>
-                        </p>
-                        <div
-                          class="assistant-diff text-sm break-words whitespace-pre-wrap"
-                          data-testid="suggestion-diff"
-                          aria-describedby="suggestion-diff-summary"
-                        >
-                          @for (segment of diff.segments; track $index) {
-                            @if (segment.code) {
-                              @switch (segment.op) {
-                                @case ('insert') {
-                                  <ins class="diff-code diff-code-added"><span class="diff-code-label">+ Bloque de código agregado</span><pre>{{ segment.text }}</pre></ins>
-                                }
-                                @case ('delete') {
-                                  <del class="diff-code diff-code-removed"><span class="diff-code-label">− Bloque de código quitado</span><pre>{{ segment.text }}</pre></del>
-                                }
-                                @default {
-                                  <pre class="diff-code">{{ segment.text }}</pre>
-                                }
-                              }
-                            } @else {
-                              @switch (segment.op) {
-                                @case ('insert') {
-                                  <ins class="diff-added"><span class="sr-only">[agregado: </span>{{ segment.text }}@if (isBlank(segment.text)) {<span class="diff-blank" aria-hidden="true">{{ blankGlyph(segment.text) }}</span><span class="sr-only">{{ blankLabel(segment.text) }}</span>}<span class="sr-only">]</span></ins>
-                                }
-                                @case ('delete') {
-                                  <del class="diff-removed"><span class="sr-only">[quitado: </span>{{ segment.text }}@if (isBlank(segment.text)) {<span class="diff-blank" aria-hidden="true">{{ blankGlyph(segment.text) }}</span><span class="sr-only">{{ blankLabel(segment.text) }}</span>}<span class="sr-only">]</span></del>
-                                }
-                                @default {
-                                  <span>{{ segment.text }}</span>
-                                }
-                              }
-                            }
-                          }
-                        </div>
-                      }
-                    </div>
+                    <app-text-diff-view
+                      id="suggestion-body"
+                      summaryId="suggestion-diff-summary"
+                      testId="suggestion-diff"
+                      equalLabel="Sin cambios: la sugerencia es igual al contenido actual."
+                      [diff]="improveDiff()!"
+                    />
                   }
                   @case ('markdown') {
                     <pre id="suggestion-body" class="font-mono text-xs whitespace-pre-wrap">{{ suggestion.content }}</pre>
@@ -345,19 +309,6 @@ export class AssistantPanel {
       ? diffText(this.content(), suggestion.content)
       : null;
   });
-  protected readonly diffSummary = computed(() => {
-    const diff = this.improveDiff();
-    if (!diff) {
-      return '';
-    }
-    if (diff.changes === 0) {
-      return 'Sin cambios: la sugerencia es igual al contenido actual.';
-    }
-    const changes = diff.changes === 1 ? '1 cambio' : `${diff.changes} cambios`;
-    const words = (count: number, word: string) => `${count} ${count === 1 ? 'palabra' : 'palabras'} ${word}${count === 1 ? '' : 's'}`;
-    const coarse = diff.coarse ? ' Algunos tramos son muy largos y se muestran completos.' : '';
-    return `${changes}: ${words(diff.addedWords, 'agregada')} y ${words(diff.removedWords, 'quitada')}.${coarse}`;
-  });
   protected readonly suggestionHtml = computed(() => {
     const suggestion = this.currentSuggestion();
     return suggestion?.action === 'improve' ? renderMarkdown(suggestion.content) : '';
@@ -377,19 +328,6 @@ export class AssistantPanel {
   private readonly suggestionCard = viewChild<ElementRef<HTMLElement>>('suggestionCard');
   private readonly retryButton = viewChild<ElementRef<HTMLButtonElement>>('retryButton');
   private pending?: Subscription;
-
-  protected isBlank(text: string): boolean {
-    return text.trim() === '';
-  }
-
-  /** Un cambio que solo es espacio no se vería: lleva una marca visible. */
-  protected blankGlyph(text: string): string {
-    return text.includes('\n') ? '↵' : '·';
-  }
-
-  protected blankLabel(text: string): string {
-    return text.includes('\n') ? 'salto de línea' : 'espacio';
-  }
 
   protected errorMessage(): string {
     const state = this.state();

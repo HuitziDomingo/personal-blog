@@ -78,3 +78,8 @@
   border-color: var(--primary);
   box-shadow: inset 0 0 0 1px var(--primary);
 }
+
+/* El diff de una sugerencia (BLOG-198): sobre el mismo --panel, con borde. */
+.agent-diff {
+  border-color: color-mix(in oklab, var(--panel-foreground) 14%, transparent);
+}

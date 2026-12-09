@@ -27,6 +27,7 @@ import { catchError, finalize, map, Observable, of, Subscription } from 'rxjs';
 import { Cover, CoverPreview } from '../../core/api/api-types';
 import { PostsApi } from '../../core/api/posts-api';
 import { ApiError } from '../../core/http/api-error';
+import { AgentCoverIdea } from './agent/agent-apply';
 
 /** Límites del texto alternativo en `CoverAcceptance` (openapi.yaml). */
 export const COVER_ALT_MAX_LENGTH = 250;
@@ -60,6 +61,33 @@ function notBlank(control: AbstractControl<string>): ValidationErrors | null {
         <h2 id="cover-title" class="text-base font-semibold">Portada</h2>
         <p class="text-muted-foreground text-sm" data-testid="cover-notice">{{ notice() }}</p>
       </div>
+
+      @if (idea(); as agentIdea) {
+        <!-- Texto del agente, no confiable: interpolado. Nunca genera la imagen solo (ADR-035, punto 3). -->
+        <article
+          #ideaCard
+          tabindex="-1"
+          aria-labelledby="cover-idea-title"
+          class="flex flex-col gap-2 rounded-lg border p-3 text-sm outline-none"
+          data-testid="cover-idea"
+        >
+          <h3 id="cover-idea-title" class="font-medium">Idea del agente editorial</h3>
+          <dl class="grid gap-x-3 gap-y-1 sm:grid-cols-[auto_1fr]">
+            <dt class="text-muted-foreground">Tema</dt>
+            <dd data-testid="cover-idea-subject">{{ agentIdea.subject }}</dd>
+            <dt class="text-muted-foreground">Texto alternativo</dt>
+            <dd data-testid="cover-idea-alt">{{ agentIdea.alt }}</dd>
+          </dl>
+          <p class="text-muted-foreground">{{ ideaHint() }}</p>
+          @if (preview()) {
+            <div>
+              <button hlmBtn variant="outline" size="sm" type="button" [disabled]="locked()" (click)="useIdeaAlt()">
+                Usar el texto alternativo del agente
+              </button>
+            </div>
+          }
+        </article>
+      }
 
       @if (cover(); as current) {
         <figure class="flex flex-col gap-2">
@@ -191,6 +219,13 @@ export class CoverPanel {
   /** Mientras el editor guarda. */
   readonly disabled = input(false);
 
+  /**
+   * Una idea de portada del agente editorial (BLOG-198): se muestra como
+   * referencia y su texto alternativo se puede usar en la vista previa. No
+   * lanza la generación: León pulsa «Generar».
+   */
+  readonly idea = input<AgentCoverIdea | null>(null);
+
   /** La portada del post cambió: la aceptada, o null si se quitó. */
   readonly coverChange = output<Cover | null>();
 
@@ -245,6 +280,16 @@ export class CoverPanel {
     }
   });
 
+  protected readonly ideaHint = computed(() => {
+    if (this.availability() !== 'enabled' || this.postId() === null) {
+      return 'Por ahora no se puede generar la portada: la idea queda como referencia.';
+    }
+    return this.preview()
+      ? 'La vista previa tiene su propio tema. Si el texto alternativo del agente la describe mejor, úsalo y revísalo antes de aceptar.'
+      : 'Nada se genera hasta que pulses el botón. La generación propone su propio tema a partir del post guardado; el texto alternativo del agente lo puedes usar en la vista previa.';
+  });
+
+  private readonly ideaCard = viewChild<ElementRef<HTMLElement>>('ideaCard');
   private readonly previewCard = viewChild<ElementRef<HTMLElement>>('previewCard');
   private readonly generateButton = viewChild<ElementRef<HTMLButtonElement>>('generateButton');
   private pending?: Subscription;
@@ -262,6 +307,28 @@ export class CoverPanel {
         this.confirmingRemove.set(false);
       });
     });
+
+    // Una idea nueva del agente: el foco pasa a ella, que queda a la vista.
+    effect(() => {
+      if (this.idea() !== null) {
+        untracked(() => {
+          this.announcement.set('Idea de portada del agente lista. La imagen no se genera hasta que pulses el botón.');
+          afterNextRender(() => this.ideaCard()?.nativeElement.focus(), { injector: this.injector });
+        });
+      }
+    });
+  }
+
+  /** El texto alternativo de la idea del agente, en la vista previa. Se revisa antes de aceptar. */
+  protected useIdeaAlt(): void {
+    const idea = this.idea();
+    if (idea === null || this.preview() === null || this.locked()) {
+      return;
+    }
+    this.alt.setValue(idea.alt);
+    this.alt.markAsTouched();
+    this.announcement.set('Texto alternativo del agente puesto en la vista previa. Revísalo antes de aceptar.');
+    afterNextRender(() => document.getElementById('cover-alt')?.focus(), { injector: this.injector });
   }
 
   protected generate(): void {

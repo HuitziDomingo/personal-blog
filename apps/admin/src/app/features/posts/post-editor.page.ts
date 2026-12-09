@@ -38,6 +38,7 @@ import { PostsApi } from '../../core/api/posts-api';
 import { ApiError } from '../../core/http/api-error';
 import { ASSISTANT_ENABLED, MetadataSuggestion } from '../../core/assistant/writing-assistant';
 import { MarkdownEditor } from '../../shared/markdown-editor/markdown-editor';
+import { AgentCoverIdea, AgentEdit } from './agent/agent-apply';
 import { AgentPanel } from './agent/agent-panel';
 import { AssistantPanel } from './assistant-panel';
 import { CoverPanel } from './cover-panel';
@@ -213,6 +214,8 @@ const SLUG_CONFLICTS: Record<string, string> = {
           [tags]="form.controls.tags.value"
           [content]="form.controls.content.value"
           [disabled]="saving()"
+          (applyEdit)="applyAgentEdit($event)"
+          (coverIdea)="coverIdea.set($event)"
         />
 
         <app-cover-panel
@@ -220,6 +223,7 @@ const SLUG_CONFLICTS: Record<string, string> = {
           [cover]="post()?.cover"
           [dirty]="form.dirty"
           [disabled]="saving()"
+          [idea]="coverIdea()"
           (coverChange)="setCover($event)"
         />
 
@@ -335,6 +339,8 @@ export class PostEditorPage {
   protected readonly notice = signal('');
   protected readonly archiveOpen = signal(false);
   protected readonly leaveOpen = signal(false);
+  /** La idea de portada del agente que León llevó al panel de portadas. */
+  protected readonly coverIdea = signal<AgentCoverIdea | null>(null);
   private readonly contentState = signal({ invalid: false, touched: false });
 
   protected readonly isNew = computed(() => this.id() === NEW_POST_ID);
@@ -397,6 +403,8 @@ export class PostEditorPage {
     effect(() => {
       const id = this.id();
       untracked(() => {
+        // La idea de portada era del post anterior.
+        this.coverIdea.set(null);
         if (id === NEW_POST_ID) {
           this.loadSubscription?.unsubscribe();
           this.loading.set(false);
@@ -458,6 +466,20 @@ export class PostEditorPage {
     for (const control of [title, excerpt, tags]) {
       control.markAsDirty();
     }
+  }
+
+  /**
+   * Una sugerencia del agente que León aplicó (BLOG-198): solo cambia ese
+   * campo del formulario, que queda con cambios sin guardar. Nunca guarda.
+   */
+  protected applyAgentEdit(edit: AgentEdit): void {
+    if (edit.field === 'content') {
+      this.setContent(edit.value);
+      return;
+    }
+    const control = this.form.controls[edit.field];
+    control.setValue(edit.value);
+    control.markAsDirty();
   }
 
   /**
