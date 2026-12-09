@@ -129,3 +129,18 @@ func TestWarningsWhenTheKeyIsSetButTheAssistantIsDisabled(t *testing.T) {
 	cfg.Assistant.Enabled = true
 	assert.Empty(t, cfg.Warnings())
 }
+
+// cmd/mcp lee solo el asistente: no necesita JWT_SECRET ni las demás
+// variables de la API.
+func TestLoadAssistantAloneDoesNotNeedTheAPIVariables(t *testing.T) {
+	t.Setenv("JWT_SECRET", "")
+	t.Setenv("ASSISTANT_ENABLED", "true")
+	t.Setenv("GEMINI_API_KEY", fakeGeminiKey)
+	t.Setenv("GEMINI_MODEL", "gemini-test")
+
+	assistant, err := LoadAssistant()
+
+	require.NoError(t, err)
+	assert.True(t, assistant.Enabled)
+	assert.Equal(t, "gemini-test", assistant.GeminiModel)
+}

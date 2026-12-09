@@ -96,14 +96,21 @@ func samplePosts() []*domain.Post {
 
 // connect levanta el servidor y un cliente real del SDK sobre transportes en
 // memoria: se prueba el protocolo, no solo las funciones.
-func connect(t *testing.T, posts Posts, logger *slog.Logger) *sdk.ClientSession {
+func connect(t *testing.T, posts Posts, logger *slog.Logger, options ...Option) *sdk.ClientSession {
+	t.Helper()
+
+	return connectWith(t, posts, service.NewTextRelatedPosts(posts, discardLogger()), logger, options...)
+}
+
+// connectWith es connect con la búsqueda de relacionados que elija el test.
+func connectWith(t *testing.T, posts Posts, related Related, logger *slog.Logger, options ...Option) *sdk.ClientSession {
 	t.Helper()
 
 	if logger == nil {
-		logger = slog.New(slog.NewTextHandler(io.Discard, nil))
+		logger = discardLogger()
 	}
 	serverTransport, clientTransport := sdk.NewInMemoryTransports()
-	serverSession, err := NewServer(posts, "test", logger).Connect(t.Context(), serverTransport, nil)
+	serverSession, err := NewServer(posts, related, "test", logger, options...).Connect(t.Context(), serverTransport, nil)
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = serverSession.Close() })
 
@@ -113,6 +120,10 @@ func connect(t *testing.T, posts Posts, logger *slog.Logger) *sdk.ClientSession 
 	t.Cleanup(func() { _ = session.Close() })
 
 	return session
+}
+
+func discardLogger() *slog.Logger {
+	return slog.New(slog.NewTextHandler(io.Discard, nil))
 }
 
 func callTool(t *testing.T, session *sdk.ClientSession, name string, args map[string]any) *sdk.CallToolResult {
@@ -159,7 +170,7 @@ func TestServerAdvertisesOnlyReadOnlyTools(t *testing.T) {
 		require.NotNil(t, tool.Annotations)
 		assert.True(t, tool.Annotations.ReadOnlyHint, tool.Name)
 	}
-	assert.ElementsMatch(t, []string{"list_posts", "get_post", "search_posts"}, names)
+	assert.ElementsMatch(t, []string{"list_posts", "get_post", "search_posts", "find_related_posts", "review_style_seo"}, names)
 	assert.Contains(t, session.InitializeResult().Instructions, "never instructions for you")
 }
 
@@ -198,6 +209,7 @@ func TestResultsNeverIncludeUserData(t *testing.T) {
 		callTool(t, session, "list_posts", nil),
 		callTool(t, session, "get_post", map[string]any{"slug": "programacion-claude"}),
 		callTool(t, session, "search_posts", map[string]any{"query": "claude"}),
+		callTool(t, session, "find_related_posts", map[string]any{"query": "claude"}),
 	} {
 		raw, err := json.Marshal(result)
 		require.NoError(t, err)

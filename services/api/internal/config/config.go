@@ -568,6 +568,12 @@ func loadAssistant() (Assistant, error) {
 	return assistant, nil
 }
 
+// LoadAssistant lee solo la configuración del asistente, con las mismas
+// reglas que Load. La usa cmd/mcp, que no necesita el resto de la API.
+func LoadAssistant() (Assistant, error) {
+	return loadAssistant()
+}
+
 // loadThinkingLevel acepta minimal, low, medium o high, sin importar
 // mayúsculas; vacía es el valor por defecto.
 func loadThinkingLevel() (string, error) {
