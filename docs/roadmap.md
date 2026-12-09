@@ -221,6 +221,7 @@
 - [x] BLOG-194 (L): `internal/agent` (ADR-035): ciclo con *tool calling* de Gemini, cliente MCP en memoria, validación de peticiones y propuesta, presupuesto con turno de cierre, un modelo por ejecución, `503` y `429`, fake del modelo con guiones y tests de cada corte. ([#226](https://github.com/HuitziDomingo/personal-blog/pull/226))
 - [x] BLOG-195 (M): trazas del agente en `agent_runs` (ADR-035): paso a paso, recortes, índice TTL de 30 días idempotente y logs por paso sin contenido. ([#231](https://github.com/HuitziDomingo/personal-blog/pull/231))
 - [x] BLOG-196 (M): contrato y endpoints del agente (ADR-035): lanzar, leer y listar ejecuciones de un post, ADR-010, `AGENT_ENABLED` apagado por defecto, rate limit y tope diario, `WriteTimeout` propio y flujo de Bruno. ([#232](https://github.com/HuitziDomingo/personal-blog/pull/232))
+- [ ] BLOG-206 (S): ADR-037 (Propuesto): los campos de `agent_runs` pasan a snake_case como el resto de colecciones (`expires_at`, `started_at`, `user_id`, `post_id`…), índices incluidos; corrige el nombre del campo del punto 8 de ADR-035.
 - [ ] BLOG-197 (M): panel «Agente editorial» en el editor del admin (ADR-035): lanzar, traza como línea de tiempo, consumo frente al presupuesto y estado final.
 - [ ] BLOG-198 (M): aplicar o descartar cada sugerencia del agente con el diff de BLOG-185 (ADR-035).
 - [ ] BLOG-199 (M): set de evaluación del agente con casos de prompt injection y `make api-agent-eval` (gasta cuota; nunca en CI), comparado contra el workflow fijo (ADR-035).

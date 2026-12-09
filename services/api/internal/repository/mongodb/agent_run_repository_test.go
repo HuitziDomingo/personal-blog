@@ -183,9 +183,9 @@ func TestAgentRunIndexes(t *testing.T) {
 	}
 
 	assert.Len(t, byName, 4, "_id, el de la lista, el del tope diario y el TTL")
-	assert.EqualValues(t, 0, byName["expiresAt_1"]["expireAfterSeconds"], "TTL: borra en expiresAt, 30 días después del inicio")
-	assert.Contains(t, byName, "postId_1_startedAt_-1")
-	assert.Contains(t, byName, "userId_1_startedAt_1")
+	assert.EqualValues(t, 0, byName["expires_at_1"]["expireAfterSeconds"], "TTL: borra en expires_at, 30 días después del inicio")
+	assert.Contains(t, byName, "post_id_1_started_at_-1")
+	assert.Contains(t, byName, "user_id_1_started_at_1")
 }
 
 func TestAgentRunStartedByUserSince(t *testing.T) {
@@ -225,4 +225,70 @@ func TestAgentRunStartedByUserSince(t *testing.T) {
 
 	_, err = repository.StartedByUserSince(t.Context(), userID, since, 0)
 	require.ErrorIs(t, err, domain.ErrInvalidInput)
+}
+
+// Los campos de agent_runs van en snake_case, como en el resto de
+// colecciones (ADR-037). Lee el documento crudo, sin el struct del
+// repositorio, para que un tag mal escrito no pase sin que nadie lo vea.
+func TestAgentRunFieldsAreSnakeCase(t *testing.T) {
+	repository, client := newTestAgentRunRepository(t)
+
+	run := newAgentRun(bson.NewObjectID().Hex(), agentRunTestTime)
+	require.NoError(t, repository.Create(t.Context(), run))
+	require.NoError(t, repository.AppendStep(t.Context(), run.ID, modelStep(1)))
+
+	run.Status = domain.AgentRunCut
+	run.CutReason = domain.AgentCutTurns
+	run.RetryAfter = 5 * time.Second
+	run.Summary = "Una sugerencia."
+	run.FinishedAt = agentRunTestTime.Add(4 * time.Second)
+	run.Usage = domain.AgentUsage{Turns: 1, ToolCalls: 1, InputTokens: 1000, OutputTokens: 150, Duration: 4 * time.Second}
+	run.Suggestions = []domain.AgentSuggestion{{Kind: domain.AgentSuggestionInternalLink, Reason: "r", Slug: "s", AnchorText: "a"}}
+	run.Steps = []domain.AgentStep{modelStep(1), toolStep(2)}
+	require.NoError(t, repository.Finish(t.Context(), run))
+
+	objectID, err := bson.ObjectIDFromHex(run.ID)
+	require.NoError(t, err)
+
+	var raw bson.M
+	require.NoError(t, client.database.Collection(agentRunsCollection).FindOne(t.Context(), bson.M{"_id": objectID}).Decode(&raw))
+
+	assert.ElementsMatch(t, []string{
+		"_id", "post_id", "user_id", "status", "cut_reason", "model", "budget", "usage", "summary", "suggestions", "discarded",
+		"steps", "retry_after_ms", "started_at", "finished_at", "expires_at",
+	}, keysOf(t, raw))
+	assert.ElementsMatch(t, []string{
+		"max_turns", "max_tool_calls", "max_input_tokens", "max_output_tokens", "max_duration_ms", "max_tool_result_bytes",
+	}, keysOf(t, raw["budget"]))
+	assert.ElementsMatch(t, []string{"turns", "tool_calls", "input_tokens", "output_tokens", "duration_ms"}, keysOf(t, raw["usage"]))
+	assert.ElementsMatch(t, []string{"kind", "reason", "slug", "anchor_text"}, keysOf(t, raw["suggestions"].(bson.A)[0]))
+
+	steps := raw["steps"].(bson.A)
+	assert.ElementsMatch(t, []string{
+		"number", "kind", "model", "decision", "function_calls", "input_tokens", "output_tokens", "duration_ms",
+	}, keysOf(t, steps[0]))
+	assert.ElementsMatch(t, []string{"number", "kind", "tool", "args", "result", "result_bytes", "duration_ms"}, keysOf(t, steps[1]))
+}
+
+// keysOf devuelve los nombres de campo de un documento. Decode deja el de
+// primer nivel como bson.M (el tipo pedido) y los anidados como bson.D.
+func keysOf(t *testing.T, document any) []string {
+	t.Helper()
+
+	var keys []string
+
+	switch document := document.(type) {
+	case bson.M:
+		for key := range document {
+			keys = append(keys, key)
+		}
+	case bson.D:
+		for _, element := range document {
+			keys = append(keys, element.Key)
+		}
+	default:
+		t.Fatalf("not a document: %T", document)
+	}
+
+	return keys
 }
