@@ -14,8 +14,11 @@ api-watch:
 	@test -f .env || { echo "Falta .env: copia .env.example a .env"; exit 1; }
 	@set -a && . ./.env && set +a && cd $(API_DIR) && go tool air
 
+# La segunda línea prueba el modelo con guion de los E2E, que solo compila
+# con -tags e2e (BLOG-207).
 api-test:
 	cd $(API_DIR) && go test -race ./...
+	cd $(API_DIR) && go test -race -tags e2e ./cmd/api/ ./internal/agent/...
 
 api-test-integration: db-up
 	@test -f .env || { echo "Falta .env: copia .env.example a .env"; exit 1; }

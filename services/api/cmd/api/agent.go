@@ -53,7 +53,7 @@ func newAgent(ctx context.Context, cfg config.Config, deps agentDeps) (*service.
 		return nil, nil, fmt.Errorf("create editorial agent: %w", err)
 	}
 
-	model, err := gemini.NewAgentModel(ctx, gemini.AgentModelConfig{APIKey: cfg.Assistant.GeminiAPIKey.Reveal()})
+	model, err := newAgentModel(ctx, cfg)
 	if err != nil {
 		return nil, nil, joinClose(fmt.Errorf("create editorial agent: %w", err), tools)
 	}
@@ -90,6 +90,13 @@ func newAgent(ctx context.Context, cfg config.Config, deps agentDeps) (*service.
 	)
 
 	return agents, tools.Close, nil
+}
+
+// newAgentModel crea el modelo del agente: Gemini. El binario de los E2E
+// (compilado con -tags e2e) lo cambia por el guion de e2efake al iniciar; el
+// de producción no contiene ese paquete.
+var newAgentModel = func(ctx context.Context, cfg config.Config) (agent.Model, error) {
+	return gemini.NewAgentModel(ctx, gemini.AgentModelConfig{APIKey: cfg.Assistant.GeminiAPIKey.Reveal()})
 }
 
 // agentBudget pasa el presupuesto de la configuración al del orquestador.

@@ -3,7 +3,8 @@
 // 1. Genera una base temporal (e2e_<id>), un admin de prueba con contraseña
 //    aleatoria y un secreto JWT aleatorio. De .env solo usa MONGO_URI, que debe
 //    apuntar al MongoDB local de docker compose.
-// 2. Compila y levanta la API en un puerto libre contra esa base temporal.
+// 2. Compila la API con -tags e2e (el agente editorial usa un modelo con guion,
+//    sin Gemini: BLOG-207) y la levanta en un puerto libre contra esa base.
 // 3. Levanta el admin con ng serve en otro puerto libre, apuntando a esa API.
 // 4. Levanta la web con next dev en otro puerto libre, con los comentarios
 //    encendidos (ADR-022) y apuntando a esa API.
@@ -43,9 +44,18 @@ const LOCAL_MONGO_HOSTS = new Set(['127.0.0.1:27017', 'localhost:27017']);
 /**
  * Variables de .env que los procesos hijos no heredan: configuración y secretos
  * de la API. Cada hijo recibe solo lo que la corrida le pasa a propósito, y lo
- * que no se fija usa los valores por defecto de la API.
+ * que no se fija usa los valores por defecto de la API. Tampoco la key de
+ * Gemini ni el token de Cloudflare: los E2E nunca gastan cuota.
  */
-const NOT_INHERITED = /^(MONGO_|JWT_SECRET$|INITIAL_ADMIN_|ALLOWED_ORIGINS$|TRUSTED_PROXIES$|RATE_LIMIT_|MAX_BODY_BYTES$|LOG_FORMAT$|GIN_MODE$|PORT$)/;
+const NOT_INHERITED =
+  /^(MONGO_|JWT_SECRET$|INITIAL_ADMIN_|ALLOWED_ORIGINS$|TRUSTED_PROXIES$|RATE_LIMIT_|MAX_BODY_BYTES$|LOG_FORMAT$|GIN_MODE$|PORT$|GEMINI_|ASSISTANT_|AGENT_|RAG_|IMAGES_|CLOUDFLARE_|COMMENTS_)/;
+
+/**
+ * Proxy HTTP que no existe (el puerto 9 es discard y nadie escucha): toda
+ * petición HTTP que la API intente hacia fuera falla al instante en vez de
+ * llegar a Gemini o Cloudflare. MongoDB no usa HTTP y no pasa por él.
+ */
+const NO_NETWORK_PROXY = `http://${HOST}:9`;
 
 /** Código de salida al interrumpir, 128 + número de señal. */
 const SIGNAL_EXIT_CODES = { SIGHUP: 129, SIGINT: 130, SIGTERM: 143 };
@@ -233,9 +243,11 @@ async function main() {
 
   log(`corrida ${runId}: base ${dbName}, API ${apiUrl}, admin ${adminUrl}, web ${webUrl}`);
 
-  log('compilando la API');
+  // -tags e2e: el binario incluye el modelo con guion del agente editorial
+  // (internal/agent/e2efake). El de producción no lo contiene.
+  log('compilando la API (-tags e2e)');
   const apiBinary = join(tempDir, 'api');
-  const build = spawnSync('go', ['build', '-o', apiBinary, './cmd/api'], { cwd: API_DIR, stdio: 'inherit' });
+  const build = spawnSync('go', ['build', '-tags', 'e2e', '-o', apiBinary, './cmd/api'], { cwd: API_DIR, stdio: 'inherit' });
   if (build.status !== 0) {
     throw new Error('no compiló la API');
   }
@@ -258,7 +270,7 @@ async function main() {
       // Los límites por defecto (ADR-016), salvo dos que en producción no
       // comparte nadie: el global anónimo, porque aquí la web (next dev), el
       // navegador del lector y Playwright salen de 127.0.0.1, y la ráfaga de
-      // login, porque la suite hace 6 logins seguidos desde la misma IP.
+      // login, porque la suite hace 9 logins seguidos desde la misma IP.
       RATE_LIMIT_GLOBAL_PER_MINUTE: '600',
       RATE_LIMIT_GLOBAL_BURST: '200',
       RATE_LIMIT_LOGIN_BURST: '10',
@@ -268,6 +280,25 @@ async function main() {
       COMMENTS_RATE_LIMIT_MAX: '3',
       COMMENTS_RATE_LIMIT_WINDOW_MINUTES: '10',
       COMMENTS_MODERATION_ENABLED: 'false',
+      // Agente editorial encendido con el modelo con guion (BLOG-207). La
+      // config exige el asistente con key y modelo: la key es ficticia y
+      // nunca sale, porque nada llama a Gemini y el proxy corta la red.
+      AGENT_ENABLED: 'true',
+      ASSISTANT_ENABLED: 'true',
+      GEMINI_API_KEY: 'e2e-not-a-real-key',
+      GEMINI_MODEL: 'e2e-scripted-model',
+      RAG_ENABLED: 'false',
+      IMAGES_ENABLED: 'false',
+      // agent.spec.ts lanza 5 ejecuciones seguidas; el límite por defecto es
+      // 2 por minuto.
+      RATE_LIMIT_AGENT_PER_MINUTE: '10',
+      RATE_LIMIT_AGENT_BURST: '10',
+      HTTP_PROXY: NO_NETWORK_PROXY,
+      HTTPS_PROXY: NO_NETWORK_PROXY,
+      http_proxy: NO_NETWORK_PROXY,
+      https_proxy: NO_NETWORK_PROXY,
+      NO_PROXY: '',
+      no_proxy: '',
     }),
   });
   children.push(api);

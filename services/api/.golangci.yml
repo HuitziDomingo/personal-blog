@@ -1,5 +1,12 @@
 version: "2"
 
+# Con el tag e2e el lint también ve el modelo con guion de los E2E
+# (internal/agent/e2efake y cmd/api/agent_e2e.go, BLOG-207). Ningún archivo
+# usa !e2e, así que con el tag no se deja nada sin revisar.
+run:
+  build-tags:
+    - e2e
+
 linters:
   default: none
   enable:
