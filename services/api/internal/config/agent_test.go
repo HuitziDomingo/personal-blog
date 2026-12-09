@@ -59,6 +59,15 @@ func TestLoadAgentEnabledWithItsOwnBudget(t *testing.T) {
 	assert.Equal(t, RateLimit{PerMinute: 1, Burst: 1}, cfg.AgentRateLimit)
 }
 
+func TestLoadAgentRunsPerDayHasACeiling(t *testing.T) {
+	setRequiredEnv(t)
+	t.Setenv("RATE_LIMIT_AGENT_PER_DAY", "101")
+
+	_, err := Load()
+
+	require.EqualError(t, err, "RATE_LIMIT_AGENT_PER_DAY must be at most 100, got 101")
+}
+
 func TestLoadAgentNeedsTheAssistant(t *testing.T) {
 	setRequiredEnv(t)
 	t.Setenv("AGENT_ENABLED", "true")

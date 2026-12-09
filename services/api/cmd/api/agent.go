@@ -73,7 +73,7 @@ func newAgent(ctx context.Context, cfg config.Config, deps agentDeps) (*service.
 		return nil, nil, joinClose(fmt.Errorf("create editorial agent: %w", err), tools)
 	}
 
-	agents, err := service.NewAgentService(orchestratorRunner{orchestrator}, runs, deps.postRepo, deps.logger)
+	agents, err := service.NewAgentService(orchestratorRunner{orchestrator}, runs, deps.postRepo, cfg.Agent.RunsPerDay, time.Now, deps.logger)
 	if err != nil {
 		return nil, nil, joinClose(fmt.Errorf("create editorial agent: %w", err), tools)
 	}

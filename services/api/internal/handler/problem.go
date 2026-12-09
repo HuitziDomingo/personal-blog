@@ -82,10 +82,14 @@ func requestError(c *gin.Context, err error) {
 func handlerError(c *gin.Context, err error) {
 	var tooMany *service.TooManyAttemptsError
 	var providerRetryAfter *domain.ProviderRetryAfterError
+	var agentDailyLimit *domain.AgentDailyLimitError
 
 	switch {
 	case errors.Is(err, errNotImplemented):
 		writeProblem(c, http.StatusNotImplemented, "")
+	case errors.As(err, &agentDailyLimit):
+		c.Header("Retry-After", strconv.Itoa(retryAfterSeconds(agentDailyLimit.RetryAfter)))
+		writeProblem(c, http.StatusTooManyRequests, detailRateLimited)
 	case errors.As(err, &tooMany):
 		c.Header("Retry-After", strconv.Itoa(retryAfterSeconds(tooMany.RetryAfter)))
 		writeProblem(c, http.StatusTooManyRequests, detailTooManyAttempts)

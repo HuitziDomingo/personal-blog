@@ -70,11 +70,10 @@ type RateLimits struct {
 	// por día.
 	Images      RateLimit
 	ImagesDaily WindowLimit
-	// Agent y AgentDaily son por usuario, solo para lanzar el agente
-	// editorial y además de User (ADR-035, punto 4): uno por minuto y otro
-	// por día.
-	Agent      RateLimit
-	AgentDaily WindowLimit
+	// Agent es por usuario, solo para lanzar el agente editorial y además de
+	// User (ADR-035, punto 4). El tope diario no es un bucket: lo cuenta
+	// service.AgentService en agent_runs.
+	Agent RateLimit
 	// AccountChanges es por usuario (o por IP sin sesión), solo para cambiar la
 	// contraseña y además de Global o User (ADR-032). El nombre evita la
 	// palabra «password»: CodeQL tomaría el límite por una contraseña.
@@ -193,7 +192,6 @@ type rateLimiter struct {
 	imagesDay  *keyedLimiter
 	accounts   *keyedLimiter
 	agent      *keyedLimiter
-	agentDay   *keyedLimiter
 	verify     accessVerifier
 }
 
@@ -210,7 +208,7 @@ func (limits RateLimits) validate() error {
 		}
 	}
 
-	for name, limit := range map[string]WindowLimit{"comments": limits.Comments, "cv uploads": limits.CVUploads, "daily images": limits.ImagesDaily, "password changes": limits.AccountChanges, "daily agent runs": limits.AgentDaily} {
+	for name, limit := range map[string]WindowLimit{"comments": limits.Comments, "cv uploads": limits.CVUploads, "daily images": limits.ImagesDaily, "password changes": limits.AccountChanges} {
 		if limit.Max <= 0 || limit.Window <= 0 {
 			return fmt.Errorf("%s rate limit must be positive: %+v", name, limit)
 		}
@@ -233,7 +231,6 @@ func newRateLimiter(limits RateLimits, verify accessVerifier, now func() time.Ti
 		imagesDay:  newWindowLimiter(limits.ImagesDaily, now),
 		accounts:   newWindowLimiter(limits.AccountChanges, now),
 		agent:      newKeyedLimiter(limits.Agent, now),
-		agentDay:   newWindowLimiter(limits.AgentDaily, now),
 		verify:     verify,
 	}
 }
@@ -291,12 +288,12 @@ func (r *rateLimiter) handle(c *gin.Context) {
 		return
 	}
 
-	// Igual con el agente: el tope diario protege la cuota de Gemini que
-	// necesitan el asistente y la moderación (ADR-035, punto 4).
+	// El agente solo tiene aquí el bucket por minuto. El tope diario, que
+	// protege la cuota de Gemini que necesitan el asistente y la moderación
+	// (ADR-035, punto 4), lo cuenta el service en agent_runs: así vale para
+	// todas las instancias y sobrevive a un reinicio.
 	if authenticated && isAgentLaunch(c.Request) {
-		if admit(c, r.agent, userID) {
-			admit(c, r.agentDay, userID)
-		}
+		admit(c, r.agent, userID)
 
 		return
 	}
