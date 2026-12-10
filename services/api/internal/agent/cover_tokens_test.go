@@ -249,3 +249,40 @@ func TestUsageFromMeta(t *testing.T) {
 		})
 	}
 }
+
+// propose_cover_idea va como mucho una vez por ejecución, aunque cambien los
+// argumentos: así el exceso sobre el presupuesto antes del corte es como
+// mucho el de una llamada. La segunda se rechaza sin llamar a Gemini, con su
+// motivo en la traza, y cuenta como llamada (ADR-035, punto 3.3; BLOG-210).
+func TestCoverIdeaRunsOncePerRun(t *testing.T) {
+	suggester := coverSuggester(1200, 350)
+	model := &scriptedModel{script: []turn{
+		{response: toolCalls(smallUsage,
+			coverCall,
+			callN("c2", "propose_cover_idea", map[string]any{"slug": "rag-con-gemini"}),
+		)},
+		{response: toolCalls(smallUsage, callN("c3", "propose_cover_idea", map[string]any{"slug": "agentes-con-mcp"}))},
+		{response: final(smallUsage, emptyProposal)},
+	}}
+
+	run, err := newRun(t, model, coverTools(t, &fakePosts{posts: samplePosts()}, suggester), nil).Run(t.Context(), testRequest)
+
+	require.NoError(t, err)
+	assert.Equal(t, domain.AgentRunDone, run.Status)
+	assert.Equal(t, 1, suggester.calls, "solo la primera llegó a Gemini")
+	assert.Equal(t, 3, run.Usage.ToolCalls)
+	assert.Equal(t, 1200+3*1000, run.Usage.InputTokens, "solo cuentan los tokens de la primera")
+
+	steps := toolSteps(run)
+	require.Len(t, steps, 3)
+	assert.Empty(t, steps[0].Rejected)
+	assert.Equal(t, 1200, steps[0].InputTokens)
+	for _, step := range steps[1:] {
+		assert.Equal(t, `tool "propose_cover_idea" can be called only once per run; use the result you already have`, step.Rejected)
+		assert.Zero(t, step.InputTokens)
+	}
+
+	calls := model.calls()
+	responses := functionResponses(t, calls[1].contents[len(calls[1].contents)-1])
+	assert.Contains(t, responses["c2"].Response["error"], "only once per run")
+}

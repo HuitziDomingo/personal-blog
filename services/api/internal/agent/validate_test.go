@@ -150,3 +150,30 @@ func TestMCPToolsListsAnnotationsAndCloses(t *testing.T) {
 	}
 	require.NoError(t, tools.Close())
 }
+
+func TestOnceToolRejectsASecondCallWithOtherArguments(t *testing.T) {
+	schema := map[string]any{"type": "object"}
+	c := newCatalog([]string{"propose_cover_idea", "get_post"}, []Tool{
+		{Name: "propose_cover_idea", ReadOnly: true, InputSchema: schema},
+		{Name: "get_post", ReadOnly: true, InputSchema: schema},
+	})
+	v := newCallValidator(c)
+
+	assert.Empty(t, v.validate("propose_cover_idea", map[string]any{"slug": "a"}))
+	assert.Contains(t, v.validate("propose_cover_idea", map[string]any{"slug": "b"}), "only once per run")
+	assert.Contains(t, v.validate("propose_cover_idea", map[string]any{"slug": "a"}), "already made", "la idéntica conserva su motivo")
+
+	assert.Empty(t, v.validate("get_post", map[string]any{"slug": "a"}))
+	assert.Empty(t, v.validate("get_post", map[string]any{"slug": "b"}), "el resto no tiene ese límite")
+}
+
+func TestOnceToolInvalidCallDoesNotUseTheTurn(t *testing.T) {
+	c := newCatalog([]string{"propose_cover_idea"}, []Tool{{
+		Name: "propose_cover_idea", ReadOnly: true,
+		InputSchema: map[string]any{"type": "object", "required": []any{"slug"}, "properties": map[string]any{"slug": map[string]any{"type": "string"}}},
+	}})
+	v := newCallValidator(c)
+
+	assert.Contains(t, v.validate("propose_cover_idea", map[string]any{}), "invalid arguments")
+	assert.Empty(t, v.validate("propose_cover_idea", map[string]any{"slug": "a"}), "una petición inválida no gasta la única llamada")
+}
