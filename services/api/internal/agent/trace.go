@@ -43,6 +43,10 @@ func (r *runState) logStep(step domain.AgentStep) {
 			"result_bytes", step.ResultBytes,
 			"truncated", step.Truncated,
 		)
+		if step.InputTokens > 0 || step.OutputTokens > 0 {
+			// Solo las herramientas que llaman a Gemini por dentro.
+			attrs = append(attrs, "input_tokens", step.InputTokens, "output_tokens", step.OutputTokens)
+		}
 	}
 
 	level := slog.LevelInfo

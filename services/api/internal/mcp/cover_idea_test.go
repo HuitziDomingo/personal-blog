@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -123,4 +124,82 @@ func TestProposeCoverIdeaHidesUnexpectedErrors(t *testing.T) {
 	session := connect(t, posts, nil, withCoverIdeas(t, failing, &fakeCoverSuggester{}))
 
 	assert.Equal(t, "internal error", errorText(t, callTool(t, session, "propose_cover_idea", map[string]any{"slug": "go-hexagonal"})))
+}
+
+var coverUsage = domain.AssistantUsage{Model: "gemini-test", InputTokens: 1200, OutputTokens: 350}
+
+// Con WithUsageMeta (el servidor en memoria del agente), la herramienta
+// informa en _meta los tokens que gastó en Gemini, para el presupuesto del
+// agente (ADR-035, punto 4). La salida no cambia.
+func TestProposeCoverIdeaReportsItsUsageInMeta(t *testing.T) {
+	posts := &fakePosts{posts: samplePosts()}
+	suggester := &fakeCoverSuggester{suggestion: domain.CoverSuggestion{Subject: "hexagonal tiles", Alt: "Hexágonos.", Usage: coverUsage}}
+	session := connect(t, posts, nil, withCoverIdeas(t, posts, suggester), WithUsageMeta())
+
+	result := callTool(t, session, "propose_cover_idea", map[string]any{"slug": "go-hexagonal"})
+
+	assert.Equal(t, CoverIdea{Slug: "go-hexagonal", Subject: "hexagonal tiles", Alt: "Hexágonos."}, structured[CoverIdea](t, result))
+	assert.Equal(t, UsageMeta{InputTokens: 1200, OutputTokens: 350}, usageMeta(t, result))
+}
+
+// Una salida inválida también gastó tokens: el error los lleva.
+func TestProposeCoverIdeaReportsTheUsageOfAFailedCall(t *testing.T) {
+	posts := &fakePosts{posts: samplePosts()}
+	suggester := &fakeCoverSuggester{
+		suggestion: domain.CoverSuggestion{Usage: coverUsage},
+		err:        fmt.Errorf("%w: subject too long", domain.ErrAssistantInvalidOutput),
+	}
+	session := connect(t, posts, nil, withCoverIdeas(t, posts, suggester), WithUsageMeta())
+
+	result := callTool(t, session, "propose_cover_idea", map[string]any{"slug": "go-hexagonal"})
+
+	assert.Equal(t, "the writing assistant returned an invalid suggestion; try again", errorText(t, result))
+	assert.Nil(t, result.StructuredContent)
+	assert.Equal(t, UsageMeta{InputTokens: 1200, OutputTokens: 350}, usageMeta(t, result))
+}
+
+// Sin WithUsageMeta (cmd/mcp, Claude Desktop) el resultado es el de siempre:
+// sin los tokens en _meta, aunque los haya. Sin tokens tampoco van. (El SDK
+// agrega su propio serverInfo a _meta en todos los resultados.)
+func TestProposeCoverIdeaWithoutUsageMeta(t *testing.T) {
+	posts := &fakePosts{posts: samplePosts()}
+
+	tests := map[string]struct {
+		suggester *fakeCoverSuggester
+		options   []Option
+	}{
+		"sin la opción": {
+			suggester: &fakeCoverSuggester{suggestion: domain.CoverSuggestion{Subject: "tiles", Alt: "Hexágonos.", Usage: coverUsage}},
+		},
+		"sin la opción, con error": {
+			suggester: &fakeCoverSuggester{suggestion: domain.CoverSuggestion{Usage: coverUsage}, err: domain.ErrAssistantInvalidOutput},
+		},
+		"con la opción, sin tokens": {
+			suggester: &fakeCoverSuggester{suggestion: domain.CoverSuggestion{Subject: "tiles", Alt: "Hexágonos."}},
+			options:   []Option{WithUsageMeta()},
+		},
+	}
+
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			options := append([]Option{withCoverIdeas(t, posts, tt.suggester)}, tt.options...)
+			session := connect(t, posts, nil, options...)
+
+			result := callTool(t, session, "propose_cover_idea", map[string]any{"slug": "go-hexagonal"})
+
+			assert.NotContains(t, result.Meta, UsageMetaKey)
+		})
+	}
+}
+
+func usageMeta(t *testing.T, result *sdk.CallToolResult) UsageMeta {
+	t.Helper()
+
+	require.Contains(t, result.Meta, UsageMetaKey)
+	raw, err := json.Marshal(result.Meta[UsageMetaKey])
+	require.NoError(t, err)
+	var usage UsageMeta
+	require.NoError(t, json.Unmarshal(raw, &usage))
+
+	return usage
 }

@@ -1074,7 +1074,9 @@ export interface components {
         AgentUsage: {
             turns: number;
             toolCalls: number;
+            /** @description Tokens de entrada acumulados: los de cada llamada al modelo y los de las herramientas que llaman a Gemini por dentro (ADR-035, punto 4). */
             inputTokens: number;
+            /** @description Tokens de salida acumulados, con el mismo criterio que `inputTokens`. */
             outputTokens: number;
             /** Format: int64 */
             durationMs: number;
@@ -1090,7 +1092,9 @@ export interface components {
             /** @description Texto visible con que el modelo justificó el paso, recortado. */
             decision?: string;
             functionCalls?: number;
+            /** @description Tokens de entrada del paso. En un paso `model`, los de la llamada. En un paso `tool`, solo si la herramienta llamó a Gemini por dentro (`propose_cover_idea`); cuentan en el consumo de la ejecución. */
             inputTokens?: number;
+            /** @description Tokens de salida del paso, razonamiento incluido. En un paso `tool`, igual que `inputTokens`. */
             outputTokens?: number;
             tool?: string;
             /** @description Argumentos de la herramienta en JSON, recortados a 500 caracteres. */
