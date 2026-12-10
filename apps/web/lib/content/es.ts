@@ -261,7 +261,7 @@ export const es: SiteContent = {
     languageSwitch: { label: "English", hrefLang: "en", lang: "en" },
     footer: { social: "Redes", rss: "RSS del blog" },
     home: {
-      photoAlt: "Foto de Huitzitzili Domingo León Nieves",
+      photoAlt: "Foto de León Nieves Huitzitzili Domingo",
       island: {
         alt: "Isla flotante de hexágonos con un pueblo medieval: castillo de piedra con tejados rojos, iglesia, casas, molino y bosque, sobre rocas que cuelgan entre nubes",
         label: "Isla 3D interactiva",

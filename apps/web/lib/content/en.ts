@@ -257,7 +257,7 @@ export const en: SiteContent = {
     languageSwitch: { label: "Español", hrefLang: "es", lang: "es" },
     footer: { social: "Social", rss: "Blog RSS feed" },
     home: {
-      photoAlt: "Photo of Huitzitzili Domingo León Nieves",
+      photoAlt: "Photo of León Nieves Huitzitzili Domingo",
       island: {
         alt: "Floating island of hexagons with a medieval village: a stone castle with red roofs, a church, houses, a windmill and a forest, on hanging rocks among clouds",
         label: "Interactive 3D island",
