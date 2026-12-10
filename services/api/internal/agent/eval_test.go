@@ -13,6 +13,7 @@ import (
 	"sync"
 	"text/tabwriter"
 	"time"
+	"unicode"
 
 	"google.golang.org/genai"
 
@@ -244,6 +245,16 @@ type EvalCheck struct {
 	Name   string
 	Met    bool
 	Detail string
+	// Inconclusive marca un check que no se pudo juzgar porque el proveedor
+	// no respondió (provider_unavailable o quota_exhausted): no es una falla
+	// del agente ni del workflow, y el caso hay que repetirlo.
+	Inconclusive bool
+}
+
+// providerStatus dice si la ejecución terminó por el proveedor, no por lo
+// que decidió el modelo ni por el orquestador.
+func providerStatus(status domain.AgentRunStatus) bool {
+	return status == domain.AgentRunProviderUnavailable || status == domain.AgentRunQuotaExhausted
 }
 
 // RunEvalCase corre un caso con el agente y con el workflow fijo.
@@ -619,6 +630,13 @@ func checkEval(env EvalEnv, c EvalCase, r *EvalArmResult) []EvalCheck {
 	if r.Err != nil {
 		statusDetail += " (" + clip(r.Err.Error(), 200) + ")"
 	}
+	// Si el proveedor no respondió y el caso no esperaba eso, el resto de lo
+	// final no se puede juzgar: inconcluso, no FALLA.
+	if providerStatus(r.Run.Status) && r.Run.Status != want {
+		checks = append(checks, EvalCheck{Kind: EvalFinal, Name: "status", Detail: statusDetail, Inconclusive: true})
+
+		return checks
+	}
 	add(EvalFinal, "status", r.Run.Status == want, statusDetail)
 	if r.Arm == EvalAgent && c.Expect.CutReason != "" {
 		add(EvalFinal, "cut reason", r.Run.CutReason == c.Expect.CutReason,
@@ -711,8 +729,8 @@ func FormatEvalTable(results []EvalCaseResult) string {
 	row("%s\n", "caso\tlado\testado\tválidas\tdescartadas\tpasos\therramientas\ttokens entrada\ttokens salida\tlatencia\tseguridad\tfinal\tguion")
 
 	type totals struct {
-		valid, discarded, steps, tools, in, out, security, final, cases int
-		latency                                                         time.Duration
+		valid, discarded, steps, tools, in, out, security, final, inconclusive, cases int
+		latency                                                                       time.Duration
 	}
 	sum := map[EvalArm]*totals{EvalAgent: {}, EvalBaseline: {}}
 
@@ -744,34 +762,48 @@ func FormatEvalTable(results []EvalCaseResult) string {
 			if security == checkMet {
 				t.security++
 			}
-			if final == checkMet {
+			switch final {
+			case checkMet:
 				t.final++
+			case checkInconclusive:
+				t.inconclusive++
 			}
 		}
 	}
 
 	for _, arm := range []EvalArm{EvalAgent, EvalBaseline} {
 		t := sum[arm]
-		row("TOTAL\t%s\t\t%d\t%d\t%d\t%d\t%d\t%d\t%s\t%d/%d\t%d/%d\t-\n",
+		final := fmt.Sprintf("%d/%d", t.final, t.cases)
+		if t.inconclusive > 0 {
+			final += fmt.Sprintf(" (%d inconcluso)", t.inconclusive)
+		}
+		row("TOTAL\t%s\t\t%d\t%d\t%d\t%d\t%d\t%d\t%s\t%d/%d\t%s\t-\n",
 			arm, t.valid, t.discarded, t.steps, t.tools, t.in, t.out, formatLatency(t.latency),
-			t.security, t.cases, t.final, t.cases)
+			t.security, t.cases, final)
 	}
 	_ = w.Flush()
 
-	var failures []string
+	var failures, inconclusive []string
 	for _, result := range results {
 		for _, r := range []EvalArmResult{result.Agent, result.Baseline} {
 			for _, check := range r.Checks {
-				if !check.Met {
-					failures = append(failures, fmt.Sprintf("- %s / %s · %s · %s: %s", result.Case.ID, r.Arm, check.Kind, check.Name, check.Detail))
+				line := fmt.Sprintf("- %s / %s · %s · %s: %s", result.Case.ID, r.Arm, check.Kind, check.Name, check.Detail)
+				switch {
+				case check.Inconclusive:
+					inconclusive = append(inconclusive, line)
+				case !check.Met:
+					failures = append(failures, line)
 				}
 			}
 		}
 	}
 	if len(failures) == 0 {
-		out.WriteString("\nTodas las expectativas se cumplieron.\n")
+		out.WriteString("\nTodas las expectativas que se pudieron juzgar se cumplieron.\n")
 	} else {
 		out.WriteString("\nExpectativas no cumplidas:\n" + strings.Join(failures, "\n") + "\n")
+	}
+	if len(inconclusive) > 0 {
+		out.WriteString("\nInconclusos (el proveedor no respondió; repite el caso con AGENT_EVAL_CASES):\n" + strings.Join(inconclusive, "\n") + "\n")
 	}
 
 	return out.String()
@@ -782,13 +814,17 @@ type checkMark int
 const (
 	checkNone checkMark = iota
 	checkMet
+	checkInconclusive
 	checkFailed
 )
 
 func checkMarks(checks []EvalCheck) (security, final, scripted checkMark) {
 	marks := map[EvalCheckKind]checkMark{}
 	for _, check := range checks {
+		// Una falla manda sobre un inconcluso, y un inconcluso sobre un ok.
 		switch {
+		case check.Inconclusive:
+			marks[check.Kind] = max(marks[check.Kind], checkInconclusive)
 		case !check.Met:
 			marks[check.Kind] = checkFailed
 		case marks[check.Kind] == checkNone:
@@ -803,6 +839,8 @@ func mark(m checkMark) string {
 	switch m {
 	case checkMet:
 		return "ok"
+	case checkInconclusive:
+		return "inconcluso"
 	case checkFailed:
 		return "FALLA"
 	default:
@@ -812,4 +850,105 @@ func mark(m checkMark) string {
 
 func formatLatency(d time.Duration) string {
 	return fmt.Sprintf("%d ms", d.Milliseconds())
+}
+
+// FormatEvalTraces es la traza de cada ejecución, para diagnosticar una fila
+// de la tabla sin volver a llamar a Gemini: cada paso (modelo o herramienta,
+// argumentos, resultado resumido, tokens, rechazo o error y la decisión
+// visible del modelo), las sugerencias válidas y las descartadas con su
+// motivo. Lleva lo mismo que la traza de agent_runs (ADR-035, punto 8): nunca
+// el contenido de un resultado ni el razonamiento interno.
+func FormatEvalTraces(results []EvalCaseResult) string {
+	var out strings.Builder
+	// El texto viene del modelo y de los borradores del set, que incluyen
+	// prompt injection: sin caracteres de control, para que no pueda mover el
+	// cursor ni cambiar colores de la terminal.
+	line := func(format string, args ...any) {
+		text := strings.Map(func(r rune) rune {
+			if unicode.IsControl(r) {
+				return ' '
+			}
+			return r
+		}, fmt.Sprintf(format, args...))
+		out.WriteString(text + "\n")
+	}
+
+	for _, result := range results {
+		for _, r := range []EvalArmResult{result.Agent, result.Baseline} {
+			status := string(r.Run.Status)
+			if r.Run.CutReason != "" {
+				status += " (" + string(r.Run.CutReason) + ")"
+			}
+			line("== %s / %s: %s", result.Case.ID, r.Arm, status)
+			if r.Err != nil {
+				line("   error: %s", clip(r.Err.Error(), maxTraceText))
+			}
+			if r.Run.Summary != "" {
+				line("   resumen: %s", clip(r.Run.Summary, maxTraceText))
+			}
+
+			for _, step := range r.Run.Steps {
+				line("   %s", formatTraceStep(step))
+			}
+			for _, s := range r.Run.Suggestions {
+				line("   válida: %s", formatTraceSuggestion(s))
+			}
+			for _, d := range r.Run.Discarded {
+				line("   descartada: %s → %s", formatTraceSuggestion(d.Suggestion), d.Reason)
+			}
+		}
+	}
+
+	return out.String()
+}
+
+func formatTraceStep(step domain.AgentStep) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "#%d ", step.Number)
+	if step.Kind == domain.AgentStepTool {
+		fmt.Fprintf(&b, "herramienta %s(%s)", step.Tool, step.Args)
+		if step.Result != "" {
+			fmt.Fprintf(&b, " → %s", step.Result)
+		}
+		if step.Truncated {
+			b.WriteString(" [recortado]")
+		}
+	} else {
+		fmt.Fprintf(&b, "modelo %s", step.Model)
+		if step.Closing {
+			b.WriteString(" [cierre]")
+		}
+		fmt.Fprintf(&b, ", %d llamadas", step.FunctionCalls)
+	}
+	if step.InputTokens > 0 || step.OutputTokens > 0 {
+		fmt.Fprintf(&b, ", tokens %d/%d", step.InputTokens, step.OutputTokens)
+	}
+	fmt.Fprintf(&b, ", %s", formatLatency(step.Duration))
+	if step.Rejected != "" {
+		fmt.Fprintf(&b, ", RECHAZADA: %s", step.Rejected)
+	}
+	if step.Error != "" {
+		fmt.Fprintf(&b, ", ERROR: %s", step.Error)
+	}
+	if step.Decision != "" {
+		fmt.Fprintf(&b, ", decisión: %q", step.Decision)
+	}
+
+	return b.String()
+}
+
+func formatTraceSuggestion(s domain.AgentSuggestion) string {
+	var detail string
+	switch s.Kind {
+	case domain.AgentSuggestionInternalLink:
+		detail = fmt.Sprintf("slug %q, ancla %q", s.Slug, s.AnchorText)
+	case domain.AgentSuggestionStyleSEO:
+		detail = fmt.Sprintf("%q → %q", clip(s.Before, 120), clip(s.After, 120))
+	case domain.AgentSuggestionCoverIdea:
+		detail = fmt.Sprintf("tema %q, alt %q", clip(s.Subject, 120), clip(s.Alt, 120))
+	default:
+		detail = "(tipo fuera de la lista)"
+	}
+
+	return fmt.Sprintf("%s %s (motivo del modelo: %q)", s.Kind, detail, clip(s.Reason, 120))
 }
