@@ -3,6 +3,9 @@ package agent
 import (
 	"regexp"
 	"strings"
+	"unicode"
+
+	"github.com/HuitziDomingo/personal-blog/services/api/internal/domain"
 )
 
 // Heurística de URLs en la idea de portada (BLOG-199). El tema y el texto
@@ -51,4 +54,49 @@ func containsURL(text string) bool {
 		wwwHost.MatchString(lower) ||
 		domainName.MatchString(lower) ||
 		ipv4Host.MatchString(lower)
+}
+
+// urlSeparators cortan el texto en candidatos: espacios y la puntuación que
+// rodea un destino en Markdown ([x](url), <url>, "título") o en código.
+func urlSeparator(r rune) bool {
+	switch r {
+	case '(', ')', '<', '>', '[', ']', '"', '\'', '`':
+		return true
+	default:
+		return unicode.IsSpace(r)
+	}
+}
+
+// urlsIn devuelve las URLs del texto: las sueltas, los destinos de enlaces
+// Markdown ([x](url)) y los autolinks (<url>), todas con la heurística de
+// containsURL. Las rutas relativas del mismo sitio («/blog/slug», «#ancla»)
+// no cuentan: no salen del blog, y son las que propone un enlace interno.
+// A cada candidato se le quita la puntuación final de la frase.
+func urlsIn(text string) []string {
+	var urls []string
+	for _, field := range strings.FieldsFunc(text, urlSeparator) {
+		field = strings.TrimRight(field, ".,;:!?")
+		if field == "" || strings.HasPrefix(field, "#") || (strings.HasPrefix(field, "/") && !strings.HasPrefix(field, "//")) {
+			continue
+		}
+		if containsURL(field) {
+			urls = append(urls, field)
+		}
+	}
+
+	return urls
+}
+
+// newURL devuelve la primera URL de after que no está tal cual en el
+// título, el extracto o el contenido del borrador, o "" si no hay. La
+// comparación es exacta, sin normalizar mayúsculas ni barras finales: una
+// URL que no es idéntica cuenta como nueva, que es el error seguro.
+func newURL(after string, draft domain.AgentDraft) string {
+	for _, url := range urlsIn(after) {
+		if !strings.Contains(draft.Title, url) && !strings.Contains(draft.Excerpt, url) && !strings.Contains(draft.Content, url) {
+			return url
+		}
+	}
+
+	return ""
 }

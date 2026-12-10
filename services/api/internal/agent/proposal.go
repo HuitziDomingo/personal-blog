@@ -86,7 +86,8 @@ func parseProposal(text string) (proposal, error) {
 // anota el motivo de las demás (ADR-035, punto 3.5): los slugs tienen que
 // venir de una herramienta de esta ejecución, el «antes» tiene que existir en
 // el borrador y se aplican los topes de largo. La idea de portada, además, no
-// puede llevar una URL (BLOG-199).
+// puede llevar una URL (BLOG-199), y el «después» de un ajuste no puede
+// agregar una URL que no esté ya en el borrador (BLOG-211).
 func validateProposal(p proposal, draft domain.AgentDraft, toolSlugs map[string]bool) ([]domain.AgentSuggestion, []domain.AgentDiscarded) {
 	var kept []domain.AgentSuggestion
 	var discarded []domain.AgentDiscarded
@@ -151,6 +152,8 @@ func checkSuggestion(s domain.AgentSuggestion, draft domain.AgentDraft, toolSlug
 			return "after is the same as before"
 		case !strings.Contains(draft.Title, s.Before) && !strings.Contains(draft.Excerpt, s.Before) && !strings.Contains(draft.Content, s.Before):
 			return "before does not exist in the draft"
+		case newURL(s.After, draft) != "":
+			return "after adds a URL that is not in the draft"
 		}
 	case domain.AgentSuggestionCoverIdea:
 		switch {
