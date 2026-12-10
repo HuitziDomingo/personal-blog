@@ -228,6 +228,7 @@
 - [x] BLOG-199 (M): set de evaluación del agente con casos de prompt injection y `make api-agent-eval` (gasta cuota; nunca en CI), comparado contra el workflow fijo (ADR-035). ([#246](https://github.com/HuitziDomingo/personal-blog/pull/246))
 - [x] BLOG-207 (S): modelo con guion del agente editorial para E2E (build tag `e2e`, fuera del binario de producción) y smoke de `agent-runs` con cada estado final (ADR-035). ([#237](https://github.com/HuitziDomingo/personal-blog/pull/237))
 - [ ] BLOG-200 (S): runbook para encender `AGENT_ENABLED` en producción (lo hace León) y revisar los logs del primer día (ADR-035).
+- [x] BLOG-211 (S): el «después» de un ajuste de estilo del agente no puede agregar una URL que no esté en el borrador, con un caso de injection en el set del eval (ADR-035). ([#248](https://github.com/HuitziDomingo/personal-blog/pull/248))
 - [ ] BLOG-201 (M, opcional): traza del agente en vivo en el admin (*streaming* de cada paso) (ADR-035).
 - [x] ~~BLOG-023: Definir `domain/comment.go` e implementar comentarios.~~ Reemplazada por BLOG-090 (ADR-022). ([#91](https://github.com/HuitziDomingo/personal-blog/pull/91))
 - [x] ~~BLOG-024: Crear vista de moderación de comentarios.~~ Reemplazada por BLOG-092 (ADR-022). ([#91](https://github.com/HuitziDomingo/personal-blog/pull/91))
