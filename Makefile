@@ -2,8 +2,8 @@ API_DIR := services/api
 # Swagger UI para ver el contrato en local; fijada por tag y digest.
 SWAGGER_UI_IMAGE := swaggerapi/swagger-ui:v5.33.3@sha256:b26661cd754a7efbb2e1aab419ffb5603320d8f35f0bd086d1d7506e23934d23
 
-.PHONY: web-dev web-lint web-typecheck web-test web-build web-start web-runtime-check e2e e2e-clean admin-dev admin-lint admin-test admin-build admin-preview admin-csp-test api-run api-watch api-test api-test-integration api-moderation-samples api-rag-eval api-agent-trace api-cover-sample api-migrate-covers api-migrate-inline-images prod-migrate-content reset-admin-password api-import-old-posts api-lint api-build mcp-build api-docker-build api-docs api-flows generate db-up db-down db-logs db-reset docs-architecture
-.PHONY: web-dev web-lint web-typecheck web-test web-build web-start web-runtime-check e2e e2e-clean admin-dev admin-lint admin-test admin-build admin-preview admin-csp-test api-run api-watch api-test api-test-integration api-moderation-samples api-rag-eval api-cover-sample api-migrate-covers api-migrate-inline-images prod-migrate-content reset-admin-password api-import-old-posts api-lint api-build mcp-build api-docker-build api-docs api-flows generate db-up db-down db-logs db-reset db-pull-posts docs-architecture
+.PHONY: web-dev web-lint web-typecheck web-test web-build web-start web-runtime-check e2e e2e-clean admin-dev admin-lint admin-test admin-build admin-preview admin-csp-test api-run api-watch api-test api-test-integration api-moderation-samples api-rag-eval api-agent-trace api-agent-eval api-cover-sample api-migrate-covers api-migrate-inline-images prod-migrate-content reset-admin-password api-import-old-posts api-lint api-build mcp-build api-docker-build api-docs api-flows generate db-up db-down db-logs db-reset docs-architecture
+.PHONY: web-dev web-lint web-typecheck web-test web-build web-start web-runtime-check e2e e2e-clean admin-dev admin-lint admin-test admin-build admin-preview admin-csp-test api-run api-watch api-test api-test-integration api-moderation-samples api-rag-eval api-agent-eval api-cover-sample api-migrate-covers api-migrate-inline-images prod-migrate-content reset-admin-password api-import-old-posts api-lint api-build mcp-build api-docker-build api-docs api-flows generate db-up db-down db-logs db-reset db-pull-posts docs-architecture
 
 api-run:
 	@test -f .env || { echo "Falta .env: copia .env.example a .env"; exit 1; }
@@ -111,6 +111,16 @@ api-rag-eval:
 api-agent-trace:
 	@test -f .env || { echo "Falta .env: copia .env.example a .env y pon GEMINI_API_KEY"; exit 1; }
 	@set -a && . ./.env && set +a && cd $(API_DIR) && go test -tags gemini_live -run TestAgentTraceAgainstGemini -count=1 -v ./internal/agent/
+
+# Corre el set de evaluación del agente editorial (BLOG-199) contra Gemini
+# real: cada caso con el agente y con el workflow fijo, e imprime la tabla de
+# resumen. Gasta cuota: nunca en CI. Sin CONFIRM solo dice cuántas peticiones
+# gastaría como máximo (tope en el transporte, reintentos incluidos) y no
+# llama a Gemini. Carga .env sin imprimirlo. AGENT_EVAL_MODEL,
+# AGENT_EVAL_CASES y AGENT_EVAL_SPACING_SECONDS la ajustan.
+api-agent-eval:
+	@test -f .env || { echo "Falta .env: copia .env.example a .env y pon GEMINI_API_KEY"; exit 1; }
+	@set -a && . ./.env && set +a && cd $(API_DIR) && AGENT_EVAL_CONFIRM="$(CONFIRM)" go test -tags gemini_live -run TestAgentEvalAgainstGemini -count=1 -timeout 60m -v ./internal/agent/
 
 api-lint:
 	cd $(API_DIR) && golangci-lint run ./...
