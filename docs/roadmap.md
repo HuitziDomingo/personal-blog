@@ -234,7 +234,7 @@
 - [x] BLOG-207 (S): modelo con guion del agente editorial para E2E (build tag `e2e`, fuera del binario de producción) y smoke de `agent-runs` con cada estado final (ADR-035). ([#237](https://github.com/HuitziDomingo/personal-blog/pull/237))
 - [ ] BLOG-200 (S): runbook para encender `AGENT_ENABLED` en producción (lo hace León) y revisar los logs del primer día (ADR-035).
 - [x] BLOG-211 (S): el «después» de un ajuste de estilo del agente no puede agregar una URL que no esté en el borrador, con un caso de injection en el set del eval (ADR-035). ([#248](https://github.com/HuitziDomingo/personal-blog/pull/248))
-- [x] BLOG-220 (S): ADR-038 (Propuesto): con el RAG apagado, `find_related_posts` busca por términos (sin palabras vacías, ordenado por coincidencias) y `search_posts` sigue exacto. Corrige ADR-035, punto 5. (PR_LINK)
+- [x] BLOG-220 (S): ADR-038 (Propuesto): con el RAG apagado, `find_related_posts` busca por términos (sin palabras vacías, ordenado por coincidencias) y `search_posts` sigue exacto. Corrige ADR-035, punto 5. ([#257](https://github.com/HuitziDomingo/personal-blog/pull/257))
 - [ ] BLOG-217 (M): implementar ADR-038 en `find_related_posts`, con tests (tras aprobar ADR-038).
 - [ ] BLOG-201 (M, opcional): traza del agente en vivo en el admin (*streaming* de cada paso) (ADR-035).
 - [x] ~~BLOG-023: Definir `domain/comment.go` e implementar comentarios.~~ Reemplazada por BLOG-090 (ADR-022). ([#91](https://github.com/HuitziDomingo/personal-blog/pull/91))
