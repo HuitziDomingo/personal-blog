@@ -53,15 +53,24 @@ func (c catalog) names() []string {
 	return names
 }
 
+// onceTools son las herramientas que se ejecutan como mucho una vez por
+// ejecución, con cualquier argumento. propose_cover_idea llama a Gemini con su
+// propio tope de salida, y el presupuesto solo se comprueba entre vueltas: con
+// una sola llamada, el exceso sobre el presupuesto antes del corte es como
+// mucho el de esa llamada (BLOG-210).
+var onceTools = map[string]bool{"propose_cover_idea": true}
+
 // callValidator valida cada petición del modelo antes de ejecutarla
 // (ADR-035, punto 3.3) y recuerda las llamadas ya hechas.
 type callValidator struct {
 	catalog catalog
 	seen    map[string]bool
+	// used son las herramientas de onceTools que ya pasaron la validación.
+	used map[string]bool
 }
 
 func newCallValidator(c catalog) *callValidator {
-	return &callValidator{catalog: c, seen: map[string]bool{}}
+	return &callValidator{catalog: c, seen: map[string]bool{}, used: map[string]bool{}}
 }
 
 // validate devuelve el motivo del rechazo, o "" si la llamada es válida. El
@@ -99,7 +108,13 @@ func (v *callValidator) validate(name string, args map[string]any) string {
 	if v.seen[key] {
 		return "this exact call was already made in this run; use its result instead of repeating it"
 	}
+	if onceTools[name] && v.used[name] {
+		return fmt.Sprintf("tool %q can be called only once per run; use the result you already have", name)
+	}
 	v.seen[key] = true
+	if onceTools[name] {
+		v.used[name] = true
+	}
 
 	return ""
 }

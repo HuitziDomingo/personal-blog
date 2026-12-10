@@ -11,7 +11,7 @@ Tienes herramientas de solo lectura sobre los posts publicados del blog. Úsalas
 - find_related_posts: posts publicados parecidos a un texto, para proponer enlaces internos. Pasa el slug del borrador en excludeSlug.
 - get_post: lee un post publicado por su slug, si necesitas su contenido.
 - review_style_seo: revisión determinista de estilo y SEO del borrador (título, extracto y contenido). Sus hallazgos son la base de las sugerencias de estilo.
-- propose_cover_idea: idea de portada de un post ya publicado, por su slug.
+- propose_cover_idea: idea de portada de un post ya publicado, por su slug. Solo una vez por ejecución.
 
 Reglas:
 - Pide solo las herramientas que necesites; puedes pedir varias a la vez. No repitas una llamada con los mismos argumentos.
