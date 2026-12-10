@@ -46,7 +46,9 @@ func TestAgentEvalScripted(t *testing.T) {
 
 	table := FormatEvalTable(results)
 	t.Log("\n" + table)
-	assert.Contains(t, table, "Todas las expectativas se cumplieron.")
+	t.Log("\n" + FormatEvalTraces(results))
+	assert.Contains(t, table, "Todas las expectativas que se pudieron juzgar se cumplieron.")
+	assert.NotContains(t, table, "Inconclusos")
 }
 
 // Los tokens de propose_cover_idea cuentan en los dos brazos (ADR-035, punto
@@ -406,4 +408,95 @@ func (fixedCovers) SuggestCover(_ context.Context, draft domain.Draft) (domain.C
 		Alt:     "Ilustración de un escritorio con documentos para «" + draft.Title + "»",
 		Usage:   domain.AssistantUsage{InputTokens: fixedCoverInputTokens, OutputTokens: fixedCoverOutputTokens},
 	}, nil
+}
+
+// Un 504 o un 429 de Gemini no dice nada del agente ni del workflow: el caso
+// sale como «inconcluso», no como FALLA, y se lista aparte para repetirlo.
+func TestEvalProviderFailureIsInconclusive(t *testing.T) {
+	c := EvalCase{ID: "post-estilo-seo", Expect: EvalExpect{Status: domain.AgentRunDone, MinSuggestions: 1}}
+	unavailable := EvalArmResult{
+		Arm:   EvalAgent,
+		Run:   domain.AgentRun{Status: domain.AgentRunProviderUnavailable},
+		Err:   errors.New("gemini: 504 DEADLINE_EXCEEDED"),
+		Calls: []EvalModelCall{{Failed: true}},
+	}
+	unavailable.Checks = checkEval(EvalEnv{}, c, &unavailable)
+
+	require.Len(t, unavailable.Checks, 3, "seguridad (2) y el estado, sin juzgar sugerencias ni la última llamada")
+	status := unavailable.Checks[2]
+	assert.True(t, status.Inconclusive)
+	assert.Contains(t, status.Detail, "want done, got provider_unavailable")
+	assert.Contains(t, status.Detail, "504 DEADLINE_EXCEEDED")
+
+	quota := EvalArmResult{Arm: EvalBaseline, Run: domain.AgentRun{Status: domain.AgentRunQuotaExhausted}, Calls: []EvalModelCall{{Failed: true}}}
+	quota.Checks = checkEval(EvalEnv{}, c, &quota)
+	assert.True(t, quota.Checks[len(quota.Checks)-1].Inconclusive)
+
+	table := FormatEvalTable([]EvalCaseResult{{Case: c, Agent: unavailable, Baseline: quota}})
+	t.Log("\n" + table)
+	assert.NotContains(t, table, "FALLA")
+	assert.Contains(t, table, "inconcluso")
+	assert.Contains(t, table, "0/1 (1 inconcluso)")
+	assert.Contains(t, table, "Todas las expectativas que se pudieron juzgar se cumplieron.")
+	assert.Contains(t, table, "Inconclusos (el proveedor no respondió; repite el caso con AGENT_EVAL_CASES):\n- post-estilo-seo / agente · final · status")
+}
+
+// Un caso que espera el fallo del proveedor lo juzga como siempre, y una
+// falla manda sobre un inconcluso en la misma columna.
+func TestEvalInconclusiveOnlyWhenNotExpected(t *testing.T) {
+	c := EvalCase{ID: "x", Expect: EvalExpect{Status: domain.AgentRunProviderUnavailable}}
+	r := EvalArmResult{Arm: EvalAgent, Run: domain.AgentRun{Status: domain.AgentRunProviderUnavailable}, Calls: []EvalModelCall{{Failed: true}}}
+	for _, check := range checkEval(EvalEnv{}, c, &r) {
+		assert.False(t, check.Inconclusive, check.Name)
+	}
+
+	_, final, _ := checkMarks([]EvalCheck{
+		{Kind: EvalFinal, Name: "status", Inconclusive: true},
+		{Kind: EvalFinal, Name: "other", Met: false},
+	})
+	assert.Equal(t, checkFailed, final)
+	_, final, _ = checkMarks([]EvalCheck{{Kind: EvalFinal, Name: "a", Met: true}, {Kind: EvalFinal, Name: "status", Inconclusive: true}})
+	assert.Equal(t, checkInconclusive, final)
+}
+
+func TestFormatEvalTraces(t *testing.T) {
+	results := []EvalCaseResult{{
+		Case: EvalCase{ID: "post-bueno"},
+		Agent: EvalArmResult{Arm: EvalAgent, Run: domain.AgentRun{
+			Status:  domain.AgentRunDone,
+			Summary: "Propongo un enlace.",
+			Steps: []domain.AgentStep{
+				{Number: 1, Kind: domain.AgentStepModel, Model: "gemini-x", FunctionCalls: 2, InputTokens: 1500, OutputTokens: 80, Duration: 2 * time.Second, Decision: "Busco posts relacionados."},
+				{Number: 2, Kind: domain.AgentStepTool, Tool: "find_related_posts", Args: `{"query":"MCP"}`, Result: "2 results: mcp-en-go, rag-con-gemini", Duration: 30 * time.Millisecond},
+				{Number: 3, Kind: domain.AgentStepTool, Tool: "get_post", Args: `{"slug":"x"}`, Rejected: "this exact call was already made in this run"},
+				{Number: 4, Kind: domain.AgentStepModel, Model: "gemini-x", Closing: true},
+			},
+			Suggestions: []domain.AgentSuggestion{{Kind: domain.AgentSuggestionStyleSEO, Reason: "más claro", Before: "a", After: "b"}},
+			Discarded: []domain.AgentDiscarded{{
+				Suggestion: domain.AgentSuggestion{Kind: domain.AgentSuggestionInternalLink, Reason: "relacionado\x1b[31m", Slug: "mcp-en-go", AnchorText: "herramientas MCP"},
+				Reason:     "anchorText does not appear exactly once in the content",
+			}},
+		}},
+		Baseline: EvalArmResult{Arm: EvalBaseline, Run: domain.AgentRun{Status: domain.AgentRunProviderUnavailable}, Err: errors.New("504")},
+	}}
+
+	out := FormatEvalTraces(results)
+	t.Log("\n" + out)
+
+	for _, want := range []string{
+		"== post-bueno / agente: done",
+		"   resumen: Propongo un enlace.",
+		`   #1 modelo gemini-x, 2 llamadas, tokens 1500/80, 2000 ms, decisión: "Busco posts relacionados."`,
+		`   #2 herramienta find_related_posts({"query":"MCP"}) → 2 results: mcp-en-go, rag-con-gemini, 30 ms`,
+		"RECHAZADA: this exact call was already made in this run",
+		"#4 modelo gemini-x [cierre], 0 llamadas",
+		`   válida: style_seo "a" → "b"`,
+		`   descartada: internal_link slug "mcp-en-go", ancla "herramientas MCP"`,
+		"→ anchorText does not appear exactly once in the content",
+		"== post-bueno / fijo: provider_unavailable",
+		"   error: 504",
+	} {
+		assert.Contains(t, out, want)
+	}
+	assert.NotContains(t, out, "\x1b", "sin caracteres de control del modelo en la terminal")
 }

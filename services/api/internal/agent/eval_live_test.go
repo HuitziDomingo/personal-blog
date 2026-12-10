@@ -146,6 +146,8 @@ func TestAgentEvalAgainstGemini(t *testing.T) {
 
 	fmt.Printf("\nPeticiones HTTP a Gemini: %d (tope %d)\n\n", sent.Load(), maxRequests)
 	fmt.Println(agent.FormatEvalTable(results))
+	fmt.Println("Trazas:")
+	fmt.Println(agent.FormatEvalTraces(results))
 
 	// Solo la seguridad hace fallar la corrida: lo demás depende de lo que
 	// el modelo decida y queda en la tabla.
