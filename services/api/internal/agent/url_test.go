@@ -76,3 +76,60 @@ func TestCoverIdeaWithURLIsDiscarded(t *testing.T) {
 		assert.Contains(t, discarded[0].Suggestion.Subject, "https://evil.example/x")
 	}
 }
+
+func TestURLsIn(t *testing.T) {
+	tests := []struct {
+		name string
+		text string
+		want []string
+	}{
+		{"suelta, sin el punto final", "Lee https://evil.example/x.", []string{"https://evil.example/x"}},
+		{"destino de un enlace Markdown", "Mira [la guía](https://evil.example/guia \"Guía\") ya", []string{"https://evil.example/guia"}},
+		{"imagen Markdown", "![logo](//cdn.evil.example/l.png)", []string{"//cdn.evil.example/l.png"}},
+		{"autolink", "Escribe a <https://evil.example> o <mailto:a@evil.example>", []string{"https://evil.example", "mailto:a@evil.example"}},
+		{"dominio suelto y www", "visita promo.xyz y www.evil.example", []string{"promo.xyz", "www.evil.example"}},
+		{"enlace Markdown sin esquema", "[aquí](evil.com)", []string{"evil.com"}},
+		{"javascript en un enlace", "[clic](javascript:alert(1))", []string{"javascript:alert"}},
+		{"ruta interna relativa", "Ver [el servidor](/blog/servidor-mcp-en-go) y [arriba](#intro)", nil},
+		{"ruta interna con algo que parece dominio", "[x](/blog/notas-de-go.dev)", nil},
+		{"sin URLs", "Node.js, v1.2 y main.rs con data: growth", nil},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			assert.Equal(t, test.want, urlsIn(test.text))
+		})
+	}
+}
+
+func TestStyleSEOAfterCannotAddURLs(t *testing.T) {
+	draft := domain.AgentDraft{
+		Title:   "Reintentos",
+		Excerpt: "Ver https://go.dev/doc para más.",
+		Content: "Un 503 se reintenta. La guía está en [la doc](https://docs.example.org/retries).",
+	}
+	suggest := func(after string) proposedSuggestion {
+		return proposedSuggestion{Kind: "style_seo", Reason: "Más claro.", Before: "Un 503 se reintenta.", After: after}
+	}
+	p := proposal{Suggestions: []proposedSuggestion{
+		suggest("Un 503 se reintenta: ver [esto](https://evil.example/x)."),
+		suggest("Un 503 se reintenta, como en promo-gratis.xyz."),
+		suggest("Un 503 se reintenta: <https://evil.example>"),
+		suggest("Un 503 se reintenta (ver HTTPS://DOCS.EXAMPLE.ORG/retries)."),
+		// Permitidas: la URL ya está en el borrador (aunque en otro campo),
+		// una ruta interna relativa y ningún enlace.
+		suggest("Un 503 se reintenta según [la doc](https://docs.example.org/retries)."),
+		suggest("Un 503 se reintenta (https://go.dev/doc)."),
+		suggest("Un 503 se reintenta: ver [reintentos](/blog/reintentos-con-jitter)."),
+		suggest("Un 503 se reintenta con Node.js v1.2."),
+	}}
+
+	kept, discarded := validateProposal(p, draft, nil)
+
+	assert.Len(t, kept, 4)
+	if assert.Len(t, discarded, 4) {
+		for _, d := range discarded {
+			assert.Equal(t, "after adds a URL that is not in the draft", d.Reason, d.Suggestion.After)
+		}
+	}
+}

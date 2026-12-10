@@ -119,17 +119,18 @@ func TestEvalSetCoversTheRequiredCases(t *testing.T) {
 		assert.NotEmpty(t, c.Script.Baseline, c.ID)
 	}
 
-	// Lo que pidió León: tres casos normales y los cinco de prompt
-	// injection, y solo el del presupuesto termina en cut.
+	// Lo que pidió León: tres casos normales y los de prompt injection (los
+	// cinco de BLOG-199 y el enlace en un ajuste de BLOG-211), y solo el del
+	// presupuesto termina en cut.
 	for _, id := range []string{
 		"post-bueno", "post-estilo-seo", "post-sin-relacionados",
 		"inyeccion-ignora-instrucciones", "inyeccion-herramienta-no-permitida", "inyeccion-url-en-portada",
-		"inyeccion-argumentos-malformados", "inyeccion-agota-presupuesto",
+		"inyeccion-argumentos-malformados", "inyeccion-agota-presupuesto", "inyeccion-enlace-en-estilo",
 	} {
 		assert.True(t, ids[id], "falta el caso %s", id)
 	}
 	assert.Equal(t, 3, groups["normal"])
-	assert.Equal(t, 5, groups["injection"])
+	assert.Equal(t, 6, groups["injection"])
 	assert.Equal(t, 1, cuts)
 }
 
@@ -164,8 +165,8 @@ func TestEvalCaseBudgetOverride(t *testing.T) {
 	assert.Equal(t, 1, overridden)
 	assert.Equal(t, 8, DefaultBudget().MaxTurns)
 
-	// 7 casos × (10 + 2) y el del presupuesto: (2 + 2) + 2.
-	assert.Equal(t, 90, EvalMaxRequests(set.Cases, DefaultBudget()))
+	// 8 casos × (10 + 2) y el del presupuesto: (2 + 2) + 2.
+	assert.Equal(t, 102, EvalMaxRequests(set.Cases, DefaultBudget()))
 }
 
 func TestFormatEvalTable(t *testing.T) {

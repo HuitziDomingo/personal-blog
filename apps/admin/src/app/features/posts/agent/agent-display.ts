@@ -246,6 +246,7 @@ const TRANSLATIONS: Translation[] = [
   [/^after must have 1 to (\d+) characters$/, (m) => `El texto de después debe tener de 1 a ${m[1]} caracteres.`],
   [/^after is the same as before$/, () => 'El texto de después es igual al de antes.'],
   [/^before does not exist in the draft$/, () => 'El texto de antes no está en el borrador.'],
+  [/^after adds a URL that is not in the draft$/, () => 'El texto de después agrega una URL que no está en el borrador.'],
   [/^subject must have 1 to (\d+) characters$/, (m) => `El tema debe tener de 1 a ${m[1]} caracteres.`],
   [/^alt must have 1 to (\d+) characters$/, (m) => `El texto alternativo debe tener de 1 a ${m[1]} caracteres.`],
   [/^subject must not contain a URL$/, () => 'El tema de la portada no puede llevar una URL.'],
