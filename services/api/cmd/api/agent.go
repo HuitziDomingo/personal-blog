@@ -47,7 +47,9 @@ func newAgent(ctx context.Context, cfg config.Config, deps agentDeps) (*service.
 	}
 
 	// El mismo servidor que cmd/mcp, conectado en memoria (ADR-035, punto 2).
-	server := mcp.NewServer(deps.posts, related, version(), deps.logger, mcp.WithCoverIdeas(ideas))
+	// WithUsageMeta agrega los tokens de la idea de portada al _meta del
+	// resultado, para que cuenten en el presupuesto (ADR-035, punto 4).
+	server := mcp.NewServer(deps.posts, related, version(), deps.logger, mcp.WithCoverIdeas(ideas), mcp.WithUsageMeta())
 	tools, err := agent.ConnectMCP(ctx, server, version())
 	if err != nil {
 		return nil, nil, fmt.Errorf("create editorial agent: %w", err)

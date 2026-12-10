@@ -70,7 +70,7 @@ describe('prerenderLimit (ADR-020)', () => {
   it('avisa si N más las listas supera la ráfaga', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     expect(prerenderLimit({ WEB_PRERENDER_LIMIT: '19' })).toBe(19);
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('may get 429'));
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('the build spaces the extra'));
     warn.mockRestore();
   });
 
@@ -80,7 +80,7 @@ describe('prerenderLimit (ADR-020)', () => {
 
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     expect(prerenderLimit({ COMMENTS_ENABLED: 'true' })).toBe(10);
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('may get 429'));
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('the build spaces the extra'));
     warn.mockRestore();
   });
 });

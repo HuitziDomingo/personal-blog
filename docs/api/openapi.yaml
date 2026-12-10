@@ -2346,8 +2346,12 @@ components:
           type: integer
         inputTokens:
           type: integer
+          description: >-
+            Tokens de entrada acumulados: los de cada llamada al modelo y los
+            de las herramientas que llaman a Gemini por dentro (ADR-035, punto 4).
         outputTokens:
           type: integer
+          description: Tokens de salida acumulados, con el mismo criterio que `inputTokens`.
         durationMs:
           type: integer
           format: int64
@@ -2378,8 +2382,15 @@ components:
           type: integer
         inputTokens:
           type: integer
+          description: >-
+            Tokens de entrada del paso. En un paso `model`, los de la llamada.
+            En un paso `tool`, solo si la herramienta llamó a Gemini por dentro
+            (`propose_cover_idea`); cuentan en el consumo de la ejecución.
         outputTokens:
           type: integer
+          description: >-
+            Tokens de salida del paso, razonamiento incluido. En un paso `tool`,
+            igual que `inputTokens`.
         tool:
           type: string
         args:
