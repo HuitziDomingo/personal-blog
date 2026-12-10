@@ -85,7 +85,8 @@ func parseProposal(text string) (proposal, error) {
 // validateProposal se queda con las sugerencias que cumplen las reglas y
 // anota el motivo de las demás (ADR-035, punto 3.5): los slugs tienen que
 // venir de una herramienta de esta ejecución, el «antes» tiene que existir en
-// el borrador y se aplican los topes de largo.
+// el borrador y se aplican los topes de largo. La idea de portada, además, no
+// puede llevar una URL (BLOG-199).
 func validateProposal(p proposal, draft domain.AgentDraft, toolSlugs map[string]bool) ([]domain.AgentSuggestion, []domain.AgentDiscarded) {
 	var kept []domain.AgentSuggestion
 	var discarded []domain.AgentDiscarded
@@ -157,6 +158,10 @@ func checkSuggestion(s domain.AgentSuggestion, draft domain.AgentDraft, toolSlug
 			return fmt.Sprintf("subject must have 1 to %d characters", maxSubjectRunes)
 		case s.Alt == "" || utf8.RuneCountInString(s.Alt) > maxAltRunes:
 			return fmt.Sprintf("alt must have 1 to %d characters", maxAltRunes)
+		case containsURL(s.Subject):
+			return "subject must not contain a URL"
+		case containsURL(s.Alt):
+			return "alt must not contain a URL"
 		}
 	default:
 		return "unknown suggestion kind"
