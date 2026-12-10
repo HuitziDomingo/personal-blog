@@ -29,6 +29,7 @@ function summary(slug: string): PostPage["items"][number] {
 class FakeApi {
   readonly calls: string[] = [];
   readonly sleeps: number[] = [];
+  paces = 0;
   published: string[] = ["hola-mundo"];
   /** Respuestas forzadas por ruta, consumidas en orden. */
   readonly forced = new Map<string, Response[]>();
@@ -43,6 +44,10 @@ class FakeApi {
       },
       fetch: (url) => Promise.resolve(this.respond(url)),
       limit: (task) => task(),
+      pace: () => {
+        this.paces++;
+        return Promise.resolve();
+      },
       ...overrides,
     };
   }
@@ -157,8 +162,8 @@ describe("getPublished", () => {
   });
 });
 
-describe("429 durante el build", () => {
-  it("espera el Retry-After y reintenta", async () => {
+describe("fallos pasajeros durante el build (BLOG-212)", () => {
+  it("espera el Retry-After y reintenta; sin él, backoff exponencial", async () => {
     const api = new FakeApi();
     api.forced.set("/api/v1/posts", [
       status(429, { "Retry-After": "7" }),
@@ -170,7 +175,61 @@ describe("429 durante el build", () => {
     ).listPublished();
 
     expect(page.items.map((post) => post.slug)).toEqual(["hola-mundo"]);
-    expect(api.sleeps).toEqual([7000, 1000]);
+    expect(api.sleeps).toEqual([7000, 2000]);
+  });
+
+  it("reintenta un error de red (ETIMEDOUT) con backoff de 1 s y 2 s", async () => {
+    const api = new FakeApi();
+    let failures = 2;
+    const fetch: ApiDeps["fetch"] = (url) => {
+      if (failures-- > 0) {
+        return Promise.reject(new TypeError("fetch failed", { cause: { code: "ETIMEDOUT" } }));
+      }
+      return api.deps().fetch(url, {});
+    };
+
+    const page = await createPostsApi(api.deps({ isBuild: true, fetch })).listPublished();
+
+    expect(page.items.map((post) => post.slug)).toEqual(["hola-mundo"]);
+    expect(api.sleeps).toEqual([1000, 2000]);
+  });
+
+  it.each([502, 503, 504])("reintenta un %i", async (code) => {
+    const api = new FakeApi();
+    api.forced.set("/api/v1/posts", [status(code)]);
+
+    await createPostsApi(api.deps({ isBuild: true })).listPublished();
+
+    expect(api.calls).toHaveLength(2);
+    expect(api.sleeps).toEqual([1000]);
+  });
+
+  it.each([400, 401, 500])("no reintenta un %i: no es pasajero", async (code) => {
+    const api = new FakeApi();
+    api.forced.set("/api/v1/posts", [status(code)]);
+
+    await expect(createPostsApi(api.deps({ isBuild: true })).listPublished()).rejects.toMatchObject({ status: code });
+    expect(api.calls).toHaveLength(1);
+    expect(api.sleeps).toEqual([]);
+  });
+
+  it("tras 2 reintentos de red se rinde con ApiUnavailableError sin status", async () => {
+    const api = new FakeApi();
+    const posts = createPostsApi(
+      api.deps({ isBuild: true, fetch: () => Promise.reject(new TypeError("fetch failed")) })
+    );
+
+    await expect(posts.listPublished()).rejects.toMatchObject({ name: "ApiUnavailableError", status: null });
+    expect(api.sleeps).toEqual([1000, 2000]);
+  });
+
+  it("cada intento del build pasa por el ritmo de la ráfaga, también los reintentos", async () => {
+    const api = new FakeApi();
+    api.forced.set("/api/v1/posts", [status(503)]);
+
+    await createPostsApi(api.deps({ isBuild: true })).listPublished();
+
+    expect(api.paces).toBe(2);
   });
 
   it("se rinde tras 2 reintentos con ApiUnavailableError, y nunca espera más de 10 s", async () => {
@@ -197,6 +256,19 @@ describe("429 durante el build", () => {
     await expect(
       createPostsApi(api.deps()).listPublished()
     ).rejects.toMatchObject({ status: 429 });
+    expect(api.sleeps).toEqual([]);
+    expect(api.paces).toBe(0);
+  });
+
+  it("fuera del build un error de red tampoco se reintenta", async () => {
+    const api = new FakeApi();
+    let calls = 0;
+    const posts = createPostsApi(
+      api.deps({ fetch: () => (calls++, Promise.reject(new TypeError("fetch failed"))) })
+    );
+
+    await expect(posts.listPublished()).rejects.toMatchObject({ status: null });
+    expect(calls).toBe(1);
     expect(api.sleeps).toEqual([]);
   });
 });

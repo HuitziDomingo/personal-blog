@@ -1,7 +1,8 @@
 import type { components } from '@personal-blog/api-types';
 
 import { createLimiter, type Limiter } from './concurrency';
-import { apiBaseUrl, isBuildPhase, REVALIDATE_SECONDS } from './config';
+import { API_ANONYMOUS_BURST, API_ANONYMOUS_PER_MINUTE, apiBaseUrl, isBuildPhase, REVALIDATE_SECONDS } from './config';
+import { createPacer, type Pacer } from './pacer';
 import { isValidSlug } from './slug';
 
 export type Post = components['schemas']['Post'];
@@ -14,12 +15,17 @@ export type CurrentCVs = components['schemas']['CurrentCVs'];
 /** Máximo de `limit` en el contrato. */
 const MAX_LIMIT = 100;
 /**
- * Reintentos de un 429 durante el build, y espera máxima por intento: 2 × 10 s
- * dejan margen dentro del staticPageGenerationTimeout de Next (60 s), contando
- * la cola del límite de concurrencia.
+ * Reintentos de un fallo pasajero durante el build (red, 429, 502, 503 o 504),
+ * con backoff exponencial desde 1 s, y espera máxima por intento. Con un
+ * Retry-After, se espera lo que pide la API, con el mismo tope. 3 intentos con
+ * el timeout de conexión de fetch (10 s) más 1 + 2 s de espera dejan margen
+ * dentro del staticPageGenerationTimeout de Next (60 s).
  */
 const BUILD_RETRIES = 2;
+const RETRY_BASE_MS = 1000;
 const MAX_RETRY_WAIT_MS = 10_000;
+/** Respuestas de un fallo pasajero que el build reintenta. */
+const RETRYABLE_STATUS = new Set([429, 502, 503, 504]);
 /**
  * Peticiones a la API a la vez, por proceso (BLOG-104). Next genera con varios
  * workers, y cada uno tiene su propio límite.
@@ -44,8 +50,14 @@ export class ApiUnavailableError extends Error {
 export interface ApiDeps {
   fetch: (url: URL, init: RequestInit & { next?: { revalidate: number } }) => Promise<Response>;
   sleep: (ms: number) => Promise<void>;
-  /** Limita las peticiones en vuelo; solo envuelve el fetch, nunca la espera de un 429. */
+  /** Limita las peticiones en vuelo; solo envuelve el fetch, nunca la espera de un reintento. */
   limit: Limiter;
+  /**
+   * Espera, solo en el build, hasta que una petición más quepa en la ráfaga
+   * anónima de la API (BLOG-212). Se llama antes de cada intento, fuera del
+   * límite de concurrencia.
+   */
+  pace: Pacer;
   /** Origen de la API, o null para construir sin ella. */
   baseUrl: string | null;
   isBuild: boolean;
@@ -60,10 +72,12 @@ export interface PostsApi {
   currentCvPdfs(): Promise<CurrentCVs>;
 }
 
-function retryAfterMs(response: Response): number {
-  const seconds = Number(response.headers.get('Retry-After'));
+/** Espera antes del reintento `attempt` (desde 0): el Retry-After, o el backoff. */
+function retryWaitMs(attempt: number, response: Response | null): number {
+  const seconds = Number(response?.headers.get('Retry-After') ?? '');
+  const wait = Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : RETRY_BASE_MS * 2 ** attempt;
 
-  return Number.isFinite(seconds) && seconds > 0 ? Math.min(seconds * 1000, MAX_RETRY_WAIT_MS) : 1000;
+  return Math.min(wait, MAX_RETRY_WAIT_MS);
 }
 
 export function createPostsApi(deps: ApiDeps): PostsApi {
@@ -79,10 +93,21 @@ export function createPostsApi(deps: ApiDeps): PostsApi {
     }
 
     for (let attempt = 0; ; attempt++) {
+      // El build sí puede esperar: un fallo pasajero ahí no debe tirar el
+      // despliegue. En runtime se lanza, y Next conserva la página anterior.
+      const canRetry = deps.isBuild && attempt < BUILD_RETRIES;
+      if (deps.isBuild) {
+        await deps.pace();
+      }
+
       let response: Response;
       try {
         response = await deps.limit(() => deps.fetch(url, { next: { revalidate: REVALIDATE_SECONDS } }));
       } catch (cause) {
+        if (canRetry) {
+          await deps.sleep(retryWaitMs(attempt, null));
+          continue;
+        }
         throw new ApiUnavailableError(null, `GET ${url.pathname}: network error`, { cause });
       }
 
@@ -92,9 +117,8 @@ export function createPostsApi(deps: ApiDeps): PostsApi {
       if (response.status === 404) {
         return null;
       }
-      // El build sí puede esperar: un 429 ahí no debe tirar el despliegue.
-      if (response.status === 429 && deps.isBuild && attempt < BUILD_RETRIES) {
-        await deps.sleep(retryAfterMs(response));
+      if (canRetry && RETRYABLE_STATUS.has(response.status)) {
+        await deps.sleep(retryWaitMs(attempt, response));
         continue;
       }
 
@@ -184,14 +208,19 @@ export function createPostsApi(deps: ApiDeps): PostsApi {
   return { listPublished, publishedSummaries, publishedSlugs, getPublished, approvedComments, currentCvPdfs };
 }
 
+const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
 /** El cliente de la app, con fetch y la configuración del entorno. */
 export const postsApi: PostsApi = createPostsApi({
   fetch: (url, init) => fetch(url, init),
-  sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  sleep,
   // Siempre, no solo en el build: en runtime las regeneraciones de ISR son pocas
   // y cada página hace 1 o 2 peticiones, así que el límite no se nota, y un solo
   // camino es más simple de probar.
   limit: createLimiter(MAX_CONCURRENT_REQUESTS),
+  // Un cubo por proceso: Next genera con varios workers, y cada uno lleva el
+  // suyo. Si entre todos pasan la ráfaga, el reintento del 429 lo cubre.
+  pace: createPacer(API_ANONYMOUS_BURST, API_ANONYMOUS_PER_MINUTE, { now: () => Date.now(), sleep }),
   get baseUrl() {
     return apiBaseUrl();
   },
