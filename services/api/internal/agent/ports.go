@@ -54,6 +54,11 @@ type ToolResult struct {
 	// IsError indica un error de la herramienta que el modelo puede corregir,
 	// por ejemplo «post not found».
 	IsError bool
+	// InputTokens y OutputTokens son los tokens que la herramienta gastó en
+	// Gemini por dentro (la idea de portada). Cuentan en el presupuesto de la
+	// ejecución (ADR-035, punto 4), también si la herramienta falló.
+	InputTokens  int
+	OutputTokens int
 }
 
 // Tools es el puerto del catálogo de herramientas: un cliente MCP.

@@ -102,6 +102,12 @@ import { AgentSuggestions } from './agent-suggestions';
                   @if (step.resultBytes !== undefined) {
                     <p class="agent-muted">{{ count(step.resultBytes) }} bytes</p>
                   }
+                  @if (step.inputTokens !== undefined || step.outputTokens !== undefined) {
+                    <!-- Solo las herramientas que llaman a Gemini por dentro (la idea de portada). -->
+                    <p class="agent-muted" data-testid="agent-step-tool-tokens">
+                      Gemini dentro de la herramienta: {{ tokens(step) }}
+                    </p>
+                  }
                 }
                 @for (flag of flags(step); track flag.label) {
                   <p class="agent-tone rounded border px-2 py-1" [attr.data-tone]="flag.tone" data-testid="agent-step-flag">
@@ -162,8 +168,12 @@ export class AgentRunView {
       parts.push(step.functionCalls === 1 ? 'pidió 1 herramienta' : `pidió ${step.functionCalls} herramientas`);
     }
     if (step.inputTokens !== undefined || step.outputTokens !== undefined) {
-      parts.push(`${formatCount(step.inputTokens ?? 0)} tokens de entrada, ${formatCount(step.outputTokens ?? 0)} de salida`);
+      parts.push(this.tokens(step));
     }
     return parts.join(' · ');
+  }
+
+  protected tokens(step: AgentStep): string {
+    return `${formatCount(step.inputTokens ?? 0)} tokens de entrada, ${formatCount(step.outputTokens ?? 0)} de salida`;
   }
 }

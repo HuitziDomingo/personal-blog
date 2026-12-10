@@ -545,9 +545,14 @@ func (r *runState) runTool(ctx context.Context, call *genai.FunctionCall) *genai
 	toolCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
+	// El tiempo de la herramienta corre con el reloj de la ejecución: la
+	// siguiente comprobación del presupuesto ya lo ve. toolCtx lleva el
+	// límite real hasta el servidor MCP: si vence, el cliente le manda
+	// notifications/cancelled y el servidor cancela la llamada a Gemini.
 	started := r.o.cfg.Now()
 	result, err := r.o.tools.Call(toolCtx, call.Name, call.Args)
 	step.Duration = r.o.cfg.Now().Sub(started)
+	r.countToolTokens(&step, result)
 	if err != nil {
 		step.Error = clip(err.Error(), maxTraceText)
 
@@ -572,6 +577,22 @@ func (r *runState) runTool(ctx context.Context, call *genai.FunctionCall) *genai
 	}
 
 	return respond(response)
+}
+
+// countToolTokens suma al consumo de la ejecución los tokens que una
+// herramienta gastó en Gemini por dentro (la idea de portada) y los anota en
+// su paso. Cuentan en el mismo presupuesto que las vueltas del modelo
+// (ADR-035, punto 4): si lo agotan, la siguiente comprobación corta la
+// ejecución con el turno de cierre (punto 3.6).
+//
+// No cambian la estimación de la siguiente vuelta: esos tokens no entran al
+// historial, solo el resultado de la herramienta, que ya cuenta en
+// pendingBytes.
+func (r *runState) countToolTokens(step *domain.AgentStep, result ToolResult) {
+	step.InputTokens = result.InputTokens
+	step.OutputTokens = result.OutputTokens
+	r.result.Usage.InputTokens += result.InputTokens
+	r.result.Usage.OutputTokens += result.OutputTokens
 }
 
 // finish lee la respuesta final, la valida y cierra la ejecución.

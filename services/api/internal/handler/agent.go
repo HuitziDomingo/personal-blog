@@ -182,6 +182,12 @@ func toAgentStep(step domain.AgentStep) gen.AgentStep {
 	if step.Kind == domain.AgentStepTool {
 		out.ResultBytes = &step.ResultBytes
 		out.Truncated = &step.Truncated
+		// Solo las herramientas que llaman a Gemini por dentro gastan tokens
+		// (ADR-035, punto 4); en las demás se omiten.
+		if step.InputTokens > 0 || step.OutputTokens > 0 {
+			out.InputTokens = &step.InputTokens
+			out.OutputTokens = &step.OutputTokens
+		}
 	}
 
 	return out

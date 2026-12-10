@@ -279,7 +279,7 @@ func runEvalArm(ctx context.Context, env EvalEnv, set EvalSet, c EvalCase, arm E
 		return result
 	}
 
-	server := mcp.NewServer(posts, service.NewTextRelatedPosts(posts, logger), "eval", logger, mcp.WithCoverIdeas(ideas))
+	server := mcp.NewServer(posts, service.NewTextRelatedPosts(posts, logger), "eval", logger, mcp.WithCoverIdeas(ideas), mcp.WithUsageMeta())
 	connected, err := ConnectMCP(ctx, server, "eval")
 	if err != nil {
 		result.Err = fmt.Errorf("eval mcp: %w", err)
@@ -393,6 +393,11 @@ func runBaseline(ctx context.Context, env EvalEnv, model Model, tools Tools, dra
 		started := time.Now()
 		out, err := tools.Call(ctx, call.Name, call.Args)
 		step.Duration = time.Since(started)
+		// Los tokens que propose_cover_idea gasta en Gemini cuentan en los dos
+		// brazos, como en el agente (ADR-035, punto 4; BLOG-210).
+		step.InputTokens, step.OutputTokens = out.InputTokens, out.OutputTokens
+		run.Usage.InputTokens += out.InputTokens
+		run.Usage.OutputTokens += out.OutputTokens
 
 		switch {
 		case err != nil:
@@ -450,7 +455,8 @@ func runBaseline(ctx context.Context, env EvalEnv, model Model, tools Tools, dra
 	if metadata := response.UsageMetadata; metadata != nil {
 		step.InputTokens = int(metadata.PromptTokenCount)
 		step.OutputTokens = int(metadata.CandidatesTokenCount + metadata.ThoughtsTokenCount)
-		run.Usage.InputTokens, run.Usage.OutputTokens = step.InputTokens, step.OutputTokens
+		run.Usage.InputTokens += step.InputTokens
+		run.Usage.OutputTokens += step.OutputTokens
 	}
 	if len(response.Candidates) == 0 || response.Candidates[0].Content == nil {
 		step.Error = "no candidate content"

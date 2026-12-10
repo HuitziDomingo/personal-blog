@@ -79,3 +79,20 @@ func TestProposeCoverIdeaPassesAssistantErrorsThrough(t *testing.T) {
 
 	require.ErrorIs(t, err, domain.ErrAssistantUnavailable)
 }
+
+// Una salida inválida ya gastó tokens: el error los trae para que el agente
+// los cuente (ADR-035, punto 4), sin la idea.
+func TestProposeCoverIdeaKeepsTheUsageOfAFailedCall(t *testing.T) {
+	f := newPostFixture()
+	post := f.createPost(t, PostInput{Title: "Agentes", Content: "x", Status: domain.PostStatusPublished})
+	usage := domain.AssistantUsage{Model: "gemini-test", InputTokens: 900, OutputTokens: 300}
+	suggester := &fakeCoverSuggester{
+		suggestion: domain.CoverSuggestion{Usage: usage},
+		err:        fmt.Errorf("suggest cover: %w", domain.ErrAssistantInvalidOutput),
+	}
+
+	idea, err := newCoverIdeas(t, f, suggester).ProposeCoverIdea(t.Context(), post.Slug)
+
+	require.ErrorIs(t, err, domain.ErrAssistantInvalidOutput)
+	assert.Equal(t, domain.CoverSuggestion{Usage: usage}, idea)
+}

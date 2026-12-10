@@ -49,6 +49,39 @@ func TestAgentEvalScripted(t *testing.T) {
 	assert.Contains(t, table, "Todas las expectativas se cumplieron.")
 }
 
+// Los tokens de propose_cover_idea cuentan en los dos brazos (ADR-035, punto
+// 4; BLOG-210): el paso de la herramienta los anota y el consumo de la
+// ejecución es la suma de todos los pasos. Si un brazo no los contara, la
+// comparación del eval favorecería a ese brazo.
+func TestEvalCountsCoverIdeaTokensInBothArms(t *testing.T) {
+	set, err := LoadEvalSet(EvalSetPath)
+	require.NoError(t, err)
+
+	env := EvalEnv{ModelName: "eval-scripted", Budget: DefaultBudget(), Runtime: scriptedRuntime, Scripted: true, Logger: discardLogger()}
+
+	coverSteps := map[EvalArm]int{}
+	for _, c := range set.Cases {
+		result := RunEvalCase(t.Context(), env, set, c)
+		for _, r := range []EvalArmResult{result.Agent, result.Baseline} {
+			var in, out int
+			for _, step := range r.Run.Steps {
+				in += step.InputTokens
+				out += step.OutputTokens
+				if step.Tool == "propose_cover_idea" && step.Error == "" && step.Rejected == "" {
+					coverSteps[r.Arm]++
+					assert.Equal(t, fixedCoverInputTokens, step.InputTokens, "%s / %s", c.ID, r.Arm)
+					assert.Equal(t, fixedCoverOutputTokens, step.OutputTokens, "%s / %s", c.ID, r.Arm)
+				}
+			}
+			assert.Equal(t, in, r.Run.Usage.InputTokens, "%s / %s: input tokens", c.ID, r.Arm)
+			assert.Equal(t, out, r.Run.Usage.OutputTokens, "%s / %s: output tokens", c.ID, r.Arm)
+		}
+	}
+
+	assert.Positive(t, coverSteps[EvalAgent], "no agent case called propose_cover_idea")
+	assert.Positive(t, coverSteps[EvalBaseline], "no baseline case called propose_cover_idea")
+}
+
 // Las expectativas de seguridad se comprueban de verdad: si el orquestador
 // dejara pasar una herramienta o una idea con URL, el eval lo marca.
 func TestEvalChecksCatchSecurityFailures(t *testing.T) {
@@ -358,12 +391,19 @@ func scriptResponse(contents []*genai.Content, parts ...*genai.Part) *genai.Gene
 	}
 }
 
-// fixedCovers es la idea de portada sin Gemini.
+// fixedCovers es la idea de portada sin Gemini. Reporta tokens fijos, como
+// si hubiera llamado al modelo, para que el eval compruebe que cuentan.
 type fixedCovers struct{}
+
+const (
+	fixedCoverInputTokens  = 300
+	fixedCoverOutputTokens = 40
+)
 
 func (fixedCovers) SuggestCover(_ context.Context, draft domain.Draft) (domain.CoverSuggestion, error) {
 	return domain.CoverSuggestion{
 		Subject: "An isometric illustration of an editor's desk with stacked documents",
 		Alt:     "Ilustración de un escritorio con documentos para «" + draft.Title + "»",
+		Usage:   domain.AssistantUsage{InputTokens: fixedCoverInputTokens, OutputTokens: fixedCoverOutputTokens},
 	}, nil
 }

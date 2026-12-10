@@ -37,6 +37,11 @@ func NewCoverIdeaService(posts publishedPost, assistant coverSuggester) (*CoverI
 // con su título y su contenido, igual que la vista previa del admin. Un post
 // que no existe o no está publicado es domain.ErrNotFound, sin llamar al
 // asistente.
+//
+// La idea lleva en Usage los tokens de la llamada al asistente. Si el
+// asistente falla después de responder (por ejemplo, con una salida
+// inválida), el error viene con un resultado que solo lleva Usage: esos
+// tokens también se gastaron y el agente los cuenta (ADR-035, punto 4).
 func (s *CoverIdeaService) ProposeCoverIdea(ctx context.Context, slug string) (domain.CoverSuggestion, error) {
 	slug = strings.TrimSpace(slug)
 	if slug == "" || utf8.RuneCountInString(slug) > MaxSlugLength {
@@ -50,7 +55,7 @@ func (s *CoverIdeaService) ProposeCoverIdea(ctx context.Context, slug string) (d
 
 	suggestion, err := s.assistant.SuggestCover(ctx, domain.Draft{Title: post.Title, Content: post.Content})
 	if err != nil {
-		return domain.CoverSuggestion{}, fmt.Errorf("propose cover idea: %w", err)
+		return domain.CoverSuggestion{Usage: suggestion.Usage}, fmt.Errorf("propose cover idea: %w", err)
 	}
 
 	return suggestion, nil

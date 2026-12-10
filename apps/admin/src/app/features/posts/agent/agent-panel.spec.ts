@@ -143,6 +143,34 @@ async function launchWith(result: AgentRun) {
 }
 
 describe('AgentPanel', () => {
+  it('un paso de herramienta muestra los tokens que gastó en Gemini por dentro (BLOG-210)', async () => {
+    await launchWith(
+      run({
+        steps: [
+          {
+            number: 1,
+            kind: 'tool',
+            tool: 'propose_cover_idea',
+            args: '{"slug":"agentes-ia"}',
+            result: '120 bytes',
+            resultBytes: 120,
+            truncated: false,
+            inputTokens: 1200,
+            outputTokens: 350,
+            durationMs: 2100,
+          },
+          { number: 2, kind: 'tool', tool: 'get_post', args: '{}', resultBytes: 80, truncated: false, durationMs: 4 },
+        ],
+      }),
+    );
+
+    const [cover, post] = screen.getAllByTestId('agent-step');
+    expect(within(cover).getByTestId('agent-step-tool-tokens').textContent).toContain(
+      'Gemini dentro de la herramienta: 1,200 tokens de entrada, 350 de salida',
+    );
+    expect(within(post).queryByTestId('agent-step-tool-tokens')).toBeNull();
+  });
+
   it('dice en español los rechazos y errores conocidos, con el original como detalle (BLOG-198)', async () => {
     const evil = '<img src=x onerror=alert(1)>';
     await launchWith(
