@@ -334,7 +334,7 @@ func TestSuggestCoverAcceptsTheLimits(t *testing.T) {
 // Lo que no cumple el largo o los caracteres permitidos no se corrige: es una
 // sugerencia inválida, sin reintentos (ADR-026, puntos 1 y 7).
 func TestSuggestCoverRejectsInvalidOutput(t *testing.T) {
-	valid := domain.CoverSuggestion{Subject: "Robots on a desk", Alt: "Robots sobre un escritorio."}
+	valid := domain.CoverSuggestion{Subject: "Robots on a desk", Alt: "Robots sobre un escritorio.", Usage: testUsage}
 
 	for name, change := range map[string]func(*domain.CoverSuggestion){
 		"tema vacío":                func(c *domain.CoverSuggestion) { c.Subject = "  " },
@@ -363,7 +363,8 @@ func TestSuggestCoverRejectsInvalidOutput(t *testing.T) {
 			result, err := assistant.SuggestCover(t.Context(), testDraft)
 
 			require.ErrorIs(t, err, domain.ErrAssistantInvalidOutput)
-			assert.Equal(t, domain.CoverSuggestion{}, result)
+			assert.Equal(t, domain.CoverSuggestion{Usage: testUsage}, result,
+				"sin la idea, pero con los tokens que ya se gastaron (ADR-035, punto 4)")
 			assert.Contains(t, logs.String(), `"result":"invalid_output"`)
 		})
 	}

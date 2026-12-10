@@ -122,6 +122,26 @@ func WithCoverIdeas(ideas CoverIdeas) Option {
 	return func(s *server) { s.coverIdeas = ideas }
 }
 
+// UsageMetaKey es la clave de _meta con que propose_cover_idea informa los
+// tokens que gastó su llamada a Gemini, si el servidor se creó con
+// WithUsageMeta. Sigue el formato de claves de _meta de la especificación de
+// MCP: un prefijo con un dominio propio, para no chocar con otras.
+const UsageMetaKey = "xyz.huitzi/usage"
+
+// UsageMeta es el valor de UsageMetaKey.
+type UsageMeta struct {
+	InputTokens  int `json:"inputTokens"`
+	OutputTokens int `json:"outputTokens"`
+}
+
+// WithUsageMeta hace que las herramientas que llaman a Gemini por dentro
+// informen sus tokens en el _meta del resultado, también cuando fallan. Lo
+// usa el agente editorial, que los suma a su presupuesto (ADR-035, punto 4).
+// cmd/mcp no la usa: lo que ve un cliente externo no cambia.
+func WithUsageMeta() Option {
+	return func(s *server) { s.usageMeta = true }
+}
+
 // FindRelatedPostsInput son los argumentos de find_related_posts.
 type FindRelatedPostsInput struct {
 	Query       string `json:"query" jsonschema:"what the related posts should be about, for example a draft's title or a topic, 1 to 200 characters"`
@@ -206,6 +226,7 @@ type server struct {
 	posts      Posts
 	related    Related
 	coverIdeas CoverIdeas
+	usageMeta  bool
 	logger     *slog.Logger
 }
 
@@ -257,11 +278,33 @@ func (s *server) findRelatedPosts(ctx context.Context, _ *sdk.CallToolRequest, i
 
 func (s *server) proposeCoverIdea(ctx context.Context, _ *sdk.CallToolRequest, in ProposeCoverIdeaInput) (*sdk.CallToolResult, CoverIdea, error) {
 	idea, err := s.coverIdeas.ProposeCoverIdea(ctx, in.Slug)
+	result := s.usageResult(idea.Usage)
 	if err != nil {
-		return nil, CoverIdea{}, s.clientError(ctx, "propose_cover_idea", err)
+		clientErr := s.clientError(ctx, "propose_cover_idea", err)
+		if result == nil {
+			return nil, CoverIdea{}, clientErr
+		}
+		// El mismo resultado de error que arma el SDK, más los tokens que ya
+		// se gastaron.
+		result.SetError(clientErr)
+
+		return result, CoverIdea{}, nil
 	}
 
-	return nil, CoverIdea{Slug: strings.TrimSpace(in.Slug), Subject: idea.Subject, Alt: idea.Alt}, nil
+	return result, CoverIdea{Slug: strings.TrimSpace(in.Slug), Subject: idea.Subject, Alt: idea.Alt}, nil
+}
+
+// usageResult es un resultado vacío con los tokens en _meta, para que el SDK
+// lo complete con la salida. Es nil sin WithUsageMeta o si no hubo tokens:
+// entonces el resultado es el de siempre.
+func (s *server) usageResult(usage domain.AssistantUsage) *sdk.CallToolResult {
+	if !s.usageMeta || (usage.InputTokens == 0 && usage.OutputTokens == 0) {
+		return nil
+	}
+
+	return &sdk.CallToolResult{Meta: sdk.Meta{
+		UsageMetaKey: UsageMeta{InputTokens: usage.InputTokens, OutputTokens: usage.OutputTokens},
+	}}
 }
 
 func (s *server) readPostList(ctx context.Context, req *sdk.ReadResourceRequest) (*sdk.ReadResourceResult, error) {

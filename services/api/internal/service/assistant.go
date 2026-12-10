@@ -161,6 +161,10 @@ func (s *AssistantService) SuggestMetadata(ctx context.Context, draft domain.Dra
 // SuggestCover devuelve la idea de la portada: tema y texto alternativo
 // (ADR-026, punto 2). Valida el largo y los caracteres de los dos antes de
 // devolverlos; si no los cumplen, falla sin reintentar (punto 1).
+//
+// Con error, el resultado solo lleva Usage: los tokens que el proveedor ya
+// gastó, por ejemplo en una salida inválida. El agente editorial los suma a
+// su presupuesto (ADR-035, punto 4).
 func (s *AssistantService) SuggestCover(ctx context.Context, draft domain.Draft) (domain.CoverSuggestion, error) {
 	if s.provider == nil {
 		return domain.CoverSuggestion{}, domain.ErrAssistantDisabled
@@ -170,7 +174,7 @@ func (s *AssistantService) SuggestCover(ctx context.Context, draft domain.Draft)
 		func(r domain.CoverSuggestion) domain.AssistantUsage { return r.Usage },
 		func(r domain.CoverSuggestion) error { return validateCover(normalizeCover(r)) })
 	if err != nil {
-		return domain.CoverSuggestion{}, err
+		return domain.CoverSuggestion{Usage: result.Usage}, err
 	}
 
 	return normalizeCover(result), nil

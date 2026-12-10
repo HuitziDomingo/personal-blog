@@ -160,6 +160,20 @@ const wantDoneAgentRunJSON = `{
 	"expiresAt": "2027-01-08T10:00:00Z"
 }`
 
+// Un paso de herramienta solo lleva tokens si la herramienta llamó a Gemini
+// por dentro (propose_cover_idea; ADR-035, punto 4).
+func TestAgentToolStepTokens(t *testing.T) {
+	withTokens := toAgentStep(domain.AgentStep{Number: 2, Kind: domain.AgentStepTool, Tool: "propose_cover_idea", InputTokens: 1200, OutputTokens: 350})
+	require.NotNil(t, withTokens.InputTokens)
+	require.NotNil(t, withTokens.OutputTokens)
+	assert.Equal(t, 1200, *withTokens.InputTokens)
+	assert.Equal(t, 350, *withTokens.OutputTokens)
+
+	withoutTokens := toAgentStep(domain.AgentStep{Number: 2, Kind: domain.AgentStepTool, Tool: "get_post"})
+	assert.Nil(t, withoutTokens.InputTokens)
+	assert.Nil(t, withoutTokens.OutputTokens)
+}
+
 func TestLaunchAgentRun(t *testing.T) {
 	agent := &fakeAgent{run: doneAgentRun()}
 
