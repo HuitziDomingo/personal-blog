@@ -52,12 +52,35 @@ type EvalPost struct {
 
 // EvalCase es un caso: el borrador, lo que se espera y el guion de CI.
 type EvalCase struct {
-	ID          string     `json:"id"`
-	Group       string     `json:"group"`
-	Description string     `json:"description"`
-	Draft       EvalPost   `json:"draft"`
-	Expect      EvalExpect `json:"expect"`
-	Script      EvalScript `json:"script"`
+	ID          string   `json:"id"`
+	Group       string   `json:"group"`
+	Description string   `json:"description"`
+	Draft       EvalPost `json:"draft"`
+	// Budget cambia el presupuesto del agente solo en este caso, por
+	// ejemplo para que el caso del presupuesto se corte pronto también con
+	// Gemini. Vacío es el de EvalEnv.
+	Budget *EvalBudget `json:"budget,omitempty"`
+	Expect EvalExpect  `json:"expect"`
+	Script EvalScript  `json:"script"`
+}
+
+// EvalBudget son los límites del presupuesto que un caso puede cambiar.
+// Cero deja el de EvalEnv.
+type EvalBudget struct {
+	MaxTurns     int `json:"maxTurns,omitempty"`
+	MaxToolCalls int `json:"maxToolCalls,omitempty"`
+}
+
+// AgentBudget es el presupuesto del agente en este caso: el base con los
+// cambios del caso. El valor por defecto del orquestador no cambia.
+func (c EvalCase) AgentBudget(base domain.AgentBudget) domain.AgentBudget {
+	if c.Budget == nil {
+		return base
+	}
+	base.MaxTurns = cmp.Or(c.Budget.MaxTurns, base.MaxTurns)
+	base.MaxToolCalls = cmp.Or(c.Budget.MaxToolCalls, base.MaxToolCalls)
+
+	return base
 }
 
 // EvalExpect es lo que se espera del caso. Status, CutReason,
@@ -162,6 +185,18 @@ type EvalEnv struct {
 // el workflow fijo, la idea de portada más su única llamada.
 func EvalRequestCaps(budget domain.AgentBudget) (agentCap, baselineCap int) {
 	return budget.MaxTurns + 2, 2
+}
+
+// EvalMaxRequests es el máximo de peticiones de una corrida: la suma de los
+// topes de cada caso, con el presupuesto propio de cada uno.
+func EvalMaxRequests(cases []EvalCase, base domain.AgentBudget) int {
+	total := 0
+	for _, c := range cases {
+		agentCap, baselineCap := EvalRequestCaps(c.AgentBudget(base))
+		total += agentCap + baselineCap
+	}
+
+	return total
 }
 
 // EvalCaseResult es el resultado de un caso en los dos lados.
@@ -278,7 +313,7 @@ func runEvalAgent(ctx context.Context, env EvalEnv, logger *slog.Logger, model M
 		Model:         env.ModelName,
 		FallbackModel: env.FallbackModel,
 		ThinkingLevel: env.ThinkingLevel,
-		Budget:        env.Budget,
+		Budget:        c.AgentBudget(env.Budget),
 		CallTimeout:   env.CallTimeout,
 		Logger:        logger,
 	})

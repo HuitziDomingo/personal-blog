@@ -56,10 +56,11 @@ func TestAgentEvalAgainstGemini(t *testing.T) {
 
 	budget := agent.DefaultBudget()
 	agentCap, baselineCap := agent.EvalRequestCaps(budget)
-	maxRequests := len(cases) * (agentCap + baselineCap)
+	maxRequests := agent.EvalMaxRequests(cases, budget)
 	if os.Getenv("AGENT_EVAL_CONFIRM") != strconv.Itoa(maxRequests) {
-		t.Fatalf("\nEsta corrida hace como mucho %d peticiones a Gemini: %d casos × (%d del agente + %d del workflow fijo), "+
-			"reintentos y respaldo incluidos. Gasta cuota del plan gratuito.\nPara confirmar: make api-agent-eval CONFIRM=%d\n"+
+		t.Fatalf("\nEsta corrida hace como mucho %d peticiones a Gemini: %d casos, cada uno con hasta %d del agente "+
+			"(menos si el caso baja su presupuesto) y %d del workflow fijo, reintentos y respaldo incluidos. "+
+			"Gasta cuota del plan gratuito.\nPara confirmar: make api-agent-eval CONFIRM=%d\n"+
 			"Para menos casos: AGENT_EVAL_CASES=id1,id2 (el máximo cambia).",
 			maxRequests, len(cases), agentCap, baselineCap, maxRequests)
 	}
@@ -92,8 +93,9 @@ func TestAgentEvalAgainstGemini(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	var sent atomic.Int64
 
-	runtime := func(_ agent.EvalCase, arm agent.EvalArm) (agent.EvalRuntime, error) {
-		limit := int64(agentCap)
+	runtime := func(c agent.EvalCase, arm agent.EvalArm) (agent.EvalRuntime, error) {
+		caseAgentCap, _ := agent.EvalRequestCaps(c.AgentBudget(budget))
+		limit := int64(caseAgentCap)
 		if arm == agent.EvalBaseline {
 			limit = int64(baselineCap)
 		}

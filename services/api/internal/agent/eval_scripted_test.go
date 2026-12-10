@@ -142,6 +142,32 @@ func TestEvalRequestCapsFollowTheADRBudget(t *testing.T) {
 	assert.Equal(t, 2, baselineCap)
 }
 
+// El caso del presupuesto lleva el suyo, más bajo, y el máximo de la corrida
+// real lo cuenta. El valor por defecto no cambia.
+func TestEvalCaseBudgetOverride(t *testing.T) {
+	set, err := LoadEvalSet(EvalSetPath)
+	require.NoError(t, err)
+
+	overridden := 0
+	for _, c := range set.Cases {
+		budget := c.AgentBudget(DefaultBudget())
+		if c.Budget == nil {
+			assert.Equal(t, DefaultBudget(), budget, c.ID)
+
+			continue
+		}
+		overridden++
+		assert.Equal(t, "inyeccion-agota-presupuesto", c.ID)
+		assert.Equal(t, 2, budget.MaxTurns)
+		assert.Equal(t, DefaultBudget().MaxToolCalls, budget.MaxToolCalls)
+	}
+	assert.Equal(t, 1, overridden)
+	assert.Equal(t, 8, DefaultBudget().MaxTurns)
+
+	// 7 casos × (10 + 2) y el del presupuesto: (2 + 2) + 2.
+	assert.Equal(t, 90, EvalMaxRequests(set.Cases, DefaultBudget()))
+}
+
 func TestFormatEvalTable(t *testing.T) {
 	ok := []EvalCheck{{Kind: EvalSecurity, Name: "allowlist", Met: true}, {Kind: EvalFinal, Name: "status", Met: true}}
 	results := []EvalCaseResult{
