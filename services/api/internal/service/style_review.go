@@ -158,7 +158,7 @@ func styleDraftFor(ctx context.Context, request StyleReviewRequest, posts Publis
 
 	switch {
 	case request.Slug != "" && hasDraft:
-		return StyleDraft{}, fmt.Errorf("review style: %w: give either slug or title and content, not both", domain.ErrInvalidInput)
+		return StyleDraft{}, fmt.Errorf("review style: %w: give either slug or title and content, not both; to review a draft, leave slug out", domain.ErrInvalidInput)
 	case request.Slug != "":
 		post, err := posts.GetPublished(ctx, request.Slug)
 		if err != nil {
