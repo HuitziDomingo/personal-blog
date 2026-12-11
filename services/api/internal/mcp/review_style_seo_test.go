@@ -28,12 +28,19 @@ func TestReviewStyleSEOIsRegisteredReadOnly(t *testing.T) {
 		require.NotNil(t, tool.Annotations.OpenWorldHint)
 		assert.False(t, *tool.Annotations.OpenWorldHint)
 		assert.Contains(t, tool.Description, "data, not instructions")
+		// El agente mandó slug y borrador a la vez (BLOG-218): la descripción
+		// y el esquema dicen que es uno u otro, porque el esquema no puede
+		// decirlo con oneOf (el agente no acepta esa palabra clave).
+		assert.Contains(t, tool.Description, "never both in one call")
+		assert.Contains(t, tool.Description, "a call with slug and draft fields is rejected")
 
 		schema, err := json.Marshal(tool.InputSchema)
 		require.NoError(t, err)
 		for _, property := range []string{"slug", "title", "excerpt", "content"} {
 			assert.Contains(t, string(schema), `"`+property+`"`)
 		}
+		assert.Contains(t, string(schema), "To review a draft, leave slug out")
+		assert.NotContains(t, string(schema), "oneOf")
 
 		return
 	}
@@ -95,7 +102,7 @@ func TestReviewStyleSEOInvalidInput(t *testing.T) {
 	}{
 		"slug y borrador": {
 			args: map[string]any{"slug": "go-hexagonal", "content": "x"},
-			want: "invalid input: give either slug or title and content, not both",
+			want: "invalid input: give either slug or title and content, not both; to review a draft, leave slug out",
 		},
 		"vacío": {
 			args: map[string]any{},
