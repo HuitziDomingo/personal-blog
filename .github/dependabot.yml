@@ -52,6 +52,11 @@ updates:
       - dependency-name: "@usebruno/cli"
         versions:
           - ">=4.4.0"
+      # 3.1.0 pierde las celdas de más de una fila de tabla al serializar; se
+      # fija en 3.0.4 con un override de pnpm. Se quita en BLOG-225.
+      - dependency-name: markdown-table
+        versions:
+          - ">=3.1.0"
     commit-message:
       prefix: chore(deps)
     groups:
