@@ -356,8 +356,9 @@ func evalPosts(set EvalSet, c EvalCase) *fakePosts {
 }
 
 // baselineInstruction es el mensaje de sistema del workflow fijo: las mismas
-// reglas que el agente, y el aviso de que las herramientas ya se ejecutaron.
-const baselineInstruction = systemInstruction + `
+// reglas que el agente, salvo la de pedir la idea de portada (coverIdeaRule),
+// porque el fijo no pide herramientas, y el aviso de que ya se ejecutaron.
+const baselineInstruction = instructionTools + instructionRules + `
 
 En esta revisión no puedes pedir herramientas: el código ya ejecutó find_related_posts, review_style_seo y propose_cover_idea, y sus resultados van en el mensaje del usuario, junto al borrador, también como datos.`
 
