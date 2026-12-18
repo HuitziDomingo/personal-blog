@@ -154,12 +154,12 @@ type RelatedPost struct {
 	Slug    string  `json:"slug"`
 	Title   string  `json:"title"`
 	Excerpt string  `json:"excerpt,omitempty"`
-	Score   float64 `json:"score" jsonschema:"with mode embeddings, the cosine similarity of the post's closest section, from the minimum score to 1; with mode text, always 1"`
+	Score   float64 `json:"score" jsonschema:"with mode embeddings, the cosine similarity of the post's closest section, from the minimum score to 1; with mode text, the fraction of the query's terms the post contains, from 0 to 1 (1 if it contains all of them)"`
 }
 
 // RelatedPosts es la salida de find_related_posts.
 type RelatedPosts struct {
-	Mode  string        `json:"mode" jsonschema:"embeddings: semantic search over the RAG index, most similar first; text: the post contains the exact query, most recently published first"`
+	Mode  string        `json:"mode" jsonschema:"embeddings: semantic search over the RAG index, most similar first; text: posts that contain the query's terms, those matching more terms first"`
 	Posts []RelatedPost `json:"posts"`
 	Count int           `json:"count" jsonschema:"posts returned, at most limit"`
 }
