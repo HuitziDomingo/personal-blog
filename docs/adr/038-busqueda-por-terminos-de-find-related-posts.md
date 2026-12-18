@@ -1,5 +1,5 @@
 # ADR-038: Búsqueda por términos en `find_related_posts`
-* Estado: Propuesto
+* Estado: Aceptado
 * Fecha: 2026-12-10
 * Autor: León Nieves Huitzitzili Domingo (borrador de Claude para su revisión)
 * Reemplaza: ADR-035, punto 5, solo cómo busca `find_related_posts` cuando el RAG está apagado
