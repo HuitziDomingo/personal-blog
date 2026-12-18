@@ -503,5 +503,5 @@ func TestDraftPostHasNoPublishedAt(t *testing.T) {
 	var post gen.Post
 	require.NoError(t, json.Unmarshal(response.Body.Bytes(), &post))
 	assert.Nil(t, post.PublishedAt)
-	assert.NotContains(t, response.Body.String(), "publishedAt")
+	assert.Contains(t, response.Body.String(), `"publishedAt":null`)
 }
