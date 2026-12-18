@@ -118,12 +118,20 @@ jobs:
           version: v2.15
           working-directory: services/api
 
+      # Sin MONGO_TEST_URI, los tests de integración se saltan: corren en el
+      # paso siguiente.
       - name: go test
-        env:
-          MONGO_TEST_URI: mongodb://127.0.0.1:27017
         run: |
           go test -race -cover ./...
           go test -race -tags e2e ./cmd/api/ ./internal/agent/...
+
+      # Los únicos paquetes que usan MONGO_TEST_URI, aparte y de uno en uno
+      # (-p 1). Junto al resto de paquetes con -race, el primer ping a veces no
+      # elegía servidor en 5 s aunque mongod respondía (#247).
+      - name: go test (MongoDB integration)
+        env:
+          MONGO_TEST_URI: mongodb://127.0.0.1:27017
+        run: go test -race -cover -count=1 -p 1 ./internal/repository/... ./cmd/reset-admin-password/...
 
       - name: govulncheck
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...

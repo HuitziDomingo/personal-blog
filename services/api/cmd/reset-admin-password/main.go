@@ -38,6 +38,9 @@ type options struct {
 	uri    string
 	db     string
 	dryRun bool
+	// pingTimeout es el plazo del primer ping a MongoDB. Cero usa el de
+	// mongodb.Connect; solo los tests lo cambian.
+	pingTimeout time.Duration
 }
 
 // prompter lee un dato secreto. En la terminal es term.ReadPassword; los tests
@@ -81,7 +84,7 @@ func run(ctx context.Context, opts options, input prompter, out io.Writer) error
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
-	client, err := mongodb.Connect(ctx, opts.uri, opts.db)
+	client, err := mongodb.Connect(ctx, opts.uri, opts.db, mongodb.WithPingTimeout(opts.pingTimeout))
 	if err != nil {
 		// El error del driver puede incluir la URI: no se imprime.
 		return errors.New("no se pudo conectar con TARGET_MONGO_URI y -db")

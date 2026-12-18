@@ -22,7 +22,7 @@ api-test:
 
 api-test-integration: db-up
 	@test -f .env || { echo "Falta .env: copia .env.example a .env"; exit 1; }
-	@set -a && . ./.env && set +a && cd $(API_DIR) && MONGO_TEST_URI="$$MONGO_URI" go test -race -count=1 ./internal/repository/... ./cmd/reset-admin-password/...
+	@set -a && . ./.env && set +a && cd $(API_DIR) && MONGO_TEST_URI="$$MONGO_URI" go test -race -count=1 -p 1 ./internal/repository/... ./cmd/reset-admin-password/...
 
 # Corre los comentarios de ejemplo (testdata/moderation_samples.json) contra
 # Gemini real con gemini-3.6-flash (ADR-022, punto 11). Gasta cuota del plan

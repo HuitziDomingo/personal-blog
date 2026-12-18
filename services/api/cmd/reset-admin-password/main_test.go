@@ -21,6 +21,9 @@ import (
 )
 
 const (
+	// testPingTimeout es holgado a propósito: en CI el paquete corre junto a
+	// otros con -race y el ping de 5 s de producción falló alguna vez (#247).
+	testPingTimeout = 30 * time.Second
 	adminEmail      = "admin@huitzi.xyz"
 	currentPassword = "correct-horse-battery"
 	newPassword     = "otra-frase-mas-larga" //nolint:gosec // Contraseña de prueba.
@@ -108,7 +111,7 @@ func testDatabase(t *testing.T) (options, *mongodb.Client, string) {
 	}
 
 	db := "test_" + bson.NewObjectID().Hex()
-	client, err := mongodb.Connect(t.Context(), uri, db)
+	client, err := mongodb.Connect(t.Context(), uri, db, mongodb.WithPingTimeout(testPingTimeout))
 	require.NoError(t, err)
 	require.NoError(t, client.EnsureIndexes(t.Context()))
 
@@ -138,7 +141,7 @@ func testDatabase(t *testing.T) (options, *mongodb.Client, string) {
 		UserID: admin.ID, FamilyID: "family-a", TokenHash: "hash-a", ExpiresAt: now.Add(time.Hour), CreatedAt: now,
 	}))
 
-	return options{uri: uri, db: db}, client, admin.ID
+	return options{uri: uri, db: db, pingTimeout: testPingTimeout}, client, admin.ID
 }
 
 func storedPassword(t *testing.T, client *mongodb.Client, password string) bool {
