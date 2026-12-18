@@ -231,12 +231,15 @@
 - [x] BLOG-198 (M): aplicar o descartar cada sugerencia del agente con el diff de BLOG-185 (ADR-035). ([#242](https://github.com/HuitziDomingo/personal-blog/pull/242))
 - [x] BLOG-199 (M): set de evaluación del agente con casos de prompt injection y `make api-agent-eval` (gasta cuota; nunca en CI), comparado contra el workflow fijo (ADR-035). ([#246](https://github.com/HuitziDomingo/personal-blog/pull/246))
 - [x] BLOG-216 (S): el eval del agente imprime la traza de cada ejecución (pasos, rechazos y descartes con su motivo), y un `provider_unavailable` o `quota_exhausted` inesperado sale como «inconcluso», no como FALLA (ADR-035). ([#254](https://github.com/HuitziDomingo/personal-blog/pull/254))
+- [x] BLOG-218 (S): la descripción y el esquema de `review_style_seo` dicen que es un post publicado (solo `slug`) o un borrador (`title` y `content`, sin `slug`), nunca los dos: el agente mandaba ambos y la llamada fallaba (ADR-035). ([#255](https://github.com/HuitziDomingo/personal-blog/pull/255))
 - [x] BLOG-207 (S): modelo con guion del agente editorial para E2E (build tag `e2e`, fuera del binario de producción) y smoke de `agent-runs` con cada estado final (ADR-035). ([#237](https://github.com/HuitziDomingo/personal-blog/pull/237))
 - [x] BLOG-222 (S): ADR-039 (Propuesto): `propose_cover_idea` acepta un post publicado (`slug`) o un borrador (`title` + `content`); el tema del agente guía la imagen con una referencia a su ejecución (#240); el eval no registra el borrador como publicado. Corrige ADR-035, punto 5, y ADR-026, punto 1. ([#258](https://github.com/HuitziDomingo/personal-blog/pull/258))
 - [ ] BLOG-221 (M): implementar ADR-039 en `propose_cover_idea`, el agente y el eval (tras aprobar ADR-039).
 - [ ] BLOG-208 (M): `generateCoverPreview` acepta la referencia a la idea de portada de una ejecución del agente, y el admin la usa ([#240](https://github.com/HuitziDomingo/personal-blog/issues/240); tras aprobar ADR-039).
 - [ ] BLOG-200 (S): runbook para encender `AGENT_ENABLED` en producción (lo hace León) y revisar los logs del primer día (ADR-035).
 - [x] BLOG-211 (S): el «después» de un ajuste de estilo del agente no puede agregar una URL que no esté en el borrador, con un caso de injection en el set del eval (ADR-035). ([#248](https://github.com/HuitziDomingo/personal-blog/pull/248))
+- [x] BLOG-220 (S): ADR-038 (Propuesto): con el RAG apagado, `find_related_posts` busca por términos (sin palabras vacías, ordenado por coincidencias) y `search_posts` sigue exacto. Corrige ADR-035, punto 5. ([#257](https://github.com/HuitziDomingo/personal-blog/pull/257))
+- [ ] BLOG-217 (M): implementar ADR-038 en `find_related_posts`, con tests (tras aprobar ADR-038).
 - [ ] BLOG-201 (M, opcional): traza del agente en vivo en el admin (*streaming* de cada paso) (ADR-035).
 - [x] ~~BLOG-023: Definir `domain/comment.go` e implementar comentarios.~~ Reemplazada por BLOG-090 (ADR-022). ([#91](https://github.com/HuitziDomingo/personal-blog/pull/91))
 - [x] ~~BLOG-024: Crear vista de moderación de comentarios.~~ Reemplazada por BLOG-092 (ADR-022). ([#91](https://github.com/HuitziDomingo/personal-blog/pull/91))
