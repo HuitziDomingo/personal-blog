@@ -55,7 +55,7 @@ runtime:
         });
 
         test("a draft has no publishedAt", function () {
-          expect(res.body.publishedAt).to.equal(undefined);
+          expect(res.body.publishedAt).to.equal(null);
         });
 
         test("is not cached", function () {
