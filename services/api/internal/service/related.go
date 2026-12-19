@@ -1,10 +1,12 @@
 package service
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -29,15 +31,16 @@ const (
 	// RelatedModeEmbeddings usa el índice del RAG (ADR-027): el puntaje es la
 	// similitud coseno del fragmento más parecido del post, entre MinScore y 1.
 	RelatedModeEmbeddings RelatedMode = "embeddings"
-	// RelatedModeText usa la búsqueda por texto de SearchPublished: todo post
-	// devuelto contiene el texto exacto, así que su puntaje es siempre 1 y el
-	// orden es del publicado más recientemente al más antiguo.
+	// RelatedModeText busca los términos de la consulta (ADR-038): el puntaje
+	// es la fracción de términos que contiene el post, de 0 a 1, y el orden es
+	// de más términos a menos y, en un empate, del publicado más recientemente
+	// al más antiguo.
 	RelatedModeText RelatedMode = "text"
 )
 
-// textMatchScore es el puntaje de un post encontrado por texto: lo contiene,
-// sin grados.
-const textMatchScore = 1.0
+// wholeQueryScore es el puntaje de un post encontrado por la consulta entera,
+// cuando la consulta no tiene términos: la contiene, sin grados.
+const wholeQueryScore = 1.0
 
 // RelatedPost es un post publicado parecido a la consulta, con su puntaje.
 type RelatedPost struct {
@@ -63,6 +66,7 @@ type RelatedConfig struct {
 
 // publishedPosts es lo que la búsqueda necesita de PostService.
 type publishedPosts interface {
+	ListPublished(ctx context.Context, tag string, limit, offset int) (PostPage, error)
 	GetPublished(ctx context.Context, slug string) (*domain.Post, error)
 	SearchPublished(ctx context.Context, query string, limit int) ([]*domain.Post, error)
 }
@@ -198,9 +202,96 @@ func (s *RelatedPostsService) findByEmbeddings(ctx context.Context, query, exclu
 	return result, nil
 }
 
-// findByText usa SearchPublished, la búsqueda de search_posts. Pide uno de
-// más por si el post excluido está entre los encontrados.
+// findByText busca por los términos de la consulta (ADR-038). Si la consulta
+// no tiene términos (solo palabras vacías o cortas), busca la consulta entera
+// con SearchPublished, la búsqueda de search_posts.
 func (s *RelatedPostsService) findByText(ctx context.Context, query, excludeSlug string, limit int) (RelatedResult, error) {
+	terms := relatedTerms(query)
+	if len(terms) == 0 {
+		return s.findByWholeQuery(ctx, query, excludeSlug, limit)
+	}
+
+	type match struct {
+		post  *domain.Post
+		count int
+	}
+
+	matches := []match{}
+
+	err := s.scanPublished(ctx, func(post *domain.Post) {
+		if post.Slug == excludeSlug {
+			return
+		}
+
+		fields := make([]string, 0, 3+len(post.Tags))
+		for _, field := range append([]string{post.Title, post.Excerpt, post.Content}, post.Tags...) {
+			fields = append(fields, strings.ToLower(field))
+		}
+
+		if count := matchedTerms(fields, terms); count > 0 {
+			matches = append(matches, match{post: post, count: count})
+		}
+	})
+	if err != nil {
+		return RelatedResult{}, fmt.Errorf("find related posts: %w", err)
+	}
+
+	slices.SortStableFunc(matches, func(a, b match) int {
+		if a.count != b.count {
+			return cmp.Compare(b.count, a.count)
+		}
+
+		return comparePublishedDesc(a.post, b.post)
+	})
+
+	result := RelatedResult{Mode: RelatedModeText, Posts: []RelatedPost{}}
+	for _, m := range matches[:min(limit, len(matches))] {
+		result.Posts = append(result.Posts, RelatedPost{Post: m.post, Score: float64(m.count) / float64(len(terms))})
+	}
+
+	return result, nil
+}
+
+// comparePublishedDesc ordena del publicado más recientemente al más antiguo;
+// un post sin fecha va al final.
+func comparePublishedDesc(a, b *domain.Post) int {
+	switch {
+	case a.PublishedAt == nil && b.PublishedAt == nil:
+		return 0
+	case a.PublishedAt == nil:
+		return 1
+	case b.PublishedAt == nil:
+		return -1
+	default:
+		return b.PublishedAt.Compare(*a.PublishedAt)
+	}
+}
+
+// scanPublished recorre los posts publicados, como mucho maxSearchScan, el
+// mismo tope que SearchPublished. Filtra en memoria, sin construir consultas
+// de MongoDB con texto del usuario (ADR-010, punto 1; ADR-038, punto 5).
+func (s *RelatedPostsService) scanPublished(ctx context.Context, visit func(*domain.Post)) error {
+	for offset := 0; offset < maxSearchScan; offset += MaxPostLimit {
+		page, err := s.posts.ListPublished(ctx, "", MaxPostLimit, offset)
+		if err != nil {
+			return fmt.Errorf("list published posts: %w", err)
+		}
+
+		for _, post := range page.Posts {
+			visit(post)
+		}
+
+		if len(page.Posts) == 0 || int64(offset+len(page.Posts)) >= page.Total {
+			return nil
+		}
+	}
+
+	return nil
+}
+
+// findByWholeQuery usa SearchPublished, la búsqueda de search_posts. Pide uno
+// de más por si el post excluido está entre los encontrados.
+func (s *RelatedPostsService) findByWholeQuery(ctx context.Context, query, excludeSlug string, limit int) (RelatedResult, error) {
 	posts, err := s.posts.SearchPublished(ctx, query, limit+1)
 	if err != nil {
 		return RelatedResult{}, fmt.Errorf("find related posts: %w", err)
@@ -212,7 +303,7 @@ func (s *RelatedPostsService) findByText(ctx context.Context, query, excludeSlug
 			continue
 		}
 
-		result.Posts = append(result.Posts, RelatedPost{Post: post, Score: textMatchScore})
+		result.Posts = append(result.Posts, RelatedPost{Post: post, Score: wholeQueryScore})
 		if len(result.Posts) == limit {
 			break
 		}

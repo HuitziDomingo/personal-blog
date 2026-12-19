@@ -61,7 +61,7 @@ tool find_related_posts → 36 B, 0,4 ms
 ```
 
 * El tope de 8 KB no se alcanzó: ninguna respuesta se recortó.
-* `find_related_posts` no encontró nada: en modo texto (sin RAG), una consulta tan larga no coincide con ningún post. Ver el [issue #227](https://github.com/HuitziDomingo/personal-blog/issues/227).
+* `find_related_posts` no encontró nada: en modo texto (sin RAG), una consulta tan larga no coincide con ningún post. Ver el [issue #227](https://github.com/HuitziDomingo/personal-blog/issues/227). Desde [ADR-038](../adr/038-busqueda-por-terminos-de-find-related-posts.md) (BLOG-217), el modo texto busca por términos (`agentes`, `mcp`, `gemini`, `automatización`, `edición`) y esta consulta sí encuentra los posts que contienen alguno.
 * Los resultados vuelven al modelo como `functionResponse`, cada uno con el **id de su llamada**, para que el modelo sepa qué respuesta es de qué petición.
 * Consumo: 2 de 12 herramientas.
 
