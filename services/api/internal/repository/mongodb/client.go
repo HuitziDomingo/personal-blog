@@ -23,8 +23,31 @@ type Client struct {
 	database *mongo.Database
 }
 
+// ConnectOption ajusta cómo Connect abre la conexión.
+type ConnectOption func(*connectConfig)
+
+type connectConfig struct {
+	pingTimeout time.Duration
+}
+
+// WithPingTimeout cambia el plazo del primer ping, que por defecto es de 5 s.
+// Lo usan los tests de integración: en CI comparten la máquina con otros
+// paquetes compilados con -race y 5 s a veces no alcanzan.
+func WithPingTimeout(timeout time.Duration) ConnectOption {
+	return func(config *connectConfig) {
+		if timeout > 0 {
+			config.pingTimeout = timeout
+		}
+	}
+}
+
 // Connect abre la conexión y comprueba que MongoDB responde.
-func Connect(ctx context.Context, uri, dbName string) (*Client, error) {
+func Connect(ctx context.Context, uri, dbName string, opts ...ConnectOption) (*Client, error) {
+	config := connectConfig{pingTimeout: connectTimeout}
+	for _, opt := range opts {
+		opt(&config)
+	}
+
 	mongoClient, err := mongo.Connect(options.Client().ApplyURI(uri))
 	if err != nil {
 		return nil, fmt.Errorf("connect to mongo: %w", err)
@@ -32,7 +55,7 @@ func Connect(ctx context.Context, uri, dbName string) (*Client, error) {
 
 	client := &Client{database: mongoClient.Database(dbName)}
 
-	pingCtx, cancel := context.WithTimeout(ctx, connectTimeout)
+	pingCtx, cancel := context.WithTimeout(ctx, config.pingTimeout)
 	defer cancel()
 
 	if err := client.Ping(pingCtx); err != nil {

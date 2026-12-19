@@ -294,3 +294,25 @@ func TestReadPostListResource(t *testing.T) {
 	assert.Len(t, list.Posts, 2)
 	assert.NotContains(t, result.Contents[0].Text, "content", "the list has no Markdown bodies")
 }
+
+// ADR-038, punto 4: el modo texto de find_related_posts busca por términos y
+// su puntaje es la fracción de términos; search_posts sigue siendo exacta.
+func TestFindRelatedPostsDescribesTheTermSearch(t *testing.T) {
+	session := connect(t, &fakePosts{}, nil)
+
+	tools, err := session.ListTools(t.Context(), nil)
+	require.NoError(t, err)
+
+	schemas := map[string]string{}
+	for _, tool := range tools.Tools {
+		raw, err := json.Marshal(tool.OutputSchema)
+		require.NoError(t, err)
+		schemas[tool.Name] = string(raw)
+	}
+
+	related := schemas["find_related_posts"]
+	assert.Contains(t, related, "text: posts that contain the query's terms, those matching more terms first")
+	assert.Contains(t, related, "with mode text, the fraction of the query's terms the post contains, from 0 to 1 (1 if it contains all of them)")
+	assert.NotContains(t, related, "exact query")
+	assert.NotContains(t, related, "always 1")
+}

@@ -125,7 +125,7 @@ Posts publicados parecidos a un texto ([ADR-035](adr/035-orquestador-del-agente-
 - **Entrada:** `query` (obligatorio, de 1 a 200 caracteres: el tema o el título del borrador), `excludeSlug` (opcional: el post que se está editando, que nunca aparece) y `limit` (de 1 a 20, 5 por defecto).
 - **Salida:** `mode`, `count` y `posts`, cada uno con `slug`, `title`, `excerpt` y `score`.
 - **Con embeddings (`mode: "embeddings"`):** con `RAG_ENABLED=true` y `GEMINI_API_KEY`, genera el embedding de la consulta (una llamada a Gemini) y lo compara por coseno con los fragmentos de `post_chunks` del modelo actual, como el RAG ([ADR-027](adr/027-rag-sobre-los-posts-del-autor.md), punto 7). Cada post sale una vez, con el puntaje de su fragmento más parecido, del más parecido al menos. `score` es esa similitud coseno, entre `RAG_MIN_SCORE` (0.60 por defecto) y 1; los posts por debajo no salen, así que la lista puede venir vacía.
-- **Por texto (`mode: "text"`):** usa la misma búsqueda que `search_posts`. Todo resultado contiene la consulta exacta, así que `score` es siempre 1 y el orden es del publicado más recientemente al más antiguo. Sirve para consultas cortas («MCP», «agentes»); una frase larga rara vez aparece tal cual.
+- **Por texto (`mode: "text"`, [ADR-038](adr/038-busqueda-por-terminos-de-find-related-posts.md)):** busca los **términos** de la consulta, no la frase entera. La consulta pasa a minúsculas y se parte en palabras de letras y dígitos; se quitan las palabras vacías (lista cerrada en español e inglés, en `service/related_terms.go`) y las de menos de 3 caracteres; los repetidos cuentan una vez y se usan como mucho los 10 primeros. Un post coincide con un término si aparece en su título, extracto, contenido o etiquetas, sin distinguir mayúsculas. Se ordenan por cuántos términos distintos contienen y, en un empate, del publicado más recientemente al más antiguo; un post sin ningún término no sale. `score` es la fracción de términos que contiene (1 si los contiene todos). Si la consulta no deja ningún término (solo palabras vacías o cortas), usa la búsqueda exacta de `search_posts`, con `score` 1. Recorre como mucho 1000 publicados, en memoria. `search_posts` no cambia: sigue buscando la consulta tal cual.
 - **Cuándo usa cada modo:** sin `RAG_ENABLED=true`, o con él pero sin `GEMINI_API_KEY`, busca por texto y lo dice en el log al arrancar. A diferencia de la API, aquí `RAG_ENABLED` no exige `ASSISTANT_ENABLED`: solo se genera el embedding de la consulta. Con embeddings, si el índice no tiene fragmentos del modelo actual (falta «Reindexar todo») o Gemini no responde (cuota o timeout), esa llamada busca por texto y lo registra en stderr.
 
 #### `propose_cover_idea`
@@ -375,7 +375,7 @@ Tests unitarios, sin dependencias externas:
 make api-test
 ```
 
-Tests de integración. Usan el `MONGO_URI` de `.env`, crean una base `test_<id>` por test y la borran al terminar, así que no tocan `personal_blog`:
+Tests de integración. Usan el `MONGO_URI` de `.env`, crean una base `test_<id>` por test y la borran al terminar, así que no tocan `personal_blog`. Corren un paquete a la vez (`-p 1`) y con un primer ping de 30 s en lugar de 5 (`mongodb.WithPingTimeout`), igual que en el paso «go test (MongoDB integration)» de CI (#247):
 
 ```sh
 make api-test-integration
