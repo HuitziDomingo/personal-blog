@@ -13,7 +13,12 @@ import (
 	"github.com/HuitziDomingo/personal-blog/services/api/internal/domain"
 )
 
-const cleanupTimeout = 10 * time.Second
+const (
+	cleanupTimeout = 10 * time.Second
+	// testPingTimeout es holgado a propósito: en CI el paquete corre junto a
+	// otros con -race y el ping de 5 s de producción falló alguna vez (#247).
+	testPingTimeout = 30 * time.Second
+)
 
 // newTestClient conecta a una base de datos propia del test y la borra al
 // terminar. El test se salta si no hay un MongoDB disponible.
@@ -25,7 +30,7 @@ func newTestClient(t *testing.T) *Client {
 		t.Skip("MONGO_TEST_URI is not set")
 	}
 
-	client, err := Connect(t.Context(), uri, "test_"+bson.NewObjectID().Hex())
+	client, err := Connect(t.Context(), uri, "test_"+bson.NewObjectID().Hex(), WithPingTimeout(testPingTimeout))
 	require.NoError(t, err)
 
 	t.Cleanup(func() {

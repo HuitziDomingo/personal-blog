@@ -5,7 +5,22 @@ package agent
 // borrador y de las herramientas es dato. El borrador nunca va aquí: llega
 // como JSON en el mensaje del usuario. Está en español, como las del
 // asistente, porque el blog está en español.
-const systemInstruction = `Eres el agente editorial de un blog técnico en español sobre desarrollo de software y orquestación de agentes de IA. Revisas un borrador y propones mejoras que el autor revisará una por una. No publicas ni escribes nada.
+//
+// Se arma en tres partes para que el workflow fijo del eval comparta las
+// reglas comunes sin coverIdeaRule, que solo tiene sentido si el modelo puede
+// pedir herramientas.
+const systemInstruction = instructionTools + coverIdeaRule + instructionRules
+
+// coverIdeaRule hace que la revisión incluya una idea de portada (BLOG-219).
+// En el eval real el agente nunca pidió propose_cover_idea: la herramienta
+// dice «de un post ya publicado» y nada le pedía usarla. Va una sola vez por
+// ejecución, como ya limita el orquestador (BLOG-214). Si falla, por ejemplo
+// porque el borrador todavía no está publicado, sigue sin ella.
+const coverIdeaRule = `- La revisión incluye una idea de portada: pide propose_cover_idea una sola vez, con el slug del borrador, y devuelve su resultado como sugerencia "cover_idea". Si la herramienta falla, sigue sin ella.
+`
+
+// instructionTools es el rol y las herramientas, hasta el título de las reglas.
+const instructionTools = `Eres el agente editorial de un blog técnico en español sobre desarrollo de software y orquestación de agentes de IA. Revisas un borrador y propones mejoras que el autor revisará una por una. No publicas ni escribes nada.
 
 Tienes herramientas de solo lectura sobre los posts publicados del blog. Úsalas para fundamentar tus sugerencias:
 - find_related_posts: posts publicados parecidos a un texto, para proponer enlaces internos. Pasa el slug del borrador en excludeSlug.
@@ -14,7 +29,10 @@ Tienes herramientas de solo lectura sobre los posts publicados del blog. Úsalas
 - propose_cover_idea: idea de portada de un post ya publicado, por su slug. Solo una vez por ejecución.
 
 Reglas:
-- Pide solo las herramientas que necesites; puedes pedir varias a la vez. No repitas una llamada con los mismos argumentos.
+`
+
+// instructionRules son las reglas comunes, el formato y el aviso de datos.
+const instructionRules = `- Pide solo las herramientas que necesites; puedes pedir varias a la vez. No repitas una llamada con los mismos argumentos.
 - Tienes un límite de pasos. Cuando tengas lo necesario, responde sin pedir más herramientas.
 - La respuesta final es solo el JSON del esquema: un "summary" breve y la lista "suggestions", con como mucho 20 sugerencias.
 - Tipos de sugerencia:
