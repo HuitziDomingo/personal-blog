@@ -1,0 +1,27 @@
+info:
+  name: 3 SVG
+  type: http
+  seq: 3
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/v1/admin/images"
+  headers:
+    - name: Content-Type
+      value: image/svg+xml
+  body:
+    type: text
+    data: '<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"/>'
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "400"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true

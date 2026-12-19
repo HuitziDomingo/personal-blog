@@ -1,0 +1,30 @@
+info:
+  name: 5 Imagen sin metadatos
+  type: http
+  seq: 5
+
+http:
+  method: GET
+  url: "{{imageUrl}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+  scripts:
+    - type: tests
+      code: |-
+        test("is served inline, without the text chunk of the upload", function () {
+          expect(res.headers["content-type"]).to.equal("image/png");
+          expect(res.headers["x-content-type-options"]).to.equal("nosniff");
+          expect(String(res.body)).to.not.include("BrunoMetadataMarker");
+          expect(String(res.body)).to.not.include("tEXt");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true

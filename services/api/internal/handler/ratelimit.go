@@ -65,6 +65,9 @@ type RateLimits struct {
 	// CVUploads es por usuario (o por IP sin sesión), solo para subir el CV y
 	// además de Global o User (ADR-028, punto 4).
 	CVUploads WindowLimit
+	// ImageUploads es por usuario (o por IP sin sesión), solo para subir
+	// imágenes en línea y además de Global o User (ADR-040, punto 6).
+	ImageUploads WindowLimit
 	// Images y ImagesDaily son por usuario, solo para generar vistas previas
 	// de portada y además de User (ADR-026, punto 8): uno por minuto y otro
 	// por día.
@@ -178,7 +181,7 @@ func (l *keyedLimiter) size() int {
 // rateLimiter aplica a /api/v1 el límite por usuario o el global por IP, uno
 // extra por IP a login, refresh y el envío de comentarios, uno extra por
 // usuario al asistente, a las vistas previas de portada, al agente editorial,
-// a la subida del CV y al cambio de contraseña, y uno propio por IP a los preflight CORS.
+// a la subida del CV y de imágenes en línea y al cambio de contraseña, y uno propio por IP a los preflight CORS.
 type rateLimiter struct {
 	global     *keyedLimiter
 	login      *keyedLimiter
@@ -188,6 +191,7 @@ type rateLimiter struct {
 	assistant  *keyedLimiter
 	comments   *keyedLimiter
 	cvUploads  *keyedLimiter
+	imageUps   *keyedLimiter
 	images     *keyedLimiter
 	imagesDay  *keyedLimiter
 	accounts   *keyedLimiter
@@ -208,7 +212,7 @@ func (limits RateLimits) validate() error {
 		}
 	}
 
-	for name, limit := range map[string]WindowLimit{"comments": limits.Comments, "cv uploads": limits.CVUploads, "daily images": limits.ImagesDaily, "password changes": limits.AccountChanges} {
+	for name, limit := range map[string]WindowLimit{"comments": limits.Comments, "cv uploads": limits.CVUploads, "image uploads": limits.ImageUploads, "daily images": limits.ImagesDaily, "password changes": limits.AccountChanges} {
 		if limit.Max <= 0 || limit.Window <= 0 {
 			return fmt.Errorf("%s rate limit must be positive: %+v", name, limit)
 		}
@@ -227,6 +231,7 @@ func newRateLimiter(limits RateLimits, verify accessVerifier, now func() time.Ti
 		assistant:  newKeyedLimiter(limits.Assistant, now),
 		comments:   newWindowLimiter(limits.Comments, now),
 		cvUploads:  newWindowLimiter(limits.CVUploads, now),
+		imageUps:   newWindowLimiter(limits.ImageUploads, now),
 		images:     newKeyedLimiter(limits.Images, now),
 		imagesDay:  newWindowLimiter(limits.ImagesDaily, now),
 		accounts:   newWindowLimiter(limits.AccountChanges, now),
@@ -309,6 +314,18 @@ func (r *rateLimiter) handle(c *gin.Context) {
 			admit(c, r.cvUploads, "user:"+userID)
 		} else {
 			admit(c, r.cvUploads, "ip:"+ip)
+		}
+
+		return
+	}
+
+	// Igual que el CV: cada subida lee hasta 2 MiB y además decodifica la
+	// imagen (ADR-040, punto 6).
+	if isInlineImageUpload(c.Request.Method, path) {
+		if authenticated {
+			admit(c, r.imageUps, "user:"+userID)
+		} else {
+			admit(c, r.imageUps, "ip:"+ip)
 		}
 
 		return

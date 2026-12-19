@@ -17,7 +17,8 @@ const (
 	// para desarrollo.
 	FilesStoreLocal = "local"
 	// FilesStoreGCS es el bucket de producción (ADR-026 y ADR-028): uno solo
-	// para las portadas (covers/) y los CV (cv/).
+	// para las portadas (covers/), los CV (cv/) y las imágenes en línea
+	// (images/, ADR-040).
 	FilesStoreGCS = "gcs"
 )
 
@@ -26,6 +27,13 @@ const (
 const (
 	defaultCVUploadsRateLimitMax           = 10
 	defaultCVUploadsRateLimitWindowMinutes = 60
+)
+
+// Valores por defecto del límite de subidas de imágenes en línea (ADR-040,
+// punto 6): 30 por hora.
+const (
+	defaultImageUploadsRateLimitMax           = 30
+	defaultImageUploadsRateLimitWindowMinutes = 60
 )
 
 // Files es la configuración del almacenamiento de archivos, compartido por las
@@ -43,10 +51,16 @@ type Files struct {
 	// CVUploadsMax subidas del CV por usuario cada CVUploadsWindow.
 	CVUploadsMax    int
 	CVUploadsWindow time.Duration
+	// ImageUploadsMax subidas de imágenes en línea por usuario cada
+	// ImageUploadsWindow (ADR-040).
+	ImageUploadsMax    int
+	ImageUploadsWindow time.Duration
 }
 
 // loadFiles lee FILES_STORE, FILES_GCS_BUCKET, FILES_GCS_PUBLIC_URL,
-// FILES_LOCAL_DIR, FILES_LOCAL_BASE_URL, RATE_LIMIT_CV_UPLOADS_MAX y RATE_LIMIT_CV_UPLOADS_WINDOW_MINUTES.
+// FILES_LOCAL_DIR, FILES_LOCAL_BASE_URL, RATE_LIMIT_CV_UPLOADS_MAX,
+// RATE_LIMIT_CV_UPLOADS_WINDOW_MINUTES, RATE_LIMIT_IMAGE_UPLOADS_MAX y
+// RATE_LIMIT_IMAGE_UPLOADS_WINDOW_MINUTES.
 func loadFiles() (Files, error) {
 	maxUploads, err := positiveInt("RATE_LIMIT_CV_UPLOADS_MAX", defaultCVUploadsRateLimitMax)
 	if err != nil {
@@ -54,6 +68,16 @@ func loadFiles() (Files, error) {
 	}
 
 	windowMinutes, err := positiveInt("RATE_LIMIT_CV_UPLOADS_WINDOW_MINUTES", defaultCVUploadsRateLimitWindowMinutes)
+	if err != nil {
+		return Files{}, err
+	}
+
+	maxImageUploads, err := positiveInt("RATE_LIMIT_IMAGE_UPLOADS_MAX", defaultImageUploadsRateLimitMax)
+	if err != nil {
+		return Files{}, err
+	}
+
+	imageWindowMinutes, err := positiveInt("RATE_LIMIT_IMAGE_UPLOADS_WINDOW_MINUTES", defaultImageUploadsRateLimitWindowMinutes)
 	if err != nil {
 		return Files{}, err
 	}
@@ -66,6 +90,9 @@ func loadFiles() (Files, error) {
 		LocalBaseURL:    strings.TrimSpace(os.Getenv("FILES_LOCAL_BASE_URL")),
 		CVUploadsMax:    maxUploads,
 		CVUploadsWindow: time.Duration(windowMinutes) * time.Minute,
+
+		ImageUploadsMax:    maxImageUploads,
+		ImageUploadsWindow: time.Duration(imageWindowMinutes) * time.Minute,
 	}
 
 	switch files.Store {

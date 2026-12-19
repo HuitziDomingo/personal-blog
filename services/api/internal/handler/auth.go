@@ -20,6 +20,8 @@ type server struct {
 	covers    Covers
 	rag       RAG
 	agent     Agent
+	// inlineImages sube las imágenes en línea del editor (ADR-040).
+	inlineImages InlineImages
 }
 
 var _ gen.StrictServerInterface = server{}

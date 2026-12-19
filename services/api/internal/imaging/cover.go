@@ -1,6 +1,8 @@
 // Package imaging verifica las imágenes de portada y genera su placeholder
 // borroso (ADR-026). La imagen del proveedor se guarda tal cual: aquí no se
-// recodifica ni se recorta (el recorte 16:9 lo hace la web). JPEG y PNG se
+// recodifica ni se recorta (el recorte 16:9 lo hace la web). Las imágenes en
+// línea, en cambio, se recodifican para quitarles los metadatos (ADR-040,
+// inline.go). JPEG y PNG se
 // decodifican con la biblioteca estándar y WebP con golang.org/x/image/webp,
 // solo para leer sus dimensiones y generar el placeholder.
 package imaging

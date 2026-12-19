@@ -51,6 +51,17 @@ var kinds = []fileKind{
 	coverKind("jpg", "image/jpeg"),
 	coverKind("png", "image/png"),
 	coverKind("webp", "image/webp"),
+	// images/<hash>.<ext> (ADR-040): imágenes en línea, ya recodificadas.
+	inlineImageKind("jpg", "image/jpeg"),
+	inlineImageKind("png", "image/png"),
+}
+
+func inlineImageKind(ext, contentType string) fileKind {
+	return fileKind{
+		pattern:     regexp.MustCompile(`^images/[0-9a-f]{24}\.` + ext + `$`),
+		contentType: contentType,
+		disposition: func(string) string { return "inline" },
+	}
 }
 
 func coverKind(ext, contentType string) fileKind {

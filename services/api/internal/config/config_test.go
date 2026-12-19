@@ -35,6 +35,8 @@ func setRequiredEnv(t *testing.T) {
 	t.Setenv("FILES_LOCAL_BASE_URL", "")
 	t.Setenv("RATE_LIMIT_CV_UPLOADS_MAX", "")
 	t.Setenv("RATE_LIMIT_CV_UPLOADS_WINDOW_MINUTES", "")
+	t.Setenv("RATE_LIMIT_IMAGE_UPLOADS_MAX", "")
+	t.Setenv("RATE_LIMIT_IMAGE_UPLOADS_WINDOW_MINUTES", "")
 
 	for _, key := range []string{
 		"IMAGES_ENABLED", "CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_AI_TOKEN", "IMAGES_TIMEOUT_SECONDS",

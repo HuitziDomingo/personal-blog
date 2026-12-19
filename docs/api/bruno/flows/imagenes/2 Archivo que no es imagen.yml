@@ -1,0 +1,33 @@
+info:
+  name: 2 Archivo que no es imagen
+  type: http
+  seq: 2
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/v1/admin/images"
+  headers:
+    - name: Content-Type
+      value: image/png
+  body:
+    type: text
+    data: "<html><script>alert(1)</script></html>"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "400"
+  scripts:
+    - type: tests
+      code: |-
+        test("checks the bytes, not the declared type", function () {
+          expect(res.body.detail).to.equal("image must be a JPEG or PNG of at most 4096 px per side");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true

@@ -25,11 +25,16 @@ const mediaPathPrefix = "/media/"
 // del contrato no conoce. El registro de kin-openapi es global.
 var registerBody sync.Once
 
-// registerBodyDecoders hace que el validador acepte el PDF del CV como un
-// archivo, sin interpretarlo: la firma la comprueba el dominio.
+// registerBodyDecoders hace que el validador acepte el PDF del CV y las
+// imágenes en línea como archivos, sin interpretarlos: la firma la comprueba
+// el dominio. El contrato declara image/*, y el validador busca el decoder por
+// el tipo exacto de la petición: WebP y GIF también se registran para que
+// lleguen al dominio y reciban su 400, el mismo de cualquier imagen rechazada.
 func registerBodyDecoders() {
 	registerBody.Do(func() {
-		openapi3filter.RegisterBodyDecoder("application/pdf", openapi3filter.FileBodyDecoder)
+		for _, contentType := range []string{"application/pdf", "image/jpeg", "image/png", "image/webp", "image/gif"} {
+			openapi3filter.RegisterBodyDecoder(contentType, openapi3filter.FileBodyDecoder)
+		}
 	})
 }
 
@@ -63,6 +68,9 @@ type RouterConfig struct {
 	WriteDeadlines WriteDeadlines
 	// CVs implementa el CV en PDF (ADR-028); es obligatorio.
 	CVs CVs
+	// InlineImages implementa la subida de imágenes en línea (ADR-040); es
+	// obligatorio, aunque no haya almacén de archivos.
+	InlineImages InlineImages
 	// Media sirve los archivos guardados en disco en desarrollo, bajo
 	// /media/. Nil en producción, donde los sirve el almacenamiento.
 	Media http.Handler
@@ -130,6 +138,10 @@ func NewRouter(pinger Pinger, spec *openapi3.T, cfg RouterConfig) (*gin.Engine, 
 		return nil, errors.New("router needs an agent")
 	}
 
+	if cfg.InlineImages == nil {
+		return nil, errors.New("router needs inline images")
+	}
+
 	registerBodyDecoders()
 
 	if err := cfg.RateLimits.validate(); err != nil {
@@ -186,7 +198,7 @@ func NewRouter(pinger Pinger, spec *openapi3.T, cfg RouterConfig) (*gin.Engine, 
 			AuthenticationFunc: authenticateRequest,
 		},
 	})
-	handlers := gen.NewStrictHandlerWithOptions(server{sessions: cfg.Sessions, posts: cfg.Posts, assistant: cfg.Assistant, comments: cfg.Comments, cvs: cfg.CVs, covers: cfg.Covers, rag: cfg.RAG, agent: cfg.Agent}, nil, gen.StrictGinServerOptions{
+	handlers := gen.NewStrictHandlerWithOptions(server{sessions: cfg.Sessions, posts: cfg.Posts, assistant: cfg.Assistant, comments: cfg.Comments, cvs: cfg.CVs, covers: cfg.Covers, rag: cfg.RAG, agent: cfg.Agent, inlineImages: cfg.InlineImages}, nil, gen.StrictGinServerOptions{
 		RequestErrorHandlerFunc:  requestError,
 		HandlerErrorFunc:         handlerError,
 		ResponseErrorHandlerFunc: responseError,

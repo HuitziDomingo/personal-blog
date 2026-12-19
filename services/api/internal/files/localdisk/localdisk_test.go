@@ -113,6 +113,31 @@ func TestHandlerServesCoversInline(t *testing.T) {
 	assert.Equal(t, data, recorder.Body.Bytes())
 }
 
+func TestHandlerServesInlineImagesInline(t *testing.T) {
+	store, _ := newTestStore(t)
+	key := "images/0123456789abcdef01234567.png"
+	data := []byte("\x89PNG\r\n\x1a\n")
+
+	_, err := store.Put(t.Context(), domain.StoredFile{Key: key, ContentType: "image/png", Data: data})
+	require.NoError(t, err)
+
+	recorder := httptest.NewRecorder()
+	store.Handler().ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/"+key, nil))
+
+	assert.Equal(t, http.StatusOK, recorder.Code)
+	assert.Equal(t, "image/png", recorder.Header().Get("Content-Type"))
+	assert.Equal(t, "inline", recorder.Header().Get("Content-Disposition"))
+	assert.Equal(t, "nosniff", recorder.Header().Get("X-Content-Type-Options"))
+}
+
+func TestPutRejectsAnInlineWebP(t *testing.T) {
+	store, _ := newTestStore(t)
+
+	_, err := store.Put(t.Context(), domain.StoredFile{Key: "images/0123456789abcdef01234567.webp", ContentType: "image/webp"})
+
+	require.Error(t, err)
+}
+
 func TestPutRejectsACoverWithTheWrongType(t *testing.T) {
 	store, _ := newTestStore(t)
 

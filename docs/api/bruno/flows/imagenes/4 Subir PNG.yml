@@ -1,0 +1,42 @@
+info:
+  name: 4 Subir PNG
+  type: http
+  seq: 4
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/v1/admin/images"
+  headers:
+    - name: Content-Type
+      value: image/png
+  body:
+    type: file
+    data:
+      - filePath: flows/imagenes/fixtures/pixel-con-metadatos.png
+        contentType: image/png
+        selected: true
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "201"
+  scripts:
+    - type: tests
+      code: |-
+        test("is stored under a name chosen by the API", function () {
+          expect(res.body.contentType).to.equal("image/png");
+          expect(res.body.width).to.equal(4);
+          expect(res.body.height).to.equal(3);
+          expect(res.body.url).to.match(/\/images\/[0-9a-f]{24}\.png$/);
+        });
+    - type: after-response
+      code: |-
+        bru.setVar("imageUrl", res.body.url);
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
