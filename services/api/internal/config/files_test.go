@@ -15,7 +15,7 @@ func TestLoadFilesDefaults(t *testing.T) {
 	cfg, err := Load()
 
 	require.NoError(t, err)
-	assert.Equal(t, Files{Store: FilesStoreNone, CVUploadsMax: 10, CVUploadsWindow: time.Hour}, cfg.Files)
+	assert.Equal(t, Files{Store: FilesStoreNone, CVUploadsMax: 10, CVUploadsWindow: time.Hour, ImageUploadsMax: 30, ImageUploadsWindow: time.Hour}, cfg.Files)
 }
 
 func TestLoadFilesLocal(t *testing.T) {
@@ -25,6 +25,8 @@ func TestLoadFilesLocal(t *testing.T) {
 	t.Setenv("FILES_LOCAL_BASE_URL", "http://localhost:8080/media")
 	t.Setenv("RATE_LIMIT_CV_UPLOADS_MAX", "3")
 	t.Setenv("RATE_LIMIT_CV_UPLOADS_WINDOW_MINUTES", "5")
+	t.Setenv("RATE_LIMIT_IMAGE_UPLOADS_MAX", "7")
+	t.Setenv("RATE_LIMIT_IMAGE_UPLOADS_WINDOW_MINUTES", "15")
 
 	cfg, err := Load()
 
@@ -35,6 +37,9 @@ func TestLoadFilesLocal(t *testing.T) {
 		LocalBaseURL:    "http://localhost:8080/media",
 		CVUploadsMax:    3,
 		CVUploadsWindow: 5 * time.Minute,
+
+		ImageUploadsMax:    7,
+		ImageUploadsWindow: 15 * time.Minute,
 	}, cfg.Files)
 	assert.NotContains(t, strings.Join(cfg.Warnings(), "\n"), "FILES_STORE")
 }
@@ -53,6 +58,9 @@ func TestLoadFilesGCS(t *testing.T) {
 		GCSBucket:       "huitzi-files",
 		CVUploadsMax:    10,
 		CVUploadsWindow: time.Hour,
+
+		ImageUploadsMax:    30,
+		ImageUploadsWindow: time.Hour,
 	}, cfg.Files)
 	assert.NotContains(t, strings.Join(cfg.Warnings(), "\n"), "FILES_STORE")
 }
@@ -75,13 +83,15 @@ func TestLoadFilesRejectsBadConfig(t *testing.T) {
 		env  map[string]string
 		want string
 	}{
-		"unknown store":      {env: map[string]string{"FILES_STORE": "s3"}, want: `invalid FILES_STORE "s3": must be empty, local or gcs`},
-		"gcs without bucket": {env: map[string]string{"FILES_STORE": "gcs"}, want: "FILES_STORE=gcs needs FILES_GCS_BUCKET"},
-		"gcs with http url":  {env: map[string]string{"FILES_STORE": "gcs", "FILES_GCS_BUCKET": "files", "FILES_GCS_PUBLIC_URL": "http://storage.example"}, want: `invalid FILES_GCS_PUBLIC_URL "http://storage.example": must be an https url`},
-		"local without dir":  {env: map[string]string{"FILES_STORE": "local", "FILES_LOCAL_BASE_URL": "http://localhost:8080/media"}, want: "FILES_STORE=local needs FILES_LOCAL_DIR and FILES_LOCAL_BASE_URL"},
-		"local with bad url": {env: map[string]string{"FILES_STORE": "local", "FILES_LOCAL_DIR": "tmp", "FILES_LOCAL_BASE_URL": "javascript:alert(1)"}, want: `invalid FILES_LOCAL_BASE_URL "javascript:alert(1)": must be an http or https url`},
-		"zero uploads":       {env: map[string]string{"RATE_LIMIT_CV_UPLOADS_MAX": "0"}},
-		"zero upload window": {env: map[string]string{"RATE_LIMIT_CV_UPLOADS_WINDOW_MINUTES": "-1"}},
+		"unknown store":            {env: map[string]string{"FILES_STORE": "s3"}, want: `invalid FILES_STORE "s3": must be empty, local or gcs`},
+		"gcs without bucket":       {env: map[string]string{"FILES_STORE": "gcs"}, want: "FILES_STORE=gcs needs FILES_GCS_BUCKET"},
+		"gcs with http url":        {env: map[string]string{"FILES_STORE": "gcs", "FILES_GCS_BUCKET": "files", "FILES_GCS_PUBLIC_URL": "http://storage.example"}, want: `invalid FILES_GCS_PUBLIC_URL "http://storage.example": must be an https url`},
+		"local without dir":        {env: map[string]string{"FILES_STORE": "local", "FILES_LOCAL_BASE_URL": "http://localhost:8080/media"}, want: "FILES_STORE=local needs FILES_LOCAL_DIR and FILES_LOCAL_BASE_URL"},
+		"local with bad url":       {env: map[string]string{"FILES_STORE": "local", "FILES_LOCAL_DIR": "tmp", "FILES_LOCAL_BASE_URL": "javascript:alert(1)"}, want: `invalid FILES_LOCAL_BASE_URL "javascript:alert(1)": must be an http or https url`},
+		"zero uploads":             {env: map[string]string{"RATE_LIMIT_CV_UPLOADS_MAX": "0"}},
+		"zero upload window":       {env: map[string]string{"RATE_LIMIT_CV_UPLOADS_WINDOW_MINUTES": "-1"}},
+		"zero image uploads":       {env: map[string]string{"RATE_LIMIT_IMAGE_UPLOADS_MAX": "0"}},
+		"zero image upload window": {env: map[string]string{"RATE_LIMIT_IMAGE_UPLOADS_WINDOW_MINUTES": "-1"}},
 	}
 
 	for name, test := range tests {

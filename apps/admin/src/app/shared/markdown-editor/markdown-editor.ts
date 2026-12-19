@@ -15,6 +15,7 @@ import {
   ViewEncapsulation,
 } from '@angular/core';
 
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import {
   lucideBold,
@@ -23,6 +24,7 @@ import {
   lucideHeading2,
   lucideHeading3,
   lucideHeading4,
+  lucideImagePlus,
   lucideItalic,
   lucideLink,
   lucideList,
@@ -31,9 +33,16 @@ import {
   lucideSquareCode,
 } from '@ng-icons/lucide';
 import { renderMarkdown } from '@personal-blog/markdown';
-import { buttonVariants } from '@spartan-ng/helm/button';
+import { HlmAlertDialogImports } from '@spartan-ng/helm/alert-dialog';
+import { buttonVariants, HlmButtonImports } from '@spartan-ng/helm/button';
+import { HlmFieldImports } from '@spartan-ng/helm/field';
+import { HlmInputImports } from '@spartan-ng/helm/input';
 
+import type { InlineImage } from '../../core/api/api-types';
+import { ImagesApi } from '../../core/api/images-api';
+import { ApiError } from '../../core/http/api-error';
 import { NO_FORMAT, type FormatAction, type FormatState } from './editor-format';
+import { INLINE_IMAGE_ACCEPT, INLINE_IMAGE_ALT_MAX_LENGTH, inlineImageFileProblem } from './inline-image-file';
 import type { MilkdownHandle } from './milkdown';
 import { MILKDOWN_THEME_LOADER } from './milkdown-theme';
 
@@ -45,6 +54,17 @@ import { MILKDOWN_THEME_LOADER } from './milkdown-theme';
 export const PREVIEW_DEBOUNCE_MS = 150;
 
 type EditorState = 'loading' | 'ready' | 'error';
+
+/** Un botón de la barra: una acción de formato o el de insertar imagen. */
+type ToolbarAction = FormatAction | 'image';
+
+/** Estado de la subida de una imagen en línea (ADR-040). */
+type ImageUpload =
+  | { readonly kind: 'idle' }
+  | { readonly kind: 'uploading' }
+  | { readonly kind: 'error'; readonly message: string }
+  /** Subida: espera el texto alternativo para insertarse. */
+  | { readonly kind: 'alt'; readonly image: InlineImage };
 
 interface ToolbarButton {
   readonly action: FormatAction;
@@ -100,13 +120,17 @@ const TOOLBAR_GROUPS: readonly (readonly ToolbarButton[])[] = [
  *   Fin se mueven entre ellos, y Escape vuelve al texto. Los botones con
  *   aria-pressed dicen si el formato está aplicado donde está el cursor. Con el
  *   mouse no le quitan el foco al editor, así que la selección sigue visible.
+ * - El último botón inserta una imagen (ADR-040): la sube con la API, que la
+ *   guarda sin metadatos, pide el texto alternativo en un diálogo e inserta
+ *   `![alt](url)` donde estaba el cursor. Pegar o soltar una imagen en el
+ *   editor sigue el mismo camino. Cancelar el diálogo no inserta nada.
  *
  * Sin encapsulación: la vista previa se llena con [innerHTML] y los estilos
  * encapsulados no le llegarían. Todas las reglas van bajo `app-markdown-editor`.
  */
 @Component({
   selector: 'app-markdown-editor',
-  imports: [NgIcon],
+  imports: [NgIcon, HlmAlertDialogImports, HlmButtonImports, HlmFieldImports, HlmInputImports],
   providers: [
     provideIcons({
       lucideBold,
@@ -115,6 +139,7 @@ const TOOLBAR_GROUPS: readonly (readonly ToolbarButton[])[] = [
       lucideHeading2,
       lucideHeading3,
       lucideHeading4,
+      lucideImagePlus,
       lucideItalic,
       lucideLink,
       lucideList,
@@ -175,7 +200,43 @@ const TOOLBAR_GROUPS: readonly (readonly ToolbarButton[])[] = [
                 <div class="editor-toolbar-separator" role="separator" aria-orientation="vertical"></div>
               }
             }
+            <div class="editor-toolbar-separator" role="separator" aria-orientation="vertical"></div>
+            <!-- Sin aria-pressed: no es un formato, abre el selector de
+                 archivos (ADR-040, punto 8). -->
+            <button
+              type="button"
+              data-slot="button"
+              [class]="buttonClass"
+              aria-label="Insertar imagen"
+              title="Insertar imagen"
+              [attr.tabindex]="focusable() === 'image' ? 0 : -1"
+              [disabled]="imageDisabled()"
+              [attr.data-disabled]="imageDisabled() || null"
+              (click)="imageInput.click()"
+              (mousedown)="$event.preventDefault()"
+              (focus)="focusable.set('image')"
+              (keydown)="onToolbarKeydown($event)"
+            >
+              <ng-icon name="lucideImagePlus" aria-hidden="true" />
+            </button>
           </div>
+          <input
+            #imageInput
+            type="file"
+            class="hidden"
+            tabindex="-1"
+            aria-hidden="true"
+            [accept]="imageAccept"
+            (change)="onImageInput(imageInput)"
+          />
+          @switch (imageUpload().kind) {
+            @case ('uploading') {
+              <p class="text-muted-foreground border-b px-3 py-2 text-sm">Subiendo la imagen…</p>
+            }
+            @case ('error') {
+              <p class="text-destructive border-b px-3 py-2 text-sm" role="alert">{{ imageError() }}</p>
+            }
+          }
           <div #root></div>
           @switch (state()) {
             @case ('loading') {
@@ -187,6 +248,55 @@ const TOOLBAR_GROUPS: readonly (readonly ToolbarButton[])[] = [
           }
         </div>
       </div>
+
+      <!-- hidden: el diálogo se pinta en un portal de CDK; su host no debe
+           ocupar una celda de la cuadrícula. -->
+      <hlm-alert-dialog class="hidden" [state]="altImage() ? 'open' : 'closed'" (closed)="cancelImage()">
+        <hlm-alert-dialog-content *hlmAlertDialogPortal>
+          <form class="contents" (submit)="insertImage($event)">
+            <hlm-alert-dialog-header>
+              <h2 hlmAlertDialogTitle>Texto alternativo de la imagen</h2>
+              <p hlmAlertDialogDescription>
+                Describe lo que muestra la imagen: lo leen los lectores de pantalla y aparece si no carga.
+              </p>
+            </hlm-alert-dialog-header>
+            @if (altImage(); as image) {
+              <img
+                class="max-h-48 w-auto self-center rounded-md border object-contain"
+                [src]="image.url"
+                alt=""
+                [attr.width]="image.width"
+                [attr.height]="image.height"
+              />
+            }
+            <div hlmField>
+              <label hlmFieldLabel [for]="inputId() + '-image-alt'">Texto alternativo</label>
+              <input
+                hlmInput
+                [id]="inputId() + '-image-alt'"
+                autocomplete="off"
+                [attr.maxlength]="altMaxLength"
+                [value]="alt()"
+                [disabled]="decorative()"
+                [attr.aria-invalid]="altProblem() ? 'true' : null"
+                [attr.aria-describedby]="altProblem() ? inputId() + '-image-alt-error' : null"
+                (input)="alt.set($any($event.target).value)"
+              />
+              @if (altProblem(); as problem) {
+                <p class="text-destructive text-sm" [id]="inputId() + '-image-alt-error'">{{ problem }}</p>
+              }
+            </div>
+            <label class="flex items-center gap-2 text-sm">
+              <input type="checkbox" class="size-4" [checked]="decorative()" (change)="decorative.set($any($event.target).checked)" />
+              Es decorativa: no aporta información (se inserta sin texto alternativo)
+            </label>
+            <hlm-alert-dialog-footer>
+              <button hlmAlertDialogCancel type="button">Cancelar</button>
+              <button hlmBtn type="submit">Insertar imagen</button>
+            </hlm-alert-dialog-footer>
+          </form>
+        </hlm-alert-dialog-content>
+      </hlm-alert-dialog>
 
       <section class="flex min-w-0 flex-col gap-2" [attr.aria-labelledby]="inputId() + '-preview'">
         <h2 class="flex items-center gap-2 text-sm font-medium" [id]="inputId() + '-preview'">
@@ -220,8 +330,37 @@ export class MarkdownEditor {
   /** Formato donde está el cursor, para el aria-pressed de los botones. */
   protected readonly format = signal<FormatState>(NO_FORMAT);
   /** El botón de la barra que entra en el orden de tabulación. */
-  protected readonly focusable = signal<FormatAction>('heading2');
+  protected readonly focusable = signal<ToolbarAction>('heading2');
   protected readonly toolbarDisabled = computed(() => this.state() !== 'ready' || this.disabled());
+
+  private readonly images = inject(ImagesApi);
+  protected readonly imageAccept = INLINE_IMAGE_ACCEPT;
+  protected readonly altMaxLength = INLINE_IMAGE_ALT_MAX_LENGTH;
+  protected readonly imageUpload = signal<ImageUpload>({ kind: 'idle' });
+  protected readonly imageDisabled = computed(() => this.toolbarDisabled() || this.imageUpload().kind === 'uploading');
+  protected readonly imageError = computed(() => {
+    const upload = this.imageUpload();
+    return upload.kind === 'error' ? upload.message : '';
+  });
+  /** La imagen ya subida que espera su texto alternativo. */
+  protected readonly altImage = computed(() => {
+    const upload = this.imageUpload();
+    return upload.kind === 'alt' ? upload.image : undefined;
+  });
+  protected readonly alt = signal('');
+  protected readonly decorative = signal(false);
+  /** Se muestra solo después de intentar insertar. */
+  private readonly altSubmitted = signal(false);
+  protected readonly altProblem = computed(() => {
+    if (!this.altSubmitted() || this.decorative()) {
+      return null;
+    }
+    const alt = this.alt().trim();
+    if (alt === '') {
+      return 'Escribe el texto alternativo, o marca la imagen como decorativa.';
+    }
+    return alt.length > INLINE_IMAGE_ALT_MAX_LENGTH ? `Usa como máximo ${INLINE_IMAGE_ALT_MAX_LENGTH} caracteres.` : null;
+  });
 
   private readonly root = viewChild.required<ElementRef<HTMLElement>>('root');
   private readonly toolbar = viewChild.required<ElementRef<HTMLElement>>('toolbar');
@@ -233,6 +372,7 @@ export class MarkdownEditor {
    * editor emitió) no se reaplica, para no mover el cursor.
    */
   private current = '';
+  private readonly destroyRef = inject(DestroyRef);
 
   /** Texto que muestra la vista previa: `value` con el debounce aplicado. */
   private readonly previewSource = signal<string | undefined>(undefined);
@@ -283,8 +423,7 @@ export class MarkdownEditor {
       });
     });
 
-    const destroyRef = inject(DestroyRef);
-    afterNextRender(() => void this.load(destroyRef));
+    afterNextRender(() => void this.load(this.destroyRef));
   }
 
   /**
@@ -297,6 +436,71 @@ export class MarkdownEditor {
 
   protected apply(action: FormatAction): void {
     this.editor()?.format(action);
+  }
+
+  protected onImageInput(input: HTMLInputElement): void {
+    const file = input.files?.[0];
+    // Sin esto, elegir otra vez el mismo archivo no dispararía `change`.
+    input.value = '';
+    if (file) {
+      this.uploadImage([file]);
+    }
+  }
+
+  /**
+   * Sube la imagen elegida, pegada o soltada (ADR-040, punto 8) y, al
+   * terminar, pide su texto alternativo. Una a la vez: con varias, solo la
+   * primera.
+   */
+  private uploadImage(files: readonly File[]): void {
+    const [file] = files;
+    if (!file || this.imageUpload().kind === 'uploading' || this.altImage()) {
+      return;
+    }
+    const problem = inlineImageFileProblem(file);
+    if (problem) {
+      this.imageUpload.set({ kind: 'error', message: problem });
+      return;
+    }
+
+    this.imageUpload.set({ kind: 'uploading' });
+    this.images
+      .upload(file)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (image) => {
+          this.alt.set('');
+          this.decorative.set(false);
+          this.altSubmitted.set(false);
+          this.imageUpload.set({ kind: 'alt', image });
+        },
+        error: (error: unknown) => {
+          const message = error instanceof ApiError ? error.message : 'No se pudo subir la imagen. Inténtalo de nuevo.';
+          this.imageUpload.set({ kind: 'error', message });
+        },
+      });
+  }
+
+  protected insertImage(event: Event): void {
+    event.preventDefault();
+    const image = this.altImage();
+    if (!image) {
+      return;
+    }
+    this.altSubmitted.set(true);
+    if (this.altProblem()) {
+      return;
+    }
+    const alt = this.decorative() ? '' : this.alt().trim();
+    this.imageUpload.set({ kind: 'idle' });
+    this.editor()?.insertImage(image.url, alt);
+  }
+
+  /** Cancelar no inserta nada; la imagen ya subida queda en el almacén (ADR-040, punto 9). */
+  protected cancelImage(): void {
+    if (this.altImage()) {
+      this.imageUpload.set({ kind: 'idle' });
+    }
   }
 
   protected onToolbarKeydown(event: KeyboardEvent): void {
@@ -351,6 +555,7 @@ export class MarkdownEditor {
           this.valueChange.emit(markdown);
         },
         onFormatChange: (format) => this.format.set(format),
+        onImageFiles: (files) => this.uploadImage(files),
       });
       // Si el componente se destruyó mientras se creaba, el editor no llegó a
       // la señal y nadie más lo destruiría.

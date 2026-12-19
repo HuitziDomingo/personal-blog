@@ -1,0 +1,10 @@
+info:
+  name: admin-images
+  type: folder
+
+request:
+  auth: inherit
+
+docs:
+  content: Imágenes en línea del contenido de los posts, subidas desde el editor (ADR-040). Son públicas.
+  type: text/markdown

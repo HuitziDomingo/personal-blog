@@ -28,6 +28,10 @@ tags:
     description: >-
       Subida y versiones del CV en PDF (ADR-028). El PDF es público: no debe
       incluir el teléfono ni datos privados.
+  - name: admin-images
+    description: >-
+      Imágenes en línea del contenido de los posts, subidas desde el editor
+      (ADR-040). Son públicas.
   - name: admin-rag
     description: >-
       Índice de los posts publicados para «mejorar con contexto» (ADR-027).
@@ -1248,6 +1252,63 @@ paths:
         default:
           $ref: "#/components/responses/UnexpectedError"
 
+  /api/v1/admin/images:
+    post:
+      tags: [admin-images]
+      operationId: uploadInlineImage
+      summary: Sube una imagen para el contenido de un post.
+      description: >-
+        El cuerpo es la imagen tal cual, JPEG o PNG, de 2 MiB como máximo. La
+        API comprueba el formato por sus bytes (no se fía del tipo que declara
+        el cliente), lee las dimensiones de la cabecera (4096 px por lado como
+        máximo) y vuelve a codificar la imagen con la librería estándar para
+        quitarle los metadatos (EXIF, XMP, ICC y texto), así que guarda y
+        devuelve la versión recodificada. El nombre lo genera la API a partir
+        de esos bytes: la misma imagen da la misma URL. No depende de un post
+        y no se guarda nada en la base de datos (ADR-040). Tiene su propio
+        límite de peticiones.
+      security:
+        - accessCookie: []
+      requestBody:
+        required: true
+        description: >-
+          `image/*` y no `image/jpeg` e `image/png` por separado: con dos tipos
+          binarios el generador repite el campo `Body`. El tipo declarado no
+          decide nada; solo se aceptan JPEG y PNG, comprobados por sus bytes.
+        content:
+          image/*:
+            schema:
+              type: string
+              format: binary
+      responses:
+        "201":
+          description: Imagen guardada, sin metadatos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InlineImage"
+        "400":
+          description: >-
+            La imagen no es un JPEG ni un PNG, no se puede leer o mide más de
+            4096 px por lado (`detail`: "image must be a JPEG or PNG of at most
+            4096 px per side").
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/FileStorageUnavailable"
+        default:
+          $ref: "#/components/responses/UnexpectedError"
+
 components:
   securitySchemes:
     accessCookie:
@@ -1541,6 +1602,33 @@ components:
         current:
           type: boolean
           description: Si es la versión vigente de su idioma.
+    InlineImage:
+      type: object
+      description: >-
+        Una imagen en línea ya guardada (ADR-040). El admin inserta
+        `![alt](url)` en el contenido.
+      required: [url, contentType, width, height, size]
+      properties:
+        url:
+          type: string
+          format: uri
+          description: URL pública de la imagen, en el dominio del almacén.
+        contentType:
+          type: string
+          enum: [image/jpeg, image/png]
+          description: Formato guardado, el mismo que el de la imagen subida.
+        width:
+          type: integer
+          minimum: 1
+          maximum: 4096
+        height:
+          type: integer
+          minimum: 1
+          maximum: 4096
+        size:
+          type: integer
+          format: int64
+          description: Bytes de la imagen guardada, ya recodificada.
     CVVersionList:
       type: object
       required: [items]

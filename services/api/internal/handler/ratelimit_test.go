@@ -240,6 +240,7 @@ func ipRouter(configure func(*gin.Engine) error) (*gin.Engine, error) {
 		Assistant:      RateLimit{PerMinute: 1, Burst: 1},
 		Comments:       WindowLimit{Max: 1, Window: time.Minute},
 		CVUploads:      WindowLimit{Max: 1, Window: time.Minute},
+		ImageUploads:   WindowLimit{Max: 1, Window: time.Minute},
 		Images:         RateLimit{PerMinute: 1, Burst: 1},
 		ImagesDaily:    WindowLimit{Max: 1, Window: time.Hour},
 		AccountChanges: WindowLimit{Max: 1, Window: time.Minute},

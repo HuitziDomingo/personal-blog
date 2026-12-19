@@ -1,0 +1,16 @@
+info:
+  name: imagenes
+  type: folder
+
+request:
+  auth: inherit
+
+docs:
+  content: |-
+    Imágenes en línea del editor (ADR-040): un archivo que no es imagen, un
+    SVG declarado como imagen, la subida de un PNG con un fragmento de texto
+    y la descarga de la imagen guardada, ya sin ese fragmento. Necesita
+    FILES_STORE=local (como en .env.example): sin almacenamiento, la subida
+    responde 503. Pide adminEmail y adminPassword, variables secretas del
+    environment local.
+  type: text/markdown

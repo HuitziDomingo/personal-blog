@@ -639,6 +639,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/images": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sube una imagen para el contenido de un post.
+         * @description El cuerpo es la imagen tal cual, JPEG o PNG, de 2 MiB como máximo. La API comprueba el formato por sus bytes (no se fía del tipo que declara el cliente), lee las dimensiones de la cabecera (4096 px por lado como máximo) y vuelve a codificar la imagen con la librería estándar para quitarle los metadatos (EXIF, XMP, ICC y texto), así que guarda y devuelve la versión recodificada. El nombre lo genera la API a partir de esos bytes: la misma imagen da la misma URL. No depende de un post y no se guarda nada en la base de datos (ADR-040). Tiene su propio límite de peticiones.
+         */
+        post: operations["uploadInlineImage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -680,6 +700,26 @@ export interface components {
             uploadedAt: string;
             /** @description Si es la versión vigente de su idioma. */
             current: boolean;
+        };
+        /** @description Una imagen en línea ya guardada (ADR-040). El admin inserta `![alt](url)` en el contenido. */
+        InlineImage: {
+            /**
+             * Format: uri
+             * @description URL pública de la imagen, en el dominio del almacén.
+             */
+            url: string;
+            /**
+             * @description Formato guardado, el mismo que el de la imagen subida.
+             * @enum {string}
+             */
+            contentType: "image/jpeg" | "image/png";
+            width: number;
+            height: number;
+            /**
+             * Format: int64
+             * @description Bytes de la imagen guardada, ya recodificada.
+             */
+            size: number;
         };
         CVVersionList: {
             items: components["schemas"]["CVVersion"][];
@@ -2404,6 +2444,46 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["UnexpectedError"];
+        };
+    };
+    uploadInlineImage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description `image/*` y no `image/jpeg` e `image/png` por separado: con dos tipos binarios el generador repite el campo `Body`. El tipo declarado no decide nada; solo se aceptan JPEG y PNG, comprobados por sus bytes. */
+        requestBody: {
+            content: {
+                "image/*": string;
+            };
+        };
+        responses: {
+            /** @description Imagen guardada, sin metadatos. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InlineImage"];
+                };
+            };
+            /** @description La imagen no es un JPEG ni un PNG, no se puede leer o mide más de 4096 px por lado (`detail`: "image must be a JPEG or PNG of at most 4096 px per side"). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            413: components["responses"]["PayloadTooLarge"];
+            429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["FileStorageUnavailable"];
             default: components["responses"]["UnexpectedError"];
         };
     };

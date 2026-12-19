@@ -17,6 +17,7 @@ export const API_PATHS = {
   coverStatus: '/api/v1/admin/covers/status',
   adminComments: '/api/v1/admin/comments',
   adminCV: '/api/v1/admin/cv',
+  adminImages: '/api/v1/admin/images',
   improveWriting: '/api/v1/admin/assistant/improve-writing',
   suggestMetadata: '/api/v1/admin/assistant/suggest-metadata',
   suggestCover: '/api/v1/admin/assistant/suggest-cover',

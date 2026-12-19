@@ -181,6 +181,25 @@ func TestPutAcceptsTheProviderFormats(t *testing.T) {
 	}
 }
 
+func TestPutAcceptsInlineImages(t *testing.T) {
+	for ext, contentType := range map[string]string{"jpg": "image/jpeg", "png": "image/png"} {
+		t.Run(ext, func(t *testing.T) {
+			server, received := newGCSServer(t, http.StatusOK)
+			file := testImage
+			file.Key = "images/0123456789abcdef01234567." + ext
+			file.ContentType = contentType
+
+			_, err := newStore(t, server).Put(t.Context(), file)
+
+			require.NoError(t, err)
+
+			received.mu.Lock()
+			defer received.mu.Unlock()
+			assert.Equal(t, contentType, received.metadata["contentType"])
+		})
+	}
+}
+
 func TestPutTheSameImageTwice(t *testing.T) {
 	server, _ := newGCSServer(t, http.StatusPreconditionFailed)
 
@@ -206,6 +225,8 @@ func TestPutRejectsOtherKeys(t *testing.T) {
 		"otra extensión": "covers/6730f1a2b3c4d5e6f7a8b9c0/0123456789abcdef01234567.html",
 		"con consulta":   testKey + "?x=1",
 		"cv sin idioma":  "cv/fr/0123456789abcdef01234567.pdf",
+		"imagen webp":    "images/0123456789abcdef01234567.webp",
+		"imagen en post": "images/6730f1a2b3c4d5e6f7a8b9c0/0123456789abcdef01234567.png",
 	} {
 		t.Run(name, func(t *testing.T) {
 			server, received := newGCSServer(t, http.StatusOK)

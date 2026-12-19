@@ -157,6 +157,10 @@ func handlerError(c *gin.Context, err error) {
 		writeProblem(c, http.StatusBadRequest, detailInvalidCVFile)
 	case errors.Is(err, domain.ErrCVTooLarge):
 		writeProblem(c, http.StatusRequestEntityTooLarge, detailCVTooLarge)
+	case errors.Is(err, domain.ErrInvalidInlineImage):
+		writeProblem(c, http.StatusBadRequest, domain.ErrInvalidInlineImage.Error())
+	case errors.Is(err, domain.ErrInlineImageTooLarge):
+		writeProblem(c, http.StatusRequestEntityTooLarge, domain.ErrInlineImageTooLarge.Error())
 	case errors.Is(err, domain.ErrFileStorageDisabled):
 		writeProblem(c, http.StatusServiceUnavailable, detailFileStorageDisabled)
 	case errors.Is(err, domain.ErrFileStorageUnavailable):

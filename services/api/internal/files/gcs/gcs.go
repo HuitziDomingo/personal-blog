@@ -50,6 +50,9 @@ var kinds = []kind{
 	{pattern: regexp.MustCompile(`^covers/[0-9a-f]{24}/[0-9a-f]{24}\.jpg$`), contentTypes: []string{"image/jpeg"}},
 	{pattern: regexp.MustCompile(`^covers/[0-9a-f]{24}/[0-9a-f]{24}\.png$`), contentTypes: []string{"image/png"}},
 	{pattern: regexp.MustCompile(`^covers/[0-9a-f]{24}/[0-9a-f]{24}\.webp$`), contentTypes: []string{"image/webp"}},
+	// images/<hash>.<ext> (ADR-040): imágenes en línea, ya recodificadas.
+	{pattern: regexp.MustCompile(`^images/[0-9a-f]{24}\.jpg$`), contentTypes: []string{"image/jpeg"}},
+	{pattern: regexp.MustCompile(`^images/[0-9a-f]{24}\.png$`), contentTypes: []string{"image/png"}},
 }
 
 func valid(file domain.StoredFile) bool {

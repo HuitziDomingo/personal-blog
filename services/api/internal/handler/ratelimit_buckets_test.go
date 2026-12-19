@@ -151,6 +151,7 @@ func TestInvalidAccessTokensNeverUseTheUserBucket(t *testing.T) {
 				Assistant:      RateLimit{PerMinute: 1, Burst: 1},
 				Comments:       WindowLimit{Max: 1, Window: time.Minute},
 				CVUploads:      WindowLimit{Max: 1, Window: time.Minute},
+				ImageUploads:   WindowLimit{Max: 1, Window: time.Minute},
 				Images:         RateLimit{PerMinute: 1, Burst: 1},
 				ImagesDaily:    WindowLimit{Max: 1, Window: time.Hour},
 				AccountChanges: WindowLimit{Max: 1, Window: time.Minute},
@@ -186,7 +187,7 @@ func bucketsRouter(t *testing.T, limits RateLimits) *gin.Engine {
 	generous := cfg.RateLimits.Global
 	cfg.RateLimits = RateLimits{
 		Global: generous, Login: generous, Refresh: generous, Preflight: generous, User: generous, Assistant: generous, Comments: generousWindow,
-		CVUploads: generousWindow, Images: generous, ImagesDaily: generousWindow, AccountChanges: generousWindow,
+		CVUploads: generousWindow, ImageUploads: generousWindow, Images: generous, ImagesDaily: generousWindow, AccountChanges: generousWindow,
 		Agent: generous,
 	}
 	if limits.ImagesDaily != (WindowLimit{}) {
