@@ -13,6 +13,12 @@ minimumReleaseAge: 10080
 # rango vulnerable del advisory, así que el override deja de aplicar cuando el
 # padre trae una versión corregida. Se quitan cuando el padre los incluye.
 overrides:
+  # BLOG-225. No es un parche: markdown-table 3.1.0 (vía mdast-util-gfm-table
+  # 2.0.1, en el remark-gfm de Milkdown) deja de agregar columnas al
+  # encabezado cuando una fila tiene más celdas, y esas celdas se pierden al
+  # volver a leer el markdown (milkdown.spec.ts). Se fija en 3.0.4 y se ignora
+  # en Dependabot hasta revisarlo.
+  "markdown-table": 3.0.4
   # @angular/build 22.2.4 fija vite 8.3.0 (servidor de desarrollo). 8.3.5 es la
   # que trae @angular/build 22.2.5, que aún no cumple los 7 días de ADR-013.
   "vite@>=8.3.0 <8.3.3": 8.3.5

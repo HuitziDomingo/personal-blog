@@ -1,5 +1,5 @@
 # ADR-039: Idea de portada desde el borrador
-* Estado: Propuesto
+* Estado: Aceptado
 * Fecha: 2026-12-10
 * Autor: León Nieves Huitzitzili Domingo (borrador de Claude para su revisión)
 * Reemplaza: ADR-035, punto 5, solo la entrada de `propose_cover_idea`; ADR-026, punto 1, solo de dónde sale el tema cuando León elige la idea del agente (issue #240)
