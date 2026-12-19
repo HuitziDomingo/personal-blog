@@ -10,14 +10,14 @@
       "url": "https://github.com/HuitziDomingo/personal-blog.git",
       "provider": "github",
       "link_mode": "web",
-      "revision": "39957f512d6e55d38759d4fc2e06079e9d7696ae"
+      "revision": "ea6496db5c53117a98405518d69d63a64593e5fa"
     }
   },
   "components": [
     { "id": "lector", "type": "external", "label": "Lector", "sublabel": "navegador", "pos": [40, 40], "size": [140, 64],
       "sources": [{ "path": "services/api/internal/handler/comments.go", "line": 38, "end_line": 55, "label": "envío anónimo" }] },
     { "id": "web", "type": "frontend", "label": "apps/web", "sublabel": "Next.js · ISR", "pos": [240, 40], "size": [140, 64],
-      "sources": [{ "path": "apps/web/lib/api.ts", "line": 60, "end_line": 75, "label": "fetch con revalidate" }] },
+      "sources": [{ "path": "apps/web/lib/api.ts", "line": 72, "end_line": 89, "label": "fetch con revalidate" }] },
     { "id": "packages", "type": "frontend", "label": "packages", "sublabel": "api-types · markdown", "pos": [240, 200], "size": [140, 64],
       "sources": [
         { "path": "packages/api-types/package.json", "line": 1, "end_line": 5 },
@@ -29,25 +29,25 @@
       "sources": [{ "path": "apps/admin/src/app/core/http/credentials.interceptor.ts", "line": 1, "end_line": 17, "label": "cookies" }] },
     { "id": "handler", "type": "backend", "label": "handler", "sublabel": "Gin · oapi-codegen", "pos": [500, 200], "size": [150, 64],
       "sources": [
-        { "path": "services/api/internal/handler/router.go", "line": 100, "end_line": 198 },
+        { "path": "services/api/internal/handler/router.go", "line": 108, "end_line": 210 },
         { "path": "services/api/internal/handler/agent.go", "line": 33, "end_line": 53, "label": "lanzar el agente" }
       ] },
     { "id": "mcp", "type": "backend", "label": "cmd/mcp", "sublabel": "MCP stdio · solo lectura", "pos": [760, 40], "size": [150, 64],
       "sources": [
         { "path": "services/api/cmd/mcp/main.go", "line": 39, "end_line": 64 },
-        { "path": "services/api/internal/mcp/server.go", "line": 148, "end_line": 201 }
+        { "path": "services/api/internal/mcp/server.go", "line": 168, "end_line": 221 }
       ] },
     { "id": "agent", "type": "backend", "label": "internal/agent", "sublabel": "agente editorial · tool calling", "pos": [1180, 200], "size": [150, 64],
       "sources": [
         { "path": "services/api/internal/agent/agent.go", "line": 147, "end_line": 198, "label": "Run" },
-        { "path": "services/api/internal/agent/mcp.go", "line": 26, "end_line": 43, "label": "cliente MCP en memoria" },
-        { "path": "services/api/cmd/api/agent.go", "line": 33, "end_line": 94, "label": "cableado (AGENT_ENABLED)" }
+        { "path": "services/api/internal/agent/mcp.go", "line": 32, "end_line": 49, "label": "cliente MCP en memoria" },
+        { "path": "services/api/cmd/api/agent.go", "line": 33, "end_line": 96, "label": "cableado (AGENT_ENABLED)" }
       ] },
     { "id": "service", "type": "backend", "label": "service", "sublabel": "casos de uso", "pos": [760, 200], "size": [150, 64],
       "sources": [
-        { "path": "services/api/cmd/api/main.go", "line": 101, "end_line": 188 },
+        { "path": "services/api/cmd/api/main.go", "line": 101, "end_line": 189 },
         { "path": "services/api/internal/service/comment.go", "line": 84 },
-        { "path": "services/api/internal/service/agent.go", "line": 82, "end_line": 108, "label": "lanza el agente (AgentRunner)" }
+        { "path": "services/api/internal/service/agent.go", "line": 97, "end_line": 127, "label": "lanza el agente (AgentRunner)" }
       ] },
     { "id": "domain", "type": "backend", "label": "domain", "sublabel": "entidades · puertos", "pos": [1000, 40], "size": [150, 64],
       "sources": [
@@ -57,35 +57,36 @@
       ] },
     { "id": "repository", "type": "backend", "label": "repository", "sublabel": "mongodb", "pos": [1000, 200], "size": [150, 64],
       "sources": [
-        { "path": "services/api/internal/repository/mongodb/client.go", "line": 27, "end_line": 30 },
+        { "path": "services/api/internal/repository/mongodb/client.go", "line": 45, "end_line": 53 },
         { "path": "services/api/internal/repository/mongodb/comment_repository.go", "line": 123 },
-        { "path": "services/api/internal/repository/mongodb/agent_run_repository.go", "line": 422, "end_line": 427, "label": "agent_runs · TTL 30 días" }
+        { "path": "services/api/internal/repository/mongodb/agent_run_repository.go", "line": 458, "end_line": 464, "label": "agent_runs · TTL 30 días" }
       ] },
     { "id": "gemini_adapter", "type": "backend", "label": "assistant/gemini", "sublabel": "asistente · moderación · embeddings", "pos": [760, 380], "size": [150, 64],
       "sources": [
         { "path": "services/api/internal/assistant/gemini/gemini.go", "line": 88, "end_line": 130 },
-        { "path": "services/api/cmd/api/main.go", "line": 207, "end_line": 235 }
+        { "path": "services/api/cmd/api/main.go", "line": 208, "end_line": 236 }
       ] },
-    { "id": "files_adapter", "type": "backend", "label": "files (disco · GCS)", "sublabel": "portadas y CV · FILES_*", "pos": [500, 380], "size": [150, 64],
+    { "id": "files_adapter", "type": "backend", "label": "files (disco · GCS)", "sublabel": "portadas, CV e imágenes · FILES_*", "pos": [500, 380], "size": [150, 64],
       "sources": [
-        { "path": "services/api/internal/files/localdisk/localdisk.go", "line": 90, "end_line": 135 },
-        { "path": "services/api/internal/files/gcs/gcs.go", "line": 121, "end_line": 145 },
-        { "path": "services/api/cmd/api/main.go", "line": 242, "end_line": 278 }
+        { "path": "services/api/internal/files/localdisk/localdisk.go", "line": 101, "end_line": 146 },
+        { "path": "services/api/internal/files/gcs/gcs.go", "line": 124, "end_line": 148 },
+        { "path": "services/api/cmd/api/main.go", "line": 243, "end_line": 279 }
       ] },
     { "id": "storage", "type": "database", "label": "Almacén de archivos", "sublabel": "disco local · bucket de GCS", "pos": [500, 540], "size": [150, 64],
       "sources": [
         { "path": "services/api/internal/service/cv.go", "line": 39, "end_line": 80, "label": "cv/<idioma>/<hash>.pdf" },
-        { "path": "services/api/internal/service/cover.go", "line": 255, "label": "covers/<post>/<hash>.<ext>" }
+        { "path": "services/api/internal/service/cover.go", "line": 255, "label": "covers/<post>/<hash>.<ext>" },
+        { "path": "services/api/internal/service/inline_image.go", "line": 31, "end_line": 67, "label": "images/<hash>.<ext>" }
       ] },
     { "id": "images_adapter", "type": "backend", "label": "images/cloudflare", "sublabel": "portadas con IA", "pos": [1000, 380], "size": [150, 64],
       "sources": [
         { "path": "services/api/internal/images/cloudflare/cloudflare.go", "line": 119, "end_line": 158 },
-        { "path": "services/api/cmd/api/main.go", "line": 283, "end_line": 314 }
+        { "path": "services/api/cmd/api/main.go", "line": 284, "end_line": 315 }
       ] },
     { "id": "cloudflare", "type": "cloud", "label": "Workers AI", "sublabel": "Cloudflare · FLUX.1 schnell", "pos": [1180, 540], "size": [150, 64],
       "sources": [{ "path": "services/api/internal/images/cloudflare/cloudflare.go", "line": 119, "end_line": 158 }] },
     { "id": "mongo", "type": "database", "label": "MongoDB", "sublabel": "posts · cv · post_chunks · agent_runs", "pos": [1000, 540], "size": [150, 64],
-      "sources": [{ "path": "services/api/internal/repository/mongodb/client.go", "line": 27, "end_line": 30 }] },
+      "sources": [{ "path": "services/api/internal/repository/mongodb/client.go", "line": 45, "end_line": 53 }] },
     { "id": "gemini", "type": "cloud", "label": "Gemini API", "sublabel": "Google · plan gratuito", "pos": [760, 540], "size": [150, 64],
       "sources": [{ "path": "services/api/internal/assistant/gemini/gemini.go", "line": 172, "end_line": 180 }] }
   ],
