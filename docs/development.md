@@ -375,7 +375,7 @@ Tests unitarios, sin dependencias externas:
 make api-test
 ```
 
-Tests de integración. Usan el `MONGO_URI` de `.env`, crean una base `test_<id>` por test y la borran al terminar, así que no tocan `personal_blog`:
+Tests de integración. Usan el `MONGO_URI` de `.env`, crean una base `test_<id>` por test y la borran al terminar, así que no tocan `personal_blog`. Corren un paquete a la vez (`-p 1`) y con un primer ping de 30 s en lugar de 5 (`mongodb.WithPingTimeout`), igual que en el paso «go test (MongoDB integration)» de CI (#247):
 
 ```sh
 make api-test-integration
