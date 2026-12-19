@@ -34,6 +34,7 @@ export type AuthorReply = components['schemas']['AuthorReply'];
 export type CVLanguage = components['schemas']['CVLanguage'];
 export type CVVersion = components['schemas']['CVVersion'];
 export type CVVersionList = components['schemas']['CVVersionList'];
+export type InlineImage = components['schemas']['InlineImage'];
 export type AgentDraft = components['schemas']['AgentDraft'];
 export type AgentRunStatus = components['schemas']['AgentRunStatus'];
 export type AgentCutReason = components['schemas']['AgentCutReason'];

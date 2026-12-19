@@ -1,8 +1,10 @@
 import { fireEvent, render, screen, within } from '@testing-library/angular';
 
+import { anInlineImage, FakeImagesApi, provideFakeImagesApi } from '../../core/api/fake-images-api';
+import { ApiError } from '../../core/http/api-error';
 import { MarkdownEditor, PREVIEW_DEBOUNCE_MS } from './markdown-editor';
 import { MILKDOWN_THEME_LOADER } from './milkdown-theme';
-import { paste, installMissingBrowserApis } from './milkdown-test-support';
+import { installMissingBrowserApis, paste } from './milkdown-test-support';
 
 /** jsdom no carga hojas de estilo: el fake da el tema por cargado (ADR-015). */
 const themeLoaded = { provide: MILKDOWN_THEME_LOADER, useValue: { load: () => Promise.resolve() } };
@@ -26,7 +28,7 @@ describe('MarkdownEditor', () => {
     // caché, el editor podría crearse antes de mirarlo.
     let themeReady!: () => void;
     const theme = { load: () => new Promise<void>((resolve) => (themeReady = resolve)) };
-    await render(MarkdownEditor, { providers: [{ provide: MILKDOWN_THEME_LOADER, useValue: theme }], inputs: { value: '' } });
+    await render(MarkdownEditor, { providers: [{ provide: MILKDOWN_THEME_LOADER, useValue: theme }, provideFakeImagesApi()], inputs: { value: '' } });
     const loading = screen.getByText('Cargando el editor…');
 
     expect(loading.parentElement?.getAttribute('aria-busy')).toBe('true');
@@ -37,7 +39,7 @@ describe('MarkdownEditor', () => {
   });
 
   it('muestra el valor en el editor y su vista previa', async () => {
-    await render(MarkdownEditor, { providers: [themeLoaded], inputs: { value: '# Hola\n\n**mundo**' } });
+    await render(MarkdownEditor, { providers: [themeLoaded, provideFakeImagesApi()], inputs: { value: '# Hola\n\n**mundo**' } });
 
     const editor = await editable();
     expect(editor.querySelector('h1')?.textContent).toBe('Hola');
@@ -48,7 +50,7 @@ describe('MarkdownEditor', () => {
 
   it('emite valueChange con el Markdown tras el debounce de Milkdown', async () => {
     const valueChange = vi.fn();
-    await render(MarkdownEditor, { providers: [themeLoaded], inputs: { value: '' }, on: { valueChange } });
+    await render(MarkdownEditor, { providers: [themeLoaded, provideFakeImagesApi()], inputs: { value: '' }, on: { valueChange } });
     const editor = await editable();
 
     paste(editor, { text: '# Hola' });
@@ -59,7 +61,7 @@ describe('MarkdownEditor', () => {
 
   it('flush emite ya lo pendiente, sin esperar el debounce', async () => {
     const valueChange = vi.fn();
-    const { fixture } = await render(MarkdownEditor, { providers: [themeLoaded], inputs: { value: '' }, on: { valueChange } });
+    const { fixture } = await render(MarkdownEditor, { providers: [themeLoaded, provideFakeImagesApi()], inputs: { value: '' }, on: { valueChange } });
     const editor = await editable();
 
     paste(editor, { text: '# Hola' });
@@ -71,7 +73,7 @@ describe('MarkdownEditor', () => {
   it('espera el tema antes de crear el editor', async () => {
     let themeReady!: () => void;
     const theme = { load: () => new Promise<void>((resolve) => (themeReady = resolve)) };
-    await render(MarkdownEditor, { providers: [{ provide: MILKDOWN_THEME_LOADER, useValue: theme }], inputs: { value: '' } });
+    await render(MarkdownEditor, { providers: [{ provide: MILKDOWN_THEME_LOADER, useValue: theme }, provideFakeImagesApi()], inputs: { value: '' } });
 
     await import('./milkdown');
     await new Promise((resolve) => setTimeout(resolve, 100));
@@ -83,7 +85,7 @@ describe('MarkdownEditor', () => {
 
   it('aplica un valor que llega de fuera sin emitir valueChange', async () => {
     const valueChange = vi.fn();
-    const { rerender, fixture } = await render(MarkdownEditor, { providers: [themeLoaded], inputs: { value: '' }, on: { valueChange } });
+    const { rerender, fixture } = await render(MarkdownEditor, { providers: [themeLoaded, provideFakeImagesApi()], inputs: { value: '' }, on: { valueChange } });
     const editor = await editable();
 
     await rerender({ inputs: { value: '# Post cargado' }, partialUpdate: true });
@@ -96,7 +98,7 @@ describe('MarkdownEditor', () => {
   // jsdom no ejecuta scripts ni dispara onerror: se comprueba que no quede nada
   // ejecutable en el DOM de la vista previa ni en el del editor.
   it('ni la vista previa ni el editor contienen nada ejecutable', async () => {
-    await render(MarkdownEditor, { providers: [themeLoaded],
+    await render(MarkdownEditor, { providers: [themeLoaded, provideFakeImagesApi()],
       inputs: {
         value: '<img src="x" onerror="window.pwned()"><script>window.pwned()</script>[x](javascript:window.pwned())<iframe src="https://evil.test"></iframe>',
       },
@@ -111,7 +113,7 @@ describe('MarkdownEditor', () => {
 
   it('se puede desactivar', async () => {
     const valueChange = vi.fn();
-    await render(MarkdownEditor, { providers: [themeLoaded], inputs: { value: '', disabled: true }, on: { valueChange } });
+    await render(MarkdownEditor, { providers: [themeLoaded, provideFakeImagesApi()], inputs: { value: '', disabled: true }, on: { valueChange } });
 
     const editor = await editable();
     paste(editor, { text: 'texto' });
@@ -122,7 +124,7 @@ describe('MarkdownEditor', () => {
   });
 
   it('marca el editor como inválido y lo enlaza con su error', async () => {
-    await render(MarkdownEditor, { providers: [themeLoaded], inputs: { value: '', invalid: true, describedBy: 'content-error' } });
+    await render(MarkdownEditor, { providers: [themeLoaded, provideFakeImagesApi()], inputs: { value: '', invalid: true, describedBy: 'content-error' } });
 
     const editor = await editable();
     expect(editor.getAttribute('aria-invalid')).toBe('true');
@@ -132,7 +134,7 @@ describe('MarkdownEditor', () => {
 
   it('emite touched al salir del editor, no al moverse dentro de él', async () => {
     const touched = vi.fn();
-    await render(MarkdownEditor, { providers: [themeLoaded], inputs: { value: '' }, on: { touched } });
+    await render(MarkdownEditor, { providers: [themeLoaded, provideFakeImagesApi()], inputs: { value: '' }, on: { touched } });
     const editor = await editable();
 
     await fireEvent.focusOut(editor, { relatedTarget: editor });
@@ -143,7 +145,7 @@ describe('MarkdownEditor', () => {
   });
 
   it('destruye Milkdown al destruirse', async () => {
-    const { fixture } = await render(MarkdownEditor, { providers: [themeLoaded], inputs: { value: '# Hola' } });
+    const { fixture } = await render(MarkdownEditor, { providers: [themeLoaded, provideFakeImagesApi()], inputs: { value: '# Hola' } });
     await editable();
     const host = fixture.nativeElement as HTMLElement;
 
@@ -152,7 +154,7 @@ describe('MarkdownEditor', () => {
   });
 
   it('si se destruye mientras carga, no deja un editor creado', async () => {
-    const { fixture } = await render(MarkdownEditor, { providers: [themeLoaded], inputs: { value: '# Hola' } });
+    const { fixture } = await render(MarkdownEditor, { providers: [themeLoaded, provideFakeImagesApi()], inputs: { value: '# Hola' } });
     const host = fixture.nativeElement as HTMLElement;
 
     fixture.destroy();
@@ -176,7 +178,7 @@ describe('MarkdownEditor', () => {
     /** Abre el editor con `markdown`, selecciona todo y aplica el botón `name`. */
     async function applyTo(markdown: string, name: string) {
       const valueChange = vi.fn();
-      const { fixture } = await render(MarkdownEditor, { providers: [themeLoaded], inputs: { value: markdown }, on: { valueChange } });
+      const { fixture } = await render(MarkdownEditor, { providers: [themeLoaded, provideFakeImagesApi()], inputs: { value: markdown }, on: { valueChange } });
       const editor = await editable();
       await vi.waitFor(() => expect(button(name).hasAttribute('disabled')).toBe(false));
       selectAll(editor);
@@ -186,13 +188,26 @@ describe('MarkdownEditor', () => {
     }
 
     it('es una barra con nombre, enlazada al área de texto', async () => {
-      await render(MarkdownEditor, { providers: [themeLoaded], inputs: { value: '' } });
+      await render(MarkdownEditor, { providers: [themeLoaded, provideFakeImagesApi()], inputs: { value: '' } });
       const editor = await editable();
 
       expect(toolbar().getAttribute('aria-controls')).toBe(editor.id);
       expect(
         within(toolbar()).getAllByRole('button').map((b) => b.getAttribute('aria-label')),
-      ).toEqual(['Título 2', 'Título 3', 'Título 4', 'Negritas', 'Cursivas', 'Código', 'Lista con viñetas', 'Lista numerada', 'Cita', 'Bloque de código', 'Link']);
+      ).toEqual([
+        'Título 2',
+        'Título 3',
+        'Título 4',
+        'Negritas',
+        'Cursivas',
+        'Código',
+        'Lista con viñetas',
+        'Lista numerada',
+        'Cita',
+        'Bloque de código',
+        'Link',
+        'Insertar imagen',
+      ]);
     });
 
     it.each([
@@ -252,7 +267,7 @@ describe('MarkdownEditor', () => {
     });
 
     it('se recorre con las flechas, Inicio y Fin, con un solo botón tabulable, y Escape vuelve al texto', async () => {
-      const { fixture } = await render(MarkdownEditor, { providers: [themeLoaded], inputs: { value: '' } });
+      const { fixture } = await render(MarkdownEditor, { providers: [themeLoaded, provideFakeImagesApi()], inputs: { value: '' } });
       const editor = await editable();
       const tabbable = () => within(toolbar()).getAllByRole('button').filter((b) => b.getAttribute('tabindex') === '0');
       expect(tabbable().map((b) => b.getAttribute('aria-label'))).toEqual(['Título 2']);
@@ -261,9 +276,11 @@ describe('MarkdownEditor', () => {
       await fireEvent.keyDown(document.activeElement!, { key: 'ArrowRight' });
       expect(document.activeElement).toBe(button('Título 3'));
       await fireEvent.keyDown(document.activeElement!, { key: 'End' });
-      expect(document.activeElement).toBe(button('Link'));
+      expect(document.activeElement).toBe(button('Insertar imagen'));
       await fireEvent.keyDown(document.activeElement!, { key: 'ArrowRight' });
       expect(document.activeElement).toBe(button('Título 2'));
+      await fireEvent.keyDown(document.activeElement!, { key: 'ArrowLeft' });
+      expect(document.activeElement).toBe(button('Insertar imagen'));
       await fireEvent.keyDown(document.activeElement!, { key: 'ArrowLeft' });
       expect(document.activeElement).toBe(button('Link'));
       fixture.detectChanges();
@@ -276,14 +293,14 @@ describe('MarkdownEditor', () => {
     });
 
     it('con el mouse no le quita el foco al editor', async () => {
-      await render(MarkdownEditor, { providers: [themeLoaded], inputs: { value: '' } });
+      await render(MarkdownEditor, { providers: [themeLoaded, provideFakeImagesApi()], inputs: { value: '' } });
       await editable();
 
       expect(fireEvent.mouseDown(button('Negritas'))).toBe(false);
     });
 
     it('se desactiva mientras carga y con el editor desactivado', async () => {
-      const { rerender, fixture } = await render(MarkdownEditor, { providers: [themeLoaded], inputs: { value: '' } });
+      const { rerender, fixture } = await render(MarkdownEditor, { providers: [themeLoaded, provideFakeImagesApi()], inputs: { value: '' } });
       expect(button('Negritas').hasAttribute('disabled')).toBe(true);
 
       await editable();
@@ -295,12 +312,147 @@ describe('MarkdownEditor', () => {
     });
   });
 
+  describe('imágenes en línea (ADR-040)', () => {
+    const URL_PNG = anInlineImage().url;
+    const imageButton = () => screen.getByRole('button', { name: 'Insertar imagen' });
+    const fileInput = () => document.querySelector<HTMLInputElement>('input[type="file"]')!;
+    const png = (size = 10) => new File([new Uint8Array(size)], 'captura.png', { type: 'image/png' });
+
+    async function setup(value = '') {
+      const images = new FakeImagesApi();
+      const valueChange = vi.fn();
+      const rendered = await render(MarkdownEditor, {
+        providers: [themeLoaded, provideFakeImagesApi(images)],
+        inputs: { value },
+        on: { valueChange },
+      });
+      const editor = await editable();
+      await vi.waitFor(() => expect(imageButton().hasAttribute('disabled')).toBe(false));
+      return { ...rendered, images, valueChange, editor };
+    }
+
+    /** Elige `file` en el selector de archivos, como lo haría el usuario. */
+    async function choose(file: File) {
+      Object.defineProperty(fileInput(), 'files', { value: [file], configurable: true });
+      await fireEvent.change(fileInput());
+    }
+
+    const dialog = () => screen.findByRole('alertdialog', { name: 'Texto alternativo de la imagen' });
+
+    it('el botón abre el selector de archivos, solo con JPEG y PNG', async () => {
+      await setup();
+      const click = vi.spyOn(fileInput(), 'click');
+
+      await fireEvent.click(imageButton());
+
+      expect(click).toHaveBeenCalledOnce();
+      expect(fileInput().accept).toBe('image/jpeg,image/png');
+    });
+
+    it('sube la imagen, pide el texto alternativo e inserta ![alt](url)', async () => {
+      const { images, valueChange, fixture } = await setup();
+
+      await choose(png());
+      expect(images.uploaded).toHaveLength(1);
+      expect(screen.getByText('Subiendo la imagen…')).toBeTruthy();
+      expect(imageButton().hasAttribute('disabled')).toBe(true);
+
+      images.respond();
+      const altDialog = await dialog();
+      // La miniatura es decorativa (alt=""): el texto alternativo es lo que se pide.
+      expect(altDialog.querySelector('img')?.getAttribute('src')).toBe(URL_PNG);
+      await fireEvent.input(within(altDialog).getByLabelText('Texto alternativo'), { target: { value: '  Diagrama del agente  ' } });
+      await fireEvent.click(within(altDialog).getByRole('button', { name: 'Insertar imagen' }));
+      fixture.componentInstance.flush();
+
+      expect(valueChange).toHaveBeenLastCalledWith(`![Diagrama del agente](${URL_PNG})\n`);
+      await vi.waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    });
+
+    it('pide el texto alternativo antes de insertar, salvo que sea decorativa', async () => {
+      const { images, valueChange, fixture } = await setup();
+      await choose(png());
+      images.respond();
+      const altDialog = await dialog();
+
+      await fireEvent.click(within(altDialog).getByRole('button', { name: 'Insertar imagen' }));
+      const input = within(altDialog).getByLabelText('Texto alternativo');
+      expect(within(altDialog).getByText('Escribe el texto alternativo, o marca la imagen como decorativa.')).toBeTruthy();
+      expect(input.getAttribute('aria-invalid')).toBe('true');
+      fixture.componentInstance.flush();
+      expect(valueChange).not.toHaveBeenCalled();
+
+      await fireEvent.click(within(altDialog).getByRole('checkbox', { name: /Es decorativa/ }));
+      await fireEvent.click(within(altDialog).getByRole('button', { name: 'Insertar imagen' }));
+      fixture.componentInstance.flush();
+
+      expect(valueChange).toHaveBeenLastCalledWith(`![](${URL_PNG})\n`);
+    });
+
+    it('cancelar el diálogo no inserta nada', async () => {
+      const { images, valueChange, fixture } = await setup('texto');
+      await choose(png());
+      images.respond();
+      const altDialog = await dialog();
+
+      await fireEvent.click(within(altDialog).getByRole('button', { name: 'Cancelar' }));
+      fixture.componentInstance.flush();
+
+      await vi.waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+      expect(valueChange).not.toHaveBeenCalled();
+      expect(imageButton().hasAttribute('disabled')).toBe(false);
+    });
+
+    it.each([
+      [new File(['x'], 'foto.webp', { type: 'image/webp' }), 'La imagen debe ser un JPEG o un PNG.'],
+      [png(2 * 1024 * 1024 + 1), 'La imagen pesa más de 2 MB.'],
+    ])('avisa sin subir %o', async (file, message) => {
+      const { images } = await setup();
+
+      await choose(file);
+
+      expect(screen.getByRole('alert').textContent).toContain(message);
+      expect(images.uploaded).toHaveLength(0);
+    });
+
+    it('muestra el error de la API y deja volver a intentarlo', async () => {
+      const { images, fixture } = await setup();
+      await choose(png());
+
+      images.fail(new ApiError('La imagen pesa más de 2 MB.', 413, 'image is too large'));
+      fixture.detectChanges();
+
+      expect(screen.getByRole('alert').textContent).toContain('La imagen pesa más de 2 MB.');
+      expect(imageButton().hasAttribute('disabled')).toBe(false);
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+    });
+
+    it('las imágenes pegadas siguen el mismo camino', async () => {
+      const { images, editor } = await setup();
+
+      paste(editor, { files: [png()] });
+
+      await vi.waitFor(() => expect(images.uploaded).toHaveLength(1));
+      images.respond();
+      expect(await dialog()).toBeTruthy();
+    });
+
+    it('el botón se desactiva con el editor desactivado', async () => {
+      const { rerender, fixture } = await setup();
+
+      await rerender({ inputs: { disabled: true }, partialUpdate: true });
+      fixture.detectChanges();
+
+      expect(imageButton().hasAttribute('disabled')).toBe(true);
+    });
+  });
+
   describe('debounce de la vista previa', () => {
     beforeEach(() => vi.useFakeTimers());
     afterEach(() => vi.useRealTimers());
 
     it(`actualiza la vista previa ${PREVIEW_DEBOUNCE_MS} ms después del último cambio`, async () => {
-      const { rerender, fixture } = await render(MarkdownEditor, { providers: [themeLoaded], inputs: { value: '# Uno' } });
+      const { rerender, fixture } = await render(MarkdownEditor, { providers: [themeLoaded, provideFakeImagesApi()], inputs: { value: '# Uno' } });
       expect(preview().querySelector('h1')?.textContent).toBe('Uno');
 
       await rerender({ inputs: { value: '# Dos' }, partialUpdate: true });
@@ -315,7 +467,7 @@ describe('MarkdownEditor', () => {
     });
 
     it('cada cambio reinicia la espera y solo se renderiza el último valor', async () => {
-      const { rerender, fixture } = await render(MarkdownEditor, { providers: [themeLoaded], inputs: { value: 'a' } });
+      const { rerender, fixture } = await render(MarkdownEditor, { providers: [themeLoaded, provideFakeImagesApi()], inputs: { value: 'a' } });
 
       for (const value of ['ab', 'abc', 'abcd']) {
         await rerender({ inputs: { value }, partialUpdate: true });
@@ -331,7 +483,7 @@ describe('MarkdownEditor', () => {
     });
 
     it('cancela el timer pendiente al destruirse', async () => {
-      const { rerender, fixture } = await render(MarkdownEditor, { providers: [themeLoaded], inputs: { value: 'a' } });
+      const { rerender, fixture } = await render(MarkdownEditor, { providers: [themeLoaded, provideFakeImagesApi()], inputs: { value: 'a' } });
       // Solo el timer de la vista previa: el scheduler zoneless tiene los suyos.
       const setTimeoutSpy = vi.spyOn(globalThis, 'setTimeout');
       const clearTimeoutSpy = vi.spyOn(globalThis, 'clearTimeout');

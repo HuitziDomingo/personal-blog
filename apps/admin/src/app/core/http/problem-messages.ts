@@ -8,6 +8,7 @@ export type ProblemContext =
   | 'rag'
   | 'comment'
   | 'cv'
+  | 'image'
   | 'password'
   | 'agent'
   | 'generic';
@@ -42,6 +43,9 @@ export function problemMessage(error: unknown, context: ProblemContext = 'generi
       }
       if (context === 'cv') {
         return 'El archivo no es un PDF válido.';
+      }
+      if (context === 'image') {
+        return 'La imagen debe ser un JPEG o un PNG de 4096 px por lado como máximo.';
       }
       if (context === 'password') {
         return passwordRejected(error);
@@ -85,6 +89,9 @@ export function problemMessage(error: unknown, context: ProblemContext = 'generi
       if (context === 'cover') {
         return 'La imagen de la vista previa es demasiado grande para guardarla.';
       }
+      if (context === 'image') {
+        return 'La imagen pesa más de 2 MB.';
+      }
       return context === 'cv' ? 'El PDF pesa más de 2 MB.' : 'Los datos enviados son demasiado grandes.';
     case 429:
       return tooManyRequests(error.headers.get('Retry-After'), context);
@@ -103,7 +110,10 @@ export function problemMessage(error: unknown, context: ProblemContext = 'generi
         return assistantUnavailable(error);
       }
       if (context === 'cv') {
-        return fileStorageUnavailable(error);
+        return fileStorageUnavailable(error, 'el PDF');
+      }
+      if (context === 'image') {
+        return fileStorageUnavailable(error, 'la imagen');
       }
       if (context === 'cover') {
         return coverUnavailable(error);
@@ -132,7 +142,9 @@ function tooManyRequests(retryAfter: string | null, context: ProblemContext): st
             ? 'Generaste demasiadas portadas seguidas.'
             : context === 'agent'
               ? 'Lanzaste el agente demasiadas veces seguidas o llegaste al tope diario de revisiones.'
-              : 'Demasiados intentos.';
+              : context === 'image'
+                ? 'Subiste demasiadas imágenes seguidas.'
+                : 'Demasiados intentos.';
   const seconds = retryAfter === null ? Number.NaN : Number(retryAfter);
   if (!Number.isInteger(seconds) || seconds < 1) {
     return `${prefix} Inténtalo de nuevo más tarde.`;
@@ -226,10 +238,10 @@ function moderationUnavailable(error: HttpErrorResponse): string {
 // openapi.yaml).
 const FILE_STORAGE_DISABLED = 'file storage is not configured';
 
-function fileStorageUnavailable(error: HttpErrorResponse): string {
+function fileStorageUnavailable(error: HttpErrorResponse, what: 'el PDF' | 'la imagen'): string {
   return detailOf(error) === FILE_STORAGE_DISABLED
-    ? 'La API no tiene almacenamiento de archivos configurado (FILES_STORE): no se puede subir el PDF.'
-    : 'No se pudo guardar el PDF. Inténtalo de nuevo en unos minutos.';
+    ? `La API no tiene almacenamiento de archivos configurado (FILES_STORE): no se puede subir ${what}.`
+    : `No se pudo guardar ${what}. Inténtalo de nuevo en unos minutos.`;
 }
 
 function detailOf(error: HttpErrorResponse): string {

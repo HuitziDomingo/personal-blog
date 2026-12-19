@@ -49,10 +49,15 @@ describe('createMilkdown', () => {
     document.body.replaceChildren();
   });
 
-  async function open(markdown: string, onChange: (markdown: string) => void = () => undefined, readonly = false) {
+  async function open(
+    markdown: string,
+    onChange: (markdown: string) => void = () => undefined,
+    readonly = false,
+    onImageFiles?: (files: File[]) => void,
+  ) {
     const root = document.createElement('div');
     document.body.append(root);
-    const editor = await createMilkdown({ root, markdown, readonly, onChange });
+    const editor = await createMilkdown({ root, markdown, readonly, onChange, onImageFiles });
     opened.push(editor);
     return editor;
   }
@@ -161,7 +166,7 @@ describe('createMilkdown', () => {
       expect(editor.getMarkdown()).toBe('# Hola\n');
     });
 
-    it('ignora las imágenes pegadas como archivo: no hay subida y una URL blob: no se publica', async () => {
+    it('no inserta las imágenes pegadas como archivo: las pasa a quien usa el editor (ADR-040)', async () => {
       // jsdom no tiene createObjectURL. Con él, el uploader de CrepeBuilder
       // insertaría la imagen: el test falla si el nuestro no lo reemplaza.
       const createObjectURL = vi.fn(() => 'blob:http://localhost/foto');
@@ -170,15 +175,66 @@ describe('createMilkdown', () => {
         Reflect.deleteProperty(URL, 'createObjectURL');
       });
       const onChange = vi.fn();
-      const editor = await open('texto', onChange);
+      const onImageFiles = vi.fn();
+      const editor = await open('texto', onChange, false, onImageFiles);
+      const photo = new File(['x'], 'foto.png', { type: 'image/png' });
 
-      paste(editor.dom, { files: [new File(['x'], 'foto.png', { type: 'image/png' })] });
+      paste(editor.dom, { files: [photo, new File(['%PDF'], 'cv.pdf', { type: 'application/pdf' })] });
       // La subida es asíncrona: se espera a que termine.
       await new Promise((resolve) => setTimeout(resolve));
 
+      expect(onImageFiles).toHaveBeenCalledExactlyOnceWith([photo]);
       expect(createObjectURL).not.toHaveBeenCalled();
       expect(editor.getMarkdown()).toBe('texto\n');
       expect(onChange).not.toHaveBeenCalled();
+    });
+
+    it('sin imágenes entre los archivos pegados no avisa', async () => {
+      const onImageFiles = vi.fn();
+      const editor = await open('texto', undefined, false, onImageFiles);
+
+      paste(editor.dom, { files: [new File(['%PDF'], 'cv.pdf', { type: 'application/pdf' })] });
+      await new Promise((resolve) => setTimeout(resolve));
+
+      expect(onImageFiles).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('insertImage', () => {
+    const SRC = 'https://storage.googleapis.com/bucket/images/0123456789abcdef01234567.png';
+
+    it('inserta ![alt](url) donde está el cursor y avisa el cambio', async () => {
+      const onChange = vi.fn();
+      const editor = await open('', onChange);
+      // Pegado como Markdown: el espacio final no sobrevive, así que no lo hay.
+      paste(editor.dom, { text: 'Antes:' });
+
+      editor.insertImage(SRC, 'Diagrama del agente');
+      editor.flush();
+
+      expect(onChange).toHaveBeenLastCalledWith(`Antes:![Diagrama del agente](${SRC})\n`);
+    });
+
+    it('con alt vacío queda decorativa', async () => {
+      const editor = await open('');
+
+      editor.insertImage(SRC, '');
+
+      expect(editor.getMarkdown()).toBe(`![](${SRC})\n`);
+    });
+
+    it('escapa el alt: no puede cerrar la imagen ni abrir un link', async () => {
+      const editor = await open('');
+
+      editor.insertImage(SRC, 'a] [x](javascript:alert(1)');
+      const saved = editor.getMarkdown();
+
+      const published = document.createElement('div');
+      published.innerHTML = renderMarkdown(saved);
+      const image = published.querySelector('img');
+      expect(image?.getAttribute('src')).toBe(SRC);
+      expect(image?.getAttribute('alt')).toBe('a] [x](javascript:alert(1)');
+      expect(published.querySelector('a')).toBeNull();
     });
   });
 });

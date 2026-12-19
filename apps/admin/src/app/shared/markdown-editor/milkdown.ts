@@ -18,6 +18,7 @@ import {
   emphasisSchema,
   headingSchema,
   inlineCodeSchema,
+  insertImageCommand,
   liftListItemCommand,
   linkSchema,
   orderedListSchema,
@@ -48,8 +49,9 @@ import { NO_FORMAT, sameFormat, type FormatAction, type FormatState } from './ed
  * aunque estuvieran desactivadas (ADR-018, punto 6). Quedan fuera:
  * - Latex: KaTeX y las fórmulas están fuera de la allowlist de
  *   `packages/markdown`.
- * - ImageBlock: sin backend de subida, insertaría URLs `blob:` que `isSafeUrl`
- *   descarta. Las imágenes se siguen escribiendo como `![alt](https://…)`.
+ * - ImageBlock: crea un nodo propio con pie de foto y proporción que no es
+ *   `![alt](url)` (ADR-040, alternativa B). Las imágenes se suben con la API
+ *   y se insertan como la imagen en línea de commonmark (`insertImage`).
  * - AI: manda el contenido a un proveedor externo.
  * - TopBar: la barra fija es la de MarkdownEditor (BLOG-108), que usa
  *   `format` y `onFormatChange`. La de Crepe solo responde a `pointerdown`
@@ -72,6 +74,12 @@ export interface MilkdownOptions {
    * al crearse. Lo usa la barra de herramientas para marcar sus botones.
    */
   readonly onFormatChange?: (format: FormatState) => void;
+  /**
+   * Se llama con los archivos de imagen que se pegan o se sueltan en el
+   * editor. El editor no inserta nada: quien lo usa los sube y después llama
+   * a `insertImage` (ADR-040, punto 8).
+   */
+  readonly onImageFiles?: (files: File[]) => void;
 }
 
 export interface MilkdownHandle {
@@ -91,6 +99,11 @@ export interface MilkdownHandle {
    * están aplicadas se quitan (salvo el link, que abre su edición).
    */
   format(action: FormatAction): void;
+  /**
+   * Inserta `![alt](src)` donde está el cursor (reemplaza la selección, si la
+   * hay) y devuelve el foco al editor.
+   */
+  insertImage(src: string, alt: string): void;
   destroy(): Promise<void>;
 }
 
@@ -124,7 +137,7 @@ const BLOCK_EDIT_CONFIG = {
   },
 };
 
-export async function createMilkdown({ root, markdown, readonly, onChange, onFormatChange }: MilkdownOptions): Promise<MilkdownHandle> {
+export async function createMilkdown({ root, markdown, readonly, onChange, onFormatChange, onImageFiles }: MilkdownOptions): Promise<MilkdownHandle> {
   // Último Markdown avisado o aplicado desde fuera. Solo se avisa lo que
   // difiere: así no se avisa un valor externo (marcaría el formulario como
   // modificado al cargar), ni dos veces el mismo cambio (el debounce y
@@ -158,9 +171,20 @@ export async function createMilkdown({ root, markdown, readonly, onChange, onFor
 
   crepe.editor
     .config((ctx) => {
-      // CrepeBuilder convierte en <img src="blob:…"> las imágenes que se pegan
-      // o se arrastran. Sin subida no hay URL que guardar: se ignoran.
-      ctx.update(uploadConfig.key, (previous) => ({ ...previous, uploader: () => Promise.resolve([]) }));
+      // El plugin de subida de Milkdown ve los archivos que se pegan o se
+      // sueltan. Por defecto los insertaría como <img src="blob:…">, una URL
+      // que no se puede guardar: aquí no inserta nada y pasa las imágenes a
+      // quien usa el editor, que las sube y pide el texto alternativo.
+      ctx.update(uploadConfig.key, (previous) => ({
+        ...previous,
+        uploader: (files: FileList) => {
+          const images = [...files].filter((file) => file.type.startsWith('image/'));
+          if (images.length > 0) {
+            onImageFiles?.(images);
+          }
+          return Promise.resolve([]);
+        },
+      }));
     });
   // Avisa el formato cuando cambia: el plugin ve cada transacción, también
   // las que solo mueven el cursor.
@@ -200,6 +224,12 @@ export async function createMilkdown({ root, markdown, readonly, onChange, onFor
     },
     format(action) {
       crepe.editor.action((ctx) => applyFormat(ctx, action));
+    },
+    insertImage(src, alt) {
+      crepe.editor.action((ctx) => {
+        ctx.get(commandsCtx).call(insertImageCommand.key, { src, alt });
+        ctx.get(editorViewCtx).focus();
+      });
     },
     destroy: async () => {
       await crepe.destroy();
