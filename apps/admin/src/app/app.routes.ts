@@ -46,6 +46,13 @@ export const routes: Routes = [
         loadComponent: () => import('./features/settings/settings.page').then((m) => m.SettingsPage),
       },
       {
+        // Diagrama de arquitectura (BLOG-233): sus datos se generan en el build
+        // desde docs/architecture.architecture.json.
+        path: 'arquitectura',
+        title: 'Arquitectura · Admin',
+        loadComponent: () => import('./features/architecture/architecture.page').then((m) => m.ArchitecturePage),
+      },
+      {
         path: 'profile',
         title: 'Perfil · Admin',
         loadComponent: () => import('./features/profile/profile.page').then((m) => m.ProfilePage),
