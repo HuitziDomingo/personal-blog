@@ -1,7 +1,7 @@
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { toast } from '@spartan-ng/brain/sonner';
-import { fireEvent, render, screen, waitFor } from '@testing-library/angular';
+import { render, screen, waitFor } from '@testing-library/angular';
 
 import { AppToaster } from './app-toaster';
 import { Notifier, SonnerNotifier, TOAST_DURATION_MS } from './notifier';
@@ -48,9 +48,12 @@ describe('AppToaster y Notifier (BLOG-229)', () => {
     expect(document.activeElement).toBe(save);
     expect(region.querySelector('[data-sonner-toast]')?.classList).toContain('admin-toast');
 
-    await fireEvent.click(screen.getByRole('button', { name: 'Cerrar' }));
+    // Clic nativo: fireEvent de Testing Library espera a whenStable, y eso
+    // depende de los timers de Sonner (en CI se pasó de 5 s). Basta con ver
+    // que Sonner marca el aviso como quitado; desmontarlo es su animación.
+    screen.getByRole('button', { name: 'Cerrar' }).click();
     fixture.detectChanges();
-    await waitFor(() => expect(region.textContent).not.toContain('Cambios guardados.'));
+    await waitFor(() => expect(region.querySelector('[data-sonner-toast]')?.getAttribute('data-removed')).toBe('true'));
   });
 
   it('los errores salen con su tipo', async () => {
