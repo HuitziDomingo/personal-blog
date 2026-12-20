@@ -27,6 +27,6 @@ El fondo de los íconos opacos (apple-icon y maskable) es `#f0e7db`, el crema de
 | `apps/web/app/apple-icon.png` | 180 × 180 px | Opaco sobre `#f0e7db`, escudo al 80 %. |
 | `apps/web/public/icons/icon-192.png` e `icon-512.png` | 192 y 512 px | Manifiesto (`purpose: any`), fondo transparente. |
 | `apps/web/public/icons/icon-maskable-512.png` | 512 px | Manifiesto (`purpose: maskable`), opaco sobre `#f0e7db`, escudo al 66 % para quedar dentro de la zona segura. |
-| Imagen Open Graph (`/og.png`, `/en/og.png`) | 120 px dentro de 1200 × 630 | Sobre el fondo oscuro de la web. |
+| Imágenes para redes (`/og.png`, `/en/og.png`, `/blog/<slug>/og.png`) | 72 px dentro de 1200 × 630 | Sobre el fondo oscuro de la web, con el castillo de la isla a la derecha (BLOG-232). |
 
 Los rasterizados los genera `node scripts/build-icons.mjs` desde la raíz, con el Chromium de Playwright del paquete `e2e`.
