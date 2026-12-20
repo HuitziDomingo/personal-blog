@@ -5,6 +5,7 @@ import type { SiteContent } from '@/lib/content/types';
 import { profile, socialLinks } from '@/lib/site';
 
 import { SocialIcon } from './brand-icons';
+import { CastleMark } from './castle-mark';
 import { ExternalLink } from './external-link';
 import { RssIcon } from './icons';
 
@@ -29,10 +30,12 @@ export function SiteFooter({ ui }: { ui: SiteContent['ui']['footer'] }) {
               {ui.rss}
             </NextLink>
           </Link>
-          <Flex justify="space-between" wrap="wrap" gap="2">
+          <Flex justify="space-between" align="end" wrap="wrap" gap="2">
             <Text color="fg.muted" fontSize="sm">
               © {new Date().getFullYear()} {profile.name}
             </Text>
+            {/* La firma del sitio: el castillo de la isla (BLOG-230). */}
+            <CastleMark height={40} />
           </Flex>
         </Stack>
       </Container>
