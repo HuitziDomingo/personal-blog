@@ -12,6 +12,7 @@ import {
   MetadataSuggestion,
   WritingAssistant,
 } from '../../core/assistant/writing-assistant';
+import { FakeNotifier, provideFakeNotifier } from '../../core/feedback/notifier';
 import { AssistantPanel } from './assistant-panel';
 
 /** Doble del puerto: cada petición responde cuando el test decide. */
@@ -74,8 +75,14 @@ class Host {
   metadata: MetadataSuggestion | null = null;
 }
 
+// El último aviso de la prueba en curso (BLOG-229).
+let notifier = new FakeNotifier();
+
 async function renderPanel(assistant = new ControlledAssistant()) {
-  const result = await render(Host, { providers: [provideRouter([]), { provide: WritingAssistant, useValue: assistant }] });
+  notifier = new FakeNotifier();
+  const result = await render(Host, {
+    providers: [provideRouter([]), { provide: WritingAssistant, useValue: assistant }, provideFakeNotifier(notifier)],
+  });
 
   return { ...result, assistant, host: result.fixture.componentInstance };
 }
@@ -116,7 +123,8 @@ describe('AssistantPanel', () => {
 
     await fireEvent.click(screen.getByRole('button', { name: 'Aplicar' }));
     expect(host.content()).toBe('## Mejor');
-    expect(status().textContent?.trim()).toBe('Redacción aplicada.');
+    expect(notifier.messages('success')).toEqual(['Redacción aplicada.']);
+    expect(status().textContent?.trim()).toBe('');
     await waitFor(() => expect(document.activeElement).toBe(improve));
   });
 
@@ -235,7 +243,8 @@ describe('AssistantPanel', () => {
 
       await fireEvent.click(screen.getByRole('button', { name: 'Aplicar' }));
       expect(host.content()).toBe('Texto nuevo.');
-      expect(status().textContent?.trim()).toBe('Redacción aplicada.');
+      expect(notifier.messages('success')).toEqual(['Redacción aplicada.']);
+    expect(status().textContent?.trim()).toBe('');
     });
   });
 
@@ -272,6 +281,7 @@ describe('AssistantPanel', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Aplicar' }));
 
     expect(host.metadata).toEqual(metadata);
+    expect(notifier.messages('success')).toEqual(['Título, extracto y tags aplicados.']);
   });
 
   describe('idea de portada', () => {
@@ -293,7 +303,7 @@ describe('AssistantPanel', () => {
       await fireEvent.click(screen.getByRole('button', { name: 'Copiar' }));
 
       expect(writeText).toHaveBeenCalledWith('Robots\n\nAlt: Alt');
-      await waitFor(() => expect(status().textContent?.trim()).toBe('Idea copiada al portapapeles.'));
+      await waitFor(() => expect(notifier.messages('success')).toEqual(['Idea copiada al portapapeles.']));
       expect(screen.queryByRole('article')).toBeNull();
     });
 
@@ -306,7 +316,7 @@ describe('AssistantPanel', () => {
 
       await fireEvent.click(screen.getByRole('button', { name: 'Copiar' }));
 
-      await waitFor(() => expect(status().textContent).toContain('No se pudo copiar'));
+      await waitFor(() => expect(notifier.messages('error')).toEqual(['No se pudo copiar: selecciona el texto y cópialo a mano.']));
       expect(screen.getByText('Robots')).toBeTruthy();
     });
   });

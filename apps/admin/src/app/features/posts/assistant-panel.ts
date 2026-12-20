@@ -28,6 +28,7 @@ import {
   MetadataSuggestion,
   WritingAssistant,
 } from '../../core/assistant/writing-assistant';
+import { Notifier } from '../../core/feedback/notifier';
 import { diffText, TextDiff } from './text-diff';
 import { TextDiffView } from './text-diff-view';
 
@@ -261,6 +262,7 @@ const ACTION_LABELS: Record<AssistantAction, string> = {
 })
 export class AssistantPanel {
   private readonly assistant = inject(WritingAssistant);
+  private readonly notifier = inject(Notifier);
   private readonly destroyRef = inject(DestroyRef);
   private readonly injector = inject(Injector);
 
@@ -390,20 +392,20 @@ export class AssistantPanel {
         this.undoContent.set(this.content());
         this.appliedContent.set(suggestion.content);
         this.applyContent.emit(suggestion.content);
-        this.finish(suggestion.action, 'Redacción aplicada.');
+        this.finish(suggestion.action, 'Redacción aplicada.', 'toast');
         return;
       case 'metadata':
         this.applyMetadata.emit(suggestion.metadata);
-        this.finish(suggestion.action, 'Título, extracto y tags aplicados.');
+        this.finish(suggestion.action, 'Título, extracto y tags aplicados.', 'toast');
         return;
       case 'cover':
         try {
           await navigator.clipboard.writeText(`${suggestion.cover.description}\n\nAlt: ${suggestion.cover.altText}`);
-          this.finish(suggestion.action, 'Idea copiada al portapapeles.');
+          this.finish(suggestion.action, 'Idea copiada al portapapeles.', 'toast');
         } catch {
           // Sin portapapeles (contexto no seguro o permiso denegado), la idea
           // sigue en pantalla y se puede seleccionar.
-          this.announcement.set('No se pudo copiar: selecciona el texto y cópialo a mano.');
+          this.notifier.error('No se pudo copiar: selecciona el texto y cópialo a mano.');
         }
         return;
       case 'context':
@@ -430,9 +432,18 @@ export class AssistantPanel {
   }
 
   /** Cierra la sugerencia y devuelve el foco al botón de su acción. */
-  private finish(action: AssistantAction, message: string): void {
+  /**
+   * Con 'toast', el resultado lo avisa el toast (BLOG-229), que ya es una
+   * región viva: la del panel queda vacía para no anunciarlo dos veces.
+   */
+  private finish(action: AssistantAction, message: string, via: 'panel' | 'toast' = 'panel'): void {
     this.state.set({ kind: 'idle' });
-    this.announcement.set(message);
+    if (via === 'toast') {
+      this.announcement.set('');
+      this.notifier.success(message);
+    } else {
+      this.announcement.set(message);
+    }
     this.focusAction(action);
   }
 

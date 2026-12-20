@@ -248,6 +248,16 @@ async function checkEditor(page) {
     await typeText(page, '```js ');
     codeBlock = await waitUntil(page, `!!${EDITOR}.querySelector('.cm-editor')`, 3000);
   }
+  // Un aviso (BLOG-229): guardar sin título no llama a la API y avisa del
+  // error. Sonner pinta sus estilos y su posición en línea.
+  let toast = false;
+  if (loaded) {
+    await evaluate(
+      page,
+      "[...document.querySelectorAll('button')].find((b) => b.textContent.includes('Guardar borrador'))?.click()",
+    );
+    toast = await waitUntil(page, "!!document.querySelector('[data-sonner-toast]')?.textContent.includes('Revisa los campos')", 3000);
+  }
   // Deja que terminen los efectos diferidos (estilos de CodeMirror, menús).
   await sleep(500);
   const violations = (await evaluate(page, 'window.__violations ?? []')) ?? [];
@@ -258,6 +268,7 @@ async function checkEditor(page) {
     heading,
     slashMenu,
     codeBlock,
+    toast,
     enforced: violations.filter((v) => v.includes(' enforce')),
     reported: violations.filter((v) => v.includes(' report')),
   };
@@ -361,7 +372,8 @@ async function run() {
       ['el tema del editor carga desde su hoja aparte', editor.theme],
       ['escribir «# Hola» da un título en el editor y en la vista previa', editor.heading],
       ['se abren el menú «/» y un bloque de código con CodeMirror', editor.slashMenu && editor.codeBlock],
-      ['el editor no viola la CSP aplicada', editor.loaded && editor.enforced.length === 0],
+      ['un aviso (toast) se pinta al guardar sin título', editor.toast],
+      ['el editor y el aviso no violan la CSP aplicada', editor.loaded && editor.enforced.length === 0],
     ];
     for (const [name, ok] of checks) {
       console.log(`${ok ? 'ok  ' : 'FALLA'} ${name}`);

@@ -12,6 +12,7 @@ import {
 import { HlmButtonImports } from '@spartan-ng/helm/button';
 
 import { AgentDiscarded, AgentSuggestion } from '../../../core/api/api-types';
+import { Notifier } from '../../../core/feedback/notifier';
 import { diffText, TextDiff } from '../text-diff';
 import { TextDiffView } from '../text-diff-view';
 import { AgentTone, agentMessage } from './agent-display';
@@ -183,6 +184,7 @@ const EMPTY_FIELDS: AgentFields = { title: '', excerpt: '', content: '' };
 })
 export class AgentSuggestions {
   private readonly injector = inject(Injector);
+  private readonly notifier = inject(Notifier);
 
   /** La ejecución: las decisiones se recuerdan por ejecución mientras el panel esté abierto. */
   readonly runId = input('');
@@ -253,7 +255,9 @@ export class AgentSuggestions {
 
     if (suggestion.kind === 'cover_idea') {
       this.decide(view.key, { status: 'applied', message: 'Abierta en el panel de portadas: genera la imagen desde ahí si te convence.' });
-      this.announcement.set('Idea de portada llevada al panel de portadas.');
+      // El toast (BLOG-229) ya es una región viva: la del panel no lo repite.
+      this.announcement.set('');
+      this.notifier.success('Idea de portada llevada al panel de portadas.');
       // El foco lo toma el panel de portadas.
       this.coverIdea.emit({ subject: suggestion.subject ?? '', alt: suggestion.alt ?? '' });
       return;
@@ -278,7 +282,8 @@ export class AgentSuggestions {
       message: `Aplicada en ${where}. Todavía no se guardó: guarda el post para conservarla.`,
       diff: diffText(plan.before, plan.after),
     });
-    this.announcement.set(`Sugerencia aplicada en ${where}, sin guardar.`);
+    this.announcement.set('');
+    this.notifier.success(`Sugerencia aplicada en ${where}, sin guardar.`);
     this.focus(index);
   }
 

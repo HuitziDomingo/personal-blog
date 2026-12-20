@@ -26,6 +26,7 @@ import { catchError, finalize, map, Observable, of, Subscription } from 'rxjs';
 
 import { Cover, CoverPreview } from '../../core/api/api-types';
 import { PostsApi } from '../../core/api/posts-api';
+import { Notifier } from '../../core/feedback/notifier';
 import { ApiError } from '../../core/http/api-error';
 import { AgentCoverIdea } from './agent/agent-apply';
 
@@ -145,7 +146,11 @@ function notBlank(control: AbstractControl<string>): ValidationErrors | null {
       }
 
       @if (error(); as message) {
-        <div role="alert" class="border-destructive/40 bg-destructive/5 flex flex-wrap items-center gap-3 rounded-lg border p-3">
+        <div
+          [attr.role]="errorAnnounced() ? 'alert' : null"
+          class="border-destructive/40 bg-destructive/5 flex flex-wrap items-center gap-3 rounded-lg border p-3"
+          data-testid="cover-error"
+        >
           <ng-icon name="lucideCircleAlert" class="text-destructive" aria-hidden="true" />
           <p class="min-w-0 flex-1 text-sm">{{ message }}</p>
         </div>
@@ -207,6 +212,7 @@ function notBlank(control: AbstractControl<string>): ValidationErrors | null {
 })
 export class CoverPanel {
   private readonly api = inject(PostsApi);
+  private readonly notifier = inject(Notifier);
   private readonly destroyRef = inject(DestroyRef);
   private readonly injector = inject(Injector);
 
@@ -240,6 +246,8 @@ export class CoverPanel {
   protected readonly preview = signal<CoverPreview | null>(null);
   protected readonly busy = signal<Busy>(null);
   protected readonly error = signal<string | null>(null);
+  /** Si el recuadro de error lleva role=alert: no cuando el error ya salió en un aviso. */
+  protected readonly errorAnnounced = signal(true);
   protected readonly announcement = signal('');
   protected readonly confirmingRemove = signal(false);
   protected readonly showFullImage = signal(false);
@@ -363,7 +371,9 @@ export class CoverPanel {
     this.run('accepting', this.api.acceptCover(postId, acceptance), 'Guardando portada…', (post) => {
       this.preview.set(null);
       this.coverChange.emit(post.cover ?? null);
-      this.announcement.set('Portada guardada y asignada al post.');
+      // El toast (BLOG-229) lo anuncia: la región del panel no lo repite.
+      this.announcement.set('');
+      this.notifier.success('Portada guardada y asignada al post.');
       this.focusGenerate();
     });
   }
@@ -409,7 +419,16 @@ export class CoverPanel {
         },
         error: (error: unknown) => {
           this.announcement.set('');
-          this.error.set(error instanceof ApiError ? error.message : ApiError.from(error, 'cover').message);
+          const message = error instanceof ApiError ? error.message : ApiError.from(error, 'cover').message;
+          this.error.set(message);
+          // Aceptar es una de las acciones con aviso (BLOG-229). El recuadro
+          // sigue escrito pero sin role=alert para no anunciarlo dos veces.
+          if (kind === 'accepting') {
+            this.errorAnnounced.set(false);
+            this.notifier.error(message);
+          } else {
+            this.errorAnnounced.set(true);
+          }
         },
       });
   }

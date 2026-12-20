@@ -37,9 +37,11 @@ import { HlmAlertDialogImports } from '@spartan-ng/helm/alert-dialog';
 import { buttonVariants, HlmButtonImports } from '@spartan-ng/helm/button';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmInputImports } from '@spartan-ng/helm/input';
+import { finalize } from 'rxjs';
 
 import type { InlineImage } from '../../core/api/api-types';
 import { ImagesApi } from '../../core/api/images-api';
+import { Notifier, ToastId } from '../../core/feedback/notifier';
 import { ApiError } from '../../core/http/api-error';
 import { NO_FORMAT, type FormatAction, type FormatState } from './editor-format';
 import { INLINE_IMAGE_ACCEPT, INLINE_IMAGE_ALT_MAX_LENGTH, inlineImageFileProblem } from './inline-image-file';
@@ -62,7 +64,6 @@ type ToolbarAction = FormatAction | 'image';
 type ImageUpload =
   | { readonly kind: 'idle' }
   | { readonly kind: 'uploading' }
-  | { readonly kind: 'error'; readonly message: string }
   /** Subida: espera el texto alternativo para insertarse. */
   | { readonly kind: 'alt'; readonly image: InlineImage };
 
@@ -229,14 +230,6 @@ const TOOLBAR_GROUPS: readonly (readonly ToolbarButton[])[] = [
             [accept]="imageAccept"
             (change)="onImageInput(imageInput)"
           />
-          @switch (imageUpload().kind) {
-            @case ('uploading') {
-              <p class="text-muted-foreground border-b px-3 py-2 text-sm">Subiendo la imagen…</p>
-            }
-            @case ('error') {
-              <p class="text-destructive border-b px-3 py-2 text-sm" role="alert">{{ imageError() }}</p>
-            }
-          }
           <div #root></div>
           @switch (state()) {
             @case ('loading') {
@@ -334,14 +327,11 @@ export class MarkdownEditor {
   protected readonly toolbarDisabled = computed(() => this.state() !== 'ready' || this.disabled());
 
   private readonly images = inject(ImagesApi);
+  private readonly notifier = inject(Notifier);
   protected readonly imageAccept = INLINE_IMAGE_ACCEPT;
   protected readonly altMaxLength = INLINE_IMAGE_ALT_MAX_LENGTH;
   protected readonly imageUpload = signal<ImageUpload>({ kind: 'idle' });
   protected readonly imageDisabled = computed(() => this.toolbarDisabled() || this.imageUpload().kind === 'uploading');
-  protected readonly imageError = computed(() => {
-    const upload = this.imageUpload();
-    return upload.kind === 'error' ? upload.message : '';
-  });
   /** La imagen ya subida que espera su texto alternativo. */
   protected readonly altImage = computed(() => {
     const upload = this.imageUpload();
@@ -457,18 +447,29 @@ export class MarkdownEditor {
     if (!file || this.imageUpload().kind === 'uploading' || this.altImage()) {
       return;
     }
+    // El progreso y los errores van en avisos (BLOG-229), no sobre la barra:
+    // en un post largo, ese texto quedaba fuera de la pantalla y la subida
+    // fallida parecía no hacer nada.
     const problem = inlineImageFileProblem(file);
     if (problem) {
-      this.imageUpload.set({ kind: 'error', message: problem });
+      this.notifier.error(problem);
       return;
     }
 
     this.imageUpload.set({ kind: 'uploading' });
+    const uploading: ToastId = this.notifier.loading('Subiendo la imagen…');
     this.images
       .upload(file)
-      .pipe(takeUntilDestroyed(this.destroyRef))
+      // finalize también corre si el editor se destruye a media subida: el
+      // aviso de carga no tiene cierre automático.
+      .pipe(
+        finalize(() => this.notifier.dismiss(uploading)),
+        takeUntilDestroyed(this.destroyRef),
+      )
       .subscribe({
         next: (image) => {
+          // El diálogo del texto alternativo toma el relevo; el aviso de
+          // éxito llega al insertar.
           this.alt.set('');
           this.decorative.set(false);
           this.altSubmitted.set(false);
@@ -476,7 +477,8 @@ export class MarkdownEditor {
         },
         error: (error: unknown) => {
           const message = error instanceof ApiError ? error.message : 'No se pudo subir la imagen. Inténtalo de nuevo.';
-          this.imageUpload.set({ kind: 'error', message });
+          this.imageUpload.set({ kind: 'idle' });
+          this.notifier.error(message);
         },
       });
   }
@@ -494,6 +496,7 @@ export class MarkdownEditor {
     const alt = this.decorative() ? '' : this.alt().trim();
     this.imageUpload.set({ kind: 'idle' });
     this.editor()?.insertImage(image.url, alt);
+    this.notifier.success('Imagen subida e insertada.');
   }
 
   /** Cancelar no inserta nada; la imagen ya subida queda en el almacén (ADR-040, punto 9). */
