@@ -1,6 +1,6 @@
 import { expect, Locator, Page, test } from '@playwright/test';
 
-import { openAdmin, Post, run } from './support';
+import { openAdmin, Post, run, toast } from './support';
 
 // La sesión de admin compartida (admin-session.setup.ts): sin login propio.
 test.use({ storageState: run.adminSession });
@@ -91,9 +91,7 @@ test('el panel del agente lanza, muestra la traza y aplica o descarta cada suger
     await style.getByRole('button', { name: 'Aplicar' }).click();
     await expect(style).toHaveAttribute('data-status', 'applied');
     // El resultado lo anuncia un toast (BLOG-229), no la región del panel.
-    await expect(
-      page.locator('section[aria-live="polite"] [data-sonner-toast]', { hasText: 'Sugerencia aplicada en el contenido, sin guardar.' }),
-    ).toBeVisible();
+    await expect(toast(page, 'Sugerencia aplicada en el contenido, sin guardar.')).toBeVisible();
     await expect(content(page)).toContainText(`Un agente usa ${tag} para leer posts, con un ejemplo concreto.`);
 
     const link = suggestion('internal_link');
