@@ -12,7 +12,7 @@ export function AuthorCard() {
     <Flex as="aside" aria-label="Autor" gap="4" align="center" borderWidth="1px" borderRadius="xl" p="4" bg="brand.surface">
       <BlurImage
         src={yo}
-        alt=""
+        alt={es.ui.home.photoAlt}
         width={56}
         height={56}
         style={{ borderRadius: '9999px' }}
