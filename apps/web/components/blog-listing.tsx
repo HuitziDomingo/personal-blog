@@ -1,10 +1,12 @@
-import { Box, Grid, Heading, LinkBox, LinkOverlay, Stack, Text } from '@chakra-ui/react';
+import { Box, Flex, Grid, Heading, LinkBox, LinkOverlay, Stack, Text } from '@chakra-ui/react';
 
 import youtube from '@/assets/img/works/youtube.webp';
 import type { PostSummary } from '@/lib/api';
+import { es } from '@/lib/content/es';
 import { featuredVideo, blogDescription } from '@/lib/site';
 
 import { BlurImage } from './blur-image';
+import { CastleMark } from './castle-mark';
 import { ExternalLinkIcon } from './icons';
 import { Pagination } from './pagination';
 import { PostCard } from './post-card';
@@ -41,7 +43,10 @@ export function BlogListing({ posts, current, total }: { posts: readonly PostSum
       </Stack>
 
       {posts.length === 0 ? (
-        <Text color="fg.muted">Todavía no hay posts publicados.</Text>
+        <Flex align="center" gap="4">
+          <CastleMark height={64} />
+          <Text color="fg.muted">{es.ui.home.noPosts}</Text>
+        </Flex>
       ) : (
         <Grid as="ul" listStyleType="none" gap="5" templateColumns={{ base: 'minmax(0, 1fr)', md: 'repeat(2, minmax(0, 1fr))' }}>
           {posts.map((post, index) => (

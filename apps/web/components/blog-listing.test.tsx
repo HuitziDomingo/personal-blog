@@ -53,3 +53,16 @@ describe('BlogListing, subtítulo (BLOG-202)', () => {
     expect(out).not.toContain('Portafolio');
   });
 });
+
+describe('BlogListing sin posts (BLOG-230)', () => {
+  it('muestra el texto de lib/content y el castillo decorativo', () => {
+    const out = html([]);
+
+    expect(out).toContain('Todavía no hay posts publicados.');
+    expect(out).toMatch(/<img alt="" aria-hidden="true"[^>]*castillo/);
+  });
+
+  it('con posts no muestra el castillo', () => {
+    expect(html([post(1)])).not.toContain('castillo');
+  });
+});

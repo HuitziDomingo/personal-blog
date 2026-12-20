@@ -5,6 +5,7 @@ import NextLink from 'next/link';
 import perfil from '@/assets/img/perfil.webp';
 import { SocialIcon } from '@/components/brand-icons';
 import { BlurImage } from '@/components/blur-image';
+import { CastleMark } from '@/components/castle-mark';
 import { ExternalLink } from '@/components/external-link';
 import { ChevronRightIcon } from '@/components/icons';
 import { IslandHero } from '@/components/island/island-hero';
@@ -107,7 +108,10 @@ export function HomeView({ content, latest }: { content: SiteContent; latest: re
       <Box as="section" aria-labelledby="ultimos-posts">
         <SectionHeading id="ultimos-posts">{ui.home.latestPosts}</SectionHeading>
         {latest.length === 0 ? (
-          <Text color="fg.muted">{ui.home.noPosts}</Text>
+          <Flex align="center" gap="4">
+            <CastleMark height={64} />
+            <Text color="fg.muted">{ui.home.noPosts}</Text>
+          </Flex>
         ) : (
           // Los posts están en español, aunque la portada sea en inglés.
           <Stack gap="4" lang="es">
