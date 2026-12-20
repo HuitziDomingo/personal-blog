@@ -68,7 +68,7 @@ No inventes comandos. Cuando exista uno real, sustituye su TODO.
 - Si un PR agrega o cambia un comando, actualiza `docs/development.md` en el mismo PR.
 - Si un PR cambia algo que README.md describe (estructura, estado, cómo empezar), actualízalo en el mismo PR.
 - Si un PR cambia la arquitectura (un componente, un adaptador o una dependencia entre partes), actualiza `docs/architecture.architecture.json` y corre `make docs-architecture` en el mismo PR.
-- Merge solo con CI verde; el check obligatorio es `ci`. El merge lo hace León, no Claude.
+- Merge solo con `ci` en verde sobre el último commit del PR (el head). Los PR [BAJO] los mergea Claude; los demás, León.
 - Los PR [ALTO] nunca se mergean sin el OK explícito de León para ese PR. «Avísame cuando esté en verde» o pedir un rebase no es ese OK: deja el PR en verde, avisa y detente. Si dudas, pregunta. León mergea:
 
   ```sh
