@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { login, Post, publicPost, publicSlugs, run } from './support';
+import { login, Post, publicPost, publicSlugs, run, toast } from './support';
 
 // Lo que guarda el editor (Milkdown) para lo que se teclea abajo: Markdown con
 // salto de línea final (ADR-018).
@@ -13,8 +13,6 @@ const SECOND = '# Hola\n\nSegunda versión, **editada**.\n';
 test('login, borrador, edición, publicación, API pública y archivo', async ({ page, request }) => {
   const slug = `e2e-${Date.now()}`;
   const title = `Post de prueba ${slug}`;
-  // Los avisos de guardado son toasts (BLOG-229), dentro de la región viva de Sonner.
-  const toast = (text: string) => page.locator('section[aria-live="polite"] [data-sonner-toast]', { hasText: text }).last();
 
   await test.step('inicia sesión', async () => {
     await login(page);
@@ -35,7 +33,7 @@ test('login, borrador, edición, publicación, API pública y archivo', async ({
     await page.getByRole('button', { name: 'Guardar borrador' }).click();
 
     expect(((await (await created).json()) as Post).content).toBe(FIRST);
-    await expect(toast('Borrador guardado.')).toBeVisible();
+    await expect(toast(page, 'Borrador guardado.')).toBeVisible();
     await expect(page).toHaveURL(/\/posts\/(?!new)[^/]+$/);
   });
 
@@ -62,7 +60,7 @@ test('login, borrador, edición, publicación, API pública y archivo', async ({
 
     expect(draft.status).toBe('draft');
     expect(draft.content).toBe(SECOND);
-    await expect(toast('Borrador guardado.')).toBeVisible();
+    await expect(toast(page, 'Borrador guardado.')).toBeVisible();
   });
 
   await test.step('el contenido vuelve de la API sin pérdidas', async () => {
@@ -81,13 +79,13 @@ test('login, borrador, edición, publicación, API pública y archivo', async ({
     const saved = page.waitForResponse((response) => response.request().method() === 'PUT' && response.ok());
     await page.getByRole('button', { name: 'Guardar borrador' }).click();
     expect(((await saved).request().postDataJSON() as Post).content).toBe(SECOND);
-    await expect(toast('Borrador guardado.')).toBeVisible();
+    await expect(toast(page, 'Borrador guardado.')).toBeVisible();
   });
 
   await test.step('publica', async () => {
     await page.getByRole('button', { name: 'Publicar' }).click();
 
-    await expect(toast('Post publicado.')).toBeVisible();
+    await expect(toast(page, 'Post publicado.')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Guardar cambios' })).toBeVisible();
   });
 
