@@ -90,7 +90,10 @@ test('el panel del agente lanza, muestra la traza y aplica o descarta cada suger
     await expect(style.getByTestId('agent-suggestion-diff')).toBeVisible();
     await style.getByRole('button', { name: 'Aplicar' }).click();
     await expect(style).toHaveAttribute('data-status', 'applied');
-    await expect(page.getByTestId('agent-suggestions-announcement')).toHaveText('Sugerencia aplicada en el contenido, sin guardar.');
+    // El resultado lo anuncia un toast (BLOG-229), no la región del panel.
+    await expect(
+      page.locator('section[aria-live="polite"] [data-sonner-toast]', { hasText: 'Sugerencia aplicada en el contenido, sin guardar.' }),
+    ).toBeVisible();
     await expect(content(page)).toContainText(`Un agente usa ${tag} para leer posts, con un ejemplo concreto.`);
 
     const link = suggestion('internal_link');

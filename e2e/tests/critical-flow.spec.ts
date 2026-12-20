@@ -13,7 +13,8 @@ const SECOND = '# Hola\n\nSegunda versión, **editada**.\n';
 test('login, borrador, edición, publicación, API pública y archivo', async ({ page, request }) => {
   const slug = `e2e-${Date.now()}`;
   const title = `Post de prueba ${slug}`;
-  const status = page.getByRole('status');
+  // Los avisos de guardado son toasts (BLOG-229), dentro de la región viva de Sonner.
+  const toast = (text: string) => page.locator('section[aria-live="polite"] [data-sonner-toast]', { hasText: text }).last();
 
   await test.step('inicia sesión', async () => {
     await login(page);
@@ -34,7 +35,7 @@ test('login, borrador, edición, publicación, API pública y archivo', async ({
     await page.getByRole('button', { name: 'Guardar borrador' }).click();
 
     expect(((await (await created).json()) as Post).content).toBe(FIRST);
-    await expect(status).toHaveText('Borrador guardado.');
+    await expect(toast('Borrador guardado.')).toBeVisible();
     await expect(page).toHaveURL(/\/posts\/(?!new)[^/]+$/);
   });
 
@@ -53,7 +54,7 @@ test('login, borrador, edición, publicación, API pública y archivo', async ({
     await expect(content.locator('strong')).toHaveText('editada');
     // La vista previa refleja el cambio.
     await expect(page.getByRole('region', { name: 'Vista previa' }).locator('strong')).toHaveText('editada');
-    // El aviso «Borrador guardado.» ya está en pantalla desde el primer
+    // El aviso «Borrador guardado.» puede seguir en pantalla desde el primer
     // guardado: se espera la respuesta del PUT, no solo el texto.
     const saved = page.waitForResponse((response) => response.request().method() === 'PUT' && response.ok());
     await page.getByRole('button', { name: 'Guardar borrador' }).click();
@@ -61,7 +62,7 @@ test('login, borrador, edición, publicación, API pública y archivo', async ({
 
     expect(draft.status).toBe('draft');
     expect(draft.content).toBe(SECOND);
-    await expect(status).toHaveText('Borrador guardado.');
+    await expect(toast('Borrador guardado.')).toBeVisible();
   });
 
   await test.step('el contenido vuelve de la API sin pérdidas', async () => {
@@ -80,13 +81,13 @@ test('login, borrador, edición, publicación, API pública y archivo', async ({
     const saved = page.waitForResponse((response) => response.request().method() === 'PUT' && response.ok());
     await page.getByRole('button', { name: 'Guardar borrador' }).click();
     expect(((await saved).request().postDataJSON() as Post).content).toBe(SECOND);
-    await expect(status).toHaveText('Borrador guardado.');
+    await expect(toast('Borrador guardado.')).toBeVisible();
   });
 
   await test.step('publica', async () => {
     await page.getByRole('button', { name: 'Publicar' }).click();
 
-    await expect(status).toHaveText('Post publicado.');
+    await expect(toast('Post publicado.')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Guardar cambios' })).toBeVisible();
   });
 

@@ -2,6 +2,7 @@ import { Component, signal } from '@angular/core';
 import { fireEvent, render, screen, within } from '@testing-library/angular';
 
 import { AgentSuggestion } from '../../../core/api/api-types';
+import { FakeNotifier, provideFakeNotifier } from '../../../core/feedback/notifier';
 import { AgentCoverIdea, AgentEdit, AgentFields } from './agent-apply';
 import { AgentSuggestions } from './agent-suggestions';
 
@@ -40,8 +41,12 @@ class Host {
   }
 }
 
+// Los avisos de la prueba en curso (BLOG-229).
+let notifier = new FakeNotifier();
+
 async function renderSuggestions(setup: (host: Host) => void = () => undefined) {
-  const result = await render(Host);
+  notifier = new FakeNotifier();
+  const result = await render(Host, { providers: [provideFakeNotifier(notifier)] });
   const host = result.fixture.componentInstance;
   setup(host);
   result.fixture.detectChanges();
@@ -91,7 +96,8 @@ describe('AgentSuggestions', () => {
     expect(within(style).queryByRole('button', { name: 'Aplicar' })).toBeNull();
     // El diff de lo aplicado sigue a la vista.
     expect(within(style).getByTestId('agent-suggestion-diff')).toBeTruthy();
-    expect(announcement()).toBe('Sugerencia aplicada en el título, sin guardar.');
+    expect(notifier.messages('success')).toEqual(['Sugerencia aplicada en el título, sin guardar.']);
+    expect(announcement()).toBe('');
     // Las otras siguen pendientes.
     expect(item('internal_link').dataset['status']).toBe('pending');
   });
@@ -141,7 +147,8 @@ describe('AgentSuggestions', () => {
 
     expect(host.edits).toEqual([{ field: 'content', value: '# Notas\n\nHablo de [agentes de IA](/blog/agentes-ia) y de Go.' }]);
     expect(item('internal_link').dataset['status']).toBe('applied');
-    expect(announcement()).toBe('Sugerencia aplicada en el contenido, sin guardar.');
+    expect(notifier.messages('success')).toEqual(['Sugerencia aplicada en el contenido, sin guardar.']);
+    expect(announcement()).toBe('');
   });
 
   it('si el texto del link ya no está, no aplica, no muestra diff y lo explica', async () => {
@@ -163,7 +170,8 @@ describe('AgentSuggestions', () => {
     expect(host.ideas).toEqual([{ subject: 'Robots que se pasan notas', alt: 'Dos robots se pasan una nota.' }]);
     expect(host.edits).toEqual([]);
     expect(within(item('cover_idea')).getByTestId('agent-suggestion-status').textContent?.trim()).toBe('En el panel de portadas');
-    expect(announcement()).toBe('Idea de portada llevada al panel de portadas.');
+    expect(notifier.messages('success')).toEqual(['Idea de portada llevada al panel de portadas.']);
+    expect(announcement()).toBe('');
   });
 
   it('descartar la idea de portada no la lleva al panel', async () => {

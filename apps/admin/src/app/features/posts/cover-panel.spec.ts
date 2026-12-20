@@ -6,6 +6,7 @@ import { Observable, of, Subject, throwError } from 'rxjs';
 import { Cover, CoverAcceptance, CoverPreview, CoverStatus, Post } from '../../core/api/api-types';
 import { PostsApi } from '../../core/api/posts-api';
 import { ApiError } from '../../core/http/api-error';
+import { FakeNotifier, provideFakeNotifier } from '../../core/feedback/notifier';
 import { CoverPanel } from './cover-panel';
 
 const PREVIEW: CoverPreview = {
@@ -86,8 +87,12 @@ class Host {
   readonly changes: (Cover | null)[] = [];
 }
 
+// Los avisos de la prueba en curso (BLOG-229).
+let notifier = new FakeNotifier();
+
 async function renderPanel(api = new FakeCoversApi(), setup: (host: Host) => void = () => undefined) {
-  const result = await render(Host, { providers: [{ provide: PostsApi, useValue: api }] });
+  notifier = new FakeNotifier();
+  const result = await render(Host, { providers: [{ provide: PostsApi, useValue: api }, provideFakeNotifier(notifier)] });
   const host = result.fixture.componentInstance;
   setup(host);
   result.fixture.detectChanges();
@@ -186,7 +191,8 @@ describe('CoverPanel', () => {
     expect(host.changes).toEqual([{ url: 'https://storage.test/covers/p1/new.jpg', alt: 'Dos robots y un tablero.', aiGenerated: true }]);
     expect(screen.queryByTestId('cover-preview')).toBeNull();
     expect(screen.getByAltText('Dos robots y un tablero.')).toBeTruthy();
-    expect(announcement()).toBe('Portada guardada y asignada al post.');
+    expect(notifier.messages('success')).toEqual(['Portada guardada y asignada al post.']);
+    expect(announcement()).toBe('');
     expect(screen.getByRole('button', { name: 'Generar una nueva portada' })).toBeTruthy();
   });
 
@@ -235,7 +241,10 @@ describe('CoverPanel', () => {
 
     await fireEvent.click(screen.getByRole('button', { name: 'Aceptar portada' }));
 
-    expect(screen.getByRole('alert').textContent).toContain('La vista previa venció');
+    // El aviso lo anuncia; el recuadro queda escrito, sin role=alert.
+    expect(notifier.messages('error')[0]).toContain('La vista previa venció');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByTestId('cover-error').textContent).toContain('La vista previa venció');
     expect(screen.getByTestId('cover-preview')).toBeTruthy();
     expect(host.changes).toEqual([]);
   });

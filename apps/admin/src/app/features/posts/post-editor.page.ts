@@ -35,6 +35,7 @@ import { finalize, Observable, Subject, Subscription } from 'rxjs';
 
 import { Cover, Post, PostStatus } from '../../core/api/api-types';
 import { PostsApi } from '../../core/api/posts-api';
+import { Notifier } from '../../core/feedback/notifier';
 import { ApiError } from '../../core/http/api-error';
 import { ASSISTANT_ENABLED, MetadataSuggestion } from '../../core/assistant/writing-assistant';
 import { MarkdownEditor } from '../../shared/markdown-editor/markdown-editor';
@@ -123,9 +124,6 @@ const SLUG_CONFLICTS: Record<string, string> = {
       }
     </header>
 
-    <!-- Siempre en el DOM y nunca con display:none, para que se anuncie. -->
-    <p role="status" class="text-sm">{{ notice() }}</p>
-
     @if (loading()) {
       <p class="text-muted-foreground flex items-center gap-2 text-sm"><ng-icon name="lucideLoaderCircle" class="animate-spin motion-reduce:animate-none" aria-hidden="true" />Cargando post…</p>
     } @else if (loadError(); as message) {
@@ -136,8 +134,10 @@ const SLUG_CONFLICTS: Record<string, string> = {
       </div>
     } @else {
       <form class="flex flex-col gap-6" [formGroup]="form" (ngSubmit)="save(primaryAction().status)" novalidate>
+        <!-- Sin role=alert: el aviso de error (BLOG-229) ya lo anuncia. Queda
+             escrito aquí después de que el aviso se cierre. -->
         @if (saveError(); as message) {
-          <p role="alert" class="text-destructive text-sm">{{ message }}</p>
+          <p class="text-destructive text-sm" data-testid="save-error">{{ message }}</p>
         }
 
         <div hlmFieldGroup>
@@ -316,6 +316,7 @@ const SLUG_CONFLICTS: Record<string, string> = {
 })
 export class PostEditorPage {
   private readonly api = inject(PostsApi);
+  private readonly notifier = inject(Notifier);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
   private readonly heading = viewChild<ElementRef<HTMLElement>>('heading');
@@ -336,7 +337,6 @@ export class PostEditorPage {
   protected readonly saving = signal(false);
   protected readonly saveError = signal<string | null>(null);
   protected readonly archiveError = signal<string | null>(null);
-  protected readonly notice = signal('');
   protected readonly archiveOpen = signal(false);
   protected readonly leaveOpen = signal(false);
   /** La idea de portada del agente que León llevó al panel de portadas. */
@@ -409,7 +409,6 @@ export class PostEditorPage {
           this.loadSubscription?.unsubscribe();
           this.loading.set(false);
           this.loadError.set(null);
-          this.notice.set('');
           this.reset(null);
         } else if (this.post()?.id !== id) {
           this.load(id);
@@ -500,7 +499,9 @@ export class PostEditorPage {
     this.form.markAllAsTouched();
     if (this.form.invalid || this.saving()) {
       if (this.form.invalid) {
+        // El inline ya no es role=alert: el aviso lo anuncia.
         this.saveError.set('Revisa los campos marcados.');
+        this.notifier.error('Revisa los campos marcados.');
       }
       return;
     }
@@ -511,7 +512,6 @@ export class PostEditorPage {
 
     this.saving.set(true);
     this.saveError.set(null);
-    this.notice.set('');
     // El formulario no se edita mientras se guarda: la respuesta lo reemplaza
     // con lo guardado y se perdería lo escrito entretanto.
     this.form.disable({ emitEvent: false });
@@ -528,7 +528,7 @@ export class PostEditorPage {
         next: (saved) => {
           done();
           this.reset(saved);
-          this.notice.set(savedNotice(current?.status ?? null, saved.status));
+          this.notifier.success(savedNotice(current?.status ?? null, saved.status));
           if (!current) {
             void this.router.navigate(['/posts', saved.id], { replaceUrl: true });
           }
@@ -570,7 +570,6 @@ export class PostEditorPage {
     this.loadSubscription?.unsubscribe();
     this.loading.set(true);
     this.loadError.set(null);
-    this.notice.set('');
 
     this.loadSubscription = this.api
       .get(id)
@@ -599,7 +598,9 @@ export class PostEditorPage {
 
     if (apiError.status === 409) {
       const slug = this.form.controls.slug;
-      slug.setErrors({ server: SLUG_CONFLICTS[apiError.detail ?? ''] ?? apiError.message });
+      const message = SLUG_CONFLICTS[apiError.detail ?? ''] ?? apiError.message;
+      slug.setErrors({ server: message });
+      this.notifier.error(message);
       slug.markAsTouched();
       document.getElementById('slug')?.focus();
       return;
@@ -610,13 +611,16 @@ export class PostEditorPage {
     // responde 400: el formulario ya validó todo lo demás.
     if (apiError.status === 400 && !this.post() && this.form.controls.slug.value.trim() === '') {
       const slug = this.form.controls.slug;
-      slug.setErrors({ server: 'No se pudo generar un slug con este título. Escribe uno.' });
+      const message = 'No se pudo generar un slug con este título. Escribe uno.';
+      slug.setErrors({ server: message });
+      this.notifier.error(message);
       slug.markAsTouched();
       document.getElementById('slug')?.focus();
       return;
     }
 
     this.saveError.set(apiError.message);
+    this.notifier.error(apiError.message);
     this.heading()?.nativeElement.focus();
   }
 }

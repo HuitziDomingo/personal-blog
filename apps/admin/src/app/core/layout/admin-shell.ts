@@ -19,6 +19,7 @@ import { filter } from 'rxjs';
 import { injectMediaQuery } from '../browser/match-media';
 import { BackgroundService } from '../theme/background.service';
 import { AdminNav } from './admin-nav';
+import { AppToaster } from '../feedback/app-toaster';
 import { AppBackdrop } from './app-backdrop';
 
 /** Ancho desde el que el menú es una barra lateral fija: `lg` de Tailwind (64rem). */
@@ -34,7 +35,7 @@ export const DESKTOP_QUERY = '(min-width: 64rem)';
  */
 @Component({
   selector: 'app-admin-shell',
-  imports: [RouterLink, RouterOutlet, NgIcon, HlmButtonImports, HlmSheetImports, AdminNav, AppBackdrop],
+  imports: [RouterLink, RouterOutlet, NgIcon, HlmButtonImports, HlmSheetImports, AdminNav, AppBackdrop, AppToaster],
   providers: [provideIcons({ lucideMenu, lucideX })],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'flex min-h-dvh flex-col' },
@@ -103,6 +104,8 @@ export const DESKTOP_QUERY = '(min-width: 64rem)';
       <main #main id="contenido" tabindex="-1" class="flex min-w-0 flex-1 flex-col p-3 outline-none sm:p-6">
         <router-outlet />
       </main>
+      <!-- Avisos efímeros (BLOG-229): fuera de main, fijos abajo a la derecha. -->
+      <app-toaster />
     </div>
   `,
 })

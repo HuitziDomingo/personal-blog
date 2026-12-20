@@ -13,6 +13,7 @@ import { FakeWritingAssistant, provideFakeWritingAssistant } from '../../core/as
 import { provideHttpWritingAssistant } from '../../core/assistant/http-writing-assistant';
 import { ASSISTANT_ENABLED, ContextDraftInput, MetadataSuggestion, WritingAssistant } from '../../core/assistant/writing-assistant';
 import { POSTS_ROUTES } from './posts.routes';
+import { FakeNotifier, provideFakeNotifier } from '../../core/feedback/notifier';
 import { ApiError } from '../../core/http/api-error';
 import { MarkdownEditor } from '../../shared/markdown-editor/markdown-editor';
 import { FakeMarkdownEditor } from '../../shared/markdown-editor/markdown-editor-fake';
@@ -153,6 +154,12 @@ class FakePostsApi {
   }
 }
 
+// Los avisos de la prueba en curso (BLOG-229).
+let notifier = new FakeNotifier();
+beforeEach(() => {
+  notifier = new FakeNotifier();
+});
+
 async function renderEditor(api: FakePostsApi, id: string, extraProviders: Provider[] = []) {
   const result = await render(PostEditorPage, {
     inputs: { id },
@@ -162,6 +169,7 @@ async function renderEditor(api: FakePostsApi, id: string, extraProviders: Provi
       provideFakeAgentApi(),
       // En la app lo provee la ruta del editor.
       provideFakeWritingAssistant(),
+      provideFakeNotifier(notifier),
       ...extraProviders,
     ],
   });
@@ -232,7 +240,7 @@ describe('PostEditorPage', () => {
       fixture.componentRef.setInput('id', 'p-new');
       await fixture.whenStable();
       expect(get).not.toHaveBeenCalled();
-      expect(screen.getByRole('status').textContent).toBe('Borrador guardado.');
+      expect(notifier.messages('success').at(-1)).toBe('Borrador guardado.');
       expect(screen.getByRole('heading', { name: 'Editar post' })).toBeTruthy();
       expect((screen.getByLabelText('Slug') as HTMLInputElement).value).toBe('generado-del-titulo');
       // El formulario muestra lo que guardó la API, no lo que se escribió.
@@ -251,6 +259,7 @@ describe('PostEditorPage', () => {
           ),
           { provide: PostsApi, useValue: api },
           provideFakeAgentApi(),
+          provideFakeNotifier(notifier),
         ],
       });
       const harness = await RouterTestingHarness.create();
@@ -265,7 +274,7 @@ describe('PostEditorPage', () => {
       expect(TestBed.inject(Router).url).toBe('/posts/p-new');
       expect(harness.routeDebugElement?.componentInstance).toBe(page);
       expect(get).not.toHaveBeenCalled();
-      expect(screen.getByRole('status').textContent).toBe('Borrador guardado.');
+      expect(notifier.messages('success').at(-1)).toBe('Borrador guardado.');
     });
 
     it('mientras guarda, el formulario no se edita, no se envía dos veces y cuenta como cambio sin guardar', async () => {
@@ -316,7 +325,7 @@ describe('PostEditorPage', () => {
       await fireEvent.click(screen.getByRole('button', { name: 'Publicar' }));
 
       expect(api.created[0]).toMatchObject({ slug: 'mi-slug', status: 'published' });
-      expect(screen.getByRole('status').textContent).toBe('Post publicado.');
+      expect(notifier.messages('success').at(-1)).toBe('Post publicado.');
     });
 
     it('un 409 de slug duplicado se muestra en el campo', async () => {
@@ -348,7 +357,10 @@ describe('PostEditorPage', () => {
       await type('Contenido', 'Texto');
       await fireEvent.click(screen.getByRole('button', { name: 'Guardar borrador' }));
 
-      expect(screen.getByRole('alert').textContent).toContain('Error inesperado del servidor.');
+      expect(notifier.messages('error')).toEqual(['Error inesperado del servidor. Inténtalo de nuevo.']);
+      // Queda escrito tras cerrarse el aviso, sin role=alert para no anunciarlo dos veces.
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(screen.getByTestId('save-error').textContent).toContain('Error inesperado del servidor.');
       expect(screen.getByRole('button', { name: 'Guardar borrador' }).hasAttribute('disabled')).toBe(false);
     });
   });
@@ -426,7 +438,7 @@ describe('PostEditorPage', () => {
 
       expect(api.updated[0].body.slug).toBeUndefined();
       expect(api.updated[0].body).toMatchObject({ title: 'Otro título', status: 'published' });
-      expect(screen.getByRole('status').textContent).toBe('Cambios guardados.');
+      expect(notifier.messages('success').at(-1)).toBe('Cambios guardados.');
       expect((screen.getByLabelText('Slug') as HTMLInputElement).value).toBe('hola-mundo');
     });
 
@@ -438,7 +450,7 @@ describe('PostEditorPage', () => {
       await fireEvent.click(screen.getByRole('button', { name: 'Despublicar' }));
 
       expect(api.updated[0].body.status).toBe('draft');
-      expect(screen.getByRole('status').textContent).toBe('Post despublicado: ahora es un borrador.');
+      expect(notifier.messages('success').at(-1)).toBe('Post despublicado: ahora es un borrador.');
       expect(screen.getByText('Borrador')).toBeTruthy();
       expect(screen.getByLabelText('Slug').hasAttribute('readonly')).toBe(true);
       expect(screen.getByRole('button', { name: 'Publicar' })).toBeTruthy();
@@ -454,7 +466,7 @@ describe('PostEditorPage', () => {
       await fireEvent.click(screen.getByRole('button', { name: 'Restaurar como borrador' }));
 
       expect(api.updated[0].body.status).toBe('draft');
-      expect(screen.getByRole('status').textContent).toBe('Post restaurado como borrador.');
+      expect(notifier.messages('success').at(-1)).toBe('Post restaurado como borrador.');
     });
 
     it('un 409 de slug bloqueado se explica en el campo', async () => {
@@ -718,7 +730,7 @@ describe('PostEditorPage', () => {
       expect(create).not.toHaveBeenCalled();
       expect(api.archived).toEqual([]);
       expect(agent.launched).toEqual([]);
-      expect(screen.getByRole('status').textContent).toBe('');
+      expect(notifier.messages('success').some((message) => /guardad|publicad/i.test(message))).toBe(false);
     });
 
     it('descartar no cambia el formulario', async () => {
@@ -781,6 +793,7 @@ describe('PostEditorPage con el editor real', () => {
         provideFakeWritingAssistant(),
         // jsdom no carga hojas de estilo (ADR-015).
         { provide: MILKDOWN_THEME_LOADER, useValue: { load: () => Promise.resolve() } },
+        provideFakeNotifier(notifier),
       ],
     });
     vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);

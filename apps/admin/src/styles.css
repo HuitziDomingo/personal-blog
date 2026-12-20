@@ -341,8 +341,45 @@
 :root.dark[data-glass-backdrop='fedora-43-dark'] { --glass-card-alpha: 85%; }
 :root.dark[data-glass-backdrop='fedora-44-dark'] { --glass-card-alpha: 70%; }
 
+/*
+ * Avisos (BLOG-229): el mismo vidrio que las cards, sin modal ni desenfoque de
+ * pantalla completa: solo el aviso desenfoca lo que tiene detrás. Pueden
+ * quedar sobre una card o sobre el fondo, así que el tinte no baja del 80 %
+ * aunque el fondo permita menos. Sonner pinta el aviso con --normal-bg y
+ * --normal-text; aquí se sobrescriben sobre su selector.
+ */
+[data-sonner-toaster] [data-sonner-toast].admin-toast[data-styled='true'] {
+  color: var(--foreground);
+  background: color-mix(in srgb, var(--glass-tint) max(var(--glass-card-alpha), 80%), transparent);
+  border: 0;
+  border-radius: var(--radius-xl, 0.75rem);
+  -webkit-backdrop-filter: blur(40px) saturate(1.8);
+  backdrop-filter: blur(40px) saturate(1.8);
+  box-shadow:
+    0 0 0 1px rgb(255 255 255 / 0.4),
+    inset 0 1px 0 rgb(255 255 255 / 0.5),
+    0 16px 40px -16px rgb(0 0 0 / 0.3);
+}
+
+.dark [data-sonner-toaster] [data-sonner-toast].admin-toast[data-styled='true'] {
+  box-shadow:
+    0 0 0 1px rgb(255 255 255 / 0.14),
+    inset 0 1px 0 rgb(255 255 255 / 0.12),
+    0 16px 40px -16px rgb(0 0 0 / 0.6);
+}
+
+/* El ícono de error con el rojo medido para el vidrio; el de éxito, con el texto. */
+[data-sonner-toast].admin-toast[data-type='error'] [data-icon] {
+  color: var(--glass-destructive);
+}
+
+[data-sonner-toast].admin-toast [data-cancel] {
+  margin-inline-start: auto;
+}
+
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .glass-card {
+  .glass-card,
+  [data-sonner-toaster] [data-sonner-toast].admin-toast[data-styled='true'] {
     background: var(--background);
     box-shadow:
       0 0 0 1px color-mix(in oklab, var(--foreground) 10%, transparent),
@@ -352,7 +389,9 @@
 
 @media (prefers-reduced-transparency: reduce) {
   .glass-card,
-  .dark .glass-card {
+  .dark .glass-card,
+  [data-sonner-toaster] [data-sonner-toast].admin-toast[data-styled='true'],
+  .dark [data-sonner-toaster] [data-sonner-toast].admin-toast[data-styled='true'] {
     background: var(--background);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;

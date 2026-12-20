@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/angular';
 
 import { anInlineImage, FakeImagesApi, provideFakeImagesApi } from '../../core/api/fake-images-api';
+import { FakeNotifier, provideFakeNotifier } from '../../core/feedback/notifier';
 import { ApiError } from '../../core/http/api-error';
 import { MarkdownEditor, PREVIEW_DEBOUNCE_MS } from './markdown-editor';
 import { MILKDOWN_THEME_LOADER } from './milkdown-theme';
@@ -320,15 +321,16 @@ describe('MarkdownEditor', () => {
 
     async function setup(value = '') {
       const images = new FakeImagesApi();
+      const notifier = new FakeNotifier();
       const valueChange = vi.fn();
       const rendered = await render(MarkdownEditor, {
-        providers: [themeLoaded, provideFakeImagesApi(images)],
+        providers: [themeLoaded, provideFakeImagesApi(images), provideFakeNotifier(notifier)],
         inputs: { value },
         on: { valueChange },
       });
       const editor = await editable();
       await vi.waitFor(() => expect(imageButton().hasAttribute('disabled')).toBe(false));
-      return { ...rendered, images, valueChange, editor };
+      return { ...rendered, images, notifier, valueChange, editor };
     }
 
     /** Elige `file` en el selector de archivos, como lo haría el usuario. */
@@ -350,14 +352,17 @@ describe('MarkdownEditor', () => {
     });
 
     it('sube la imagen, pide el texto alternativo e inserta ![alt](url)', async () => {
-      const { images, valueChange, fixture } = await setup();
+      const { images, notifier, valueChange, fixture } = await setup();
 
       await choose(png());
       expect(images.uploaded).toHaveLength(1);
-      expect(screen.getByText('Subiendo la imagen…')).toBeTruthy();
+      // El progreso va en un aviso (BLOG-229), visible aunque el post sea largo.
+      expect(notifier.messages('loading')).toEqual(['Subiendo la imagen…']);
       expect(imageButton().hasAttribute('disabled')).toBe(true);
 
       images.respond();
+      const [uploading] = notifier.notices;
+      expect(notifier.dismissed).toEqual([uploading.id]);
       const altDialog = await dialog();
       // La miniatura es decorativa (alt=""): el texto alternativo es lo que se pide.
       expect(altDialog.querySelector('img')?.getAttribute('src')).toBe(URL_PNG);
@@ -366,6 +371,7 @@ describe('MarkdownEditor', () => {
       fixture.componentInstance.flush();
 
       expect(valueChange).toHaveBeenLastCalledWith(`![Diagrama del agente](${URL_PNG})\n`);
+      expect(notifier.messages('success')).toEqual(['Imagen subida e insertada.']);
       await vi.waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
     });
 
@@ -407,22 +413,25 @@ describe('MarkdownEditor', () => {
       [new File(['x'], 'foto.webp', { type: 'image/webp' }), 'La imagen debe ser un JPEG o un PNG.'],
       [png(2 * 1024 * 1024 + 1), 'La imagen pesa más de 2 MB.'],
     ])('avisa sin subir %o', async (file, message) => {
-      const { images } = await setup();
+      const { images, notifier } = await setup();
 
       await choose(file);
 
-      expect(screen.getByRole('alert').textContent).toContain(message);
+      expect(notifier.messages('error')).toEqual([message]);
       expect(images.uploaded).toHaveLength(0);
     });
 
     it('muestra el error de la API y deja volver a intentarlo', async () => {
-      const { images, fixture } = await setup();
+      const { images, notifier, fixture } = await setup();
       await choose(png());
 
       images.fail(new ApiError('La imagen pesa más de 2 MB.', 413, 'image is too large'));
       fixture.detectChanges();
 
-      expect(screen.getByRole('alert').textContent).toContain('La imagen pesa más de 2 MB.');
+      // BLOG-229: antes el error se pintaba sobre la barra y, con el post
+      // desplazado, quedaba fuera de la pantalla. Ahora es un aviso.
+      expect(notifier.messages('error')).toEqual(['La imagen pesa más de 2 MB.']);
+      expect(notifier.dismissed).toEqual([notifier.notices[0].id]);
       expect(imageButton().hasAttribute('disabled')).toBe(false);
       expect(screen.queryByRole('alertdialog')).toBeNull();
     });
