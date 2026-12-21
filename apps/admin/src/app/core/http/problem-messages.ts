@@ -11,6 +11,7 @@ export type ProblemContext =
   | 'image'
   | 'password'
   | 'agent'
+  | 'work'
   | 'generic';
 
 const UNEXPECTED = 'Error inesperado del servidor. Inténtalo de nuevo.';
@@ -56,6 +57,9 @@ export function problemMessage(error: unknown, context: ProblemContext = 'generi
       if (context === 'comment') {
         return 'No se pudo responder: la respuesta debe tener entre 1 y 2000 caracteres, y solo se responde a comentarios aprobados que no son respuestas.';
       }
+      if (context === 'work') {
+        return workRejected(error);
+      }
       return context === 'login' ? 'Revisa el email y la contraseña.' : 'Revisa los datos enviados.';
     case 401:
       return context === 'login'
@@ -78,11 +82,14 @@ export function problemMessage(error: unknown, context: ProblemContext = 'generi
         // todavía no tiene el endpoint. No hay nada «que buscar».
         return PASSWORD_UNAVAILABLE;
       }
+      if (context === 'work') {
+        return 'El trabajo no existe o ya no está disponible.';
+      }
       return context === 'post' || context === 'cover'
         ? 'El post no existe o ya no está disponible.'
         : 'No se encontró lo que buscabas.';
     case 409:
-      return context === 'post'
+      return context === 'post' || context === 'work'
         ? 'El slug ya está en uso o ya no se puede cambiar.'
         : 'La petición choca con el estado actual de los datos.';
     case 413:
@@ -263,4 +270,23 @@ export function formatWait(seconds: number): string {
   const minutes = Math.ceil(seconds / 60);
 
   return minutes === 1 ? '1 minuto' : `${minutes} minutos`;
+}
+
+// Los `detail` del 400 de los trabajos: los errores de dominio de
+// services/api/internal/domain/work.go (ADR-041). Si llega otro, el validador
+// del contrato rechazó el cuerpo.
+const WORK_DETAILS: Readonly<Record<string, string>> = {
+  'publishing a work needs title, summary and content in both es and en, and the cover alt in both languages':
+    'Para publicar hacen falta el título, el resumen y la descripción en español y en inglés, y el texto alternativo de la portada en los dos idiomas.',
+  'links and cover must use https (http only for localhost)':
+    'Los enlaces y la portada deben usar https:// (http:// solo en localhost). No se aceptan mailto: ni tel:.',
+  'dates must be YYYY-MM and endDate cannot be before startDate':
+    'Las fechas van como AAAA-MM y la de fin no puede ser anterior a la de inicio.',
+  'order must list every work exactly once':
+    'La lista de trabajos cambió mientras la ordenabas. Recárgala e inténtalo de nuevo.',
+  'too many works': 'Ya hay 100 trabajos, el máximo.',
+};
+
+function workRejected(error: HttpErrorResponse): string {
+  return WORK_DETAILS[detailOf(error)] ?? 'Revisa los datos del trabajo.';
 }

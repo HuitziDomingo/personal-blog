@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { Router, RouterLink, RouterLinkActive } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import {
+  lucideBriefcase,
   lucideFileText,
   lucideFileUser,
   lucideKeyRound,
@@ -37,6 +38,7 @@ import { BackgroundPicker } from './background-picker';
   imports: [RouterLink, RouterLinkActive, NgIcon, HlmButtonImports, HlmLabelImports, HlmRadioGroupImports, BackgroundPicker],
   providers: [
     provideIcons({
+      lucideBriefcase,
       lucideFileText,
       lucideFileUser,
       lucideKeyRound,
@@ -171,6 +173,7 @@ export class AdminNav {
   protected readonly links = [
     { path: '/posts', label: 'Posts', icon: 'lucideFileText' },
     { path: '/posts/new', label: 'Nuevo post', icon: 'lucideSquarePen' },
+    { path: '/works', label: 'Trabajos', icon: 'lucideBriefcase' },
     { path: '/comments', label: 'Comentarios', icon: 'lucideMessageSquare' },
     { path: '/cv', label: 'CV', icon: 'lucideFileUser' },
     { path: '/arquitectura', label: 'Arquitectura', icon: 'lucideNetwork' },

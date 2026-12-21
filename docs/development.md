@@ -1020,7 +1020,16 @@ Los 2 artículos de `docs/web/posts-migrados/` usan como portada la imagen que y
 
 ## Trabajos del portafolio
 
-ADR-041 (BLOG-240, paso 1). Los trabajos de `/works` pasan a ser datos en Mongo, administrados desde el admin. Este paso solo agrega la API. Mientras no se migre producción, la web sigue leyendo `apps/web/lib/site.ts`.
+ADR-041 (BLOG-240, paso 1; BLOG-241, paso 2). Los trabajos de `/works` pasan a ser datos en Mongo, administrados desde el admin. Hasta ahora están la API y la sección del admin. Mientras no se migre producción, la web sigue leyendo `apps/web/lib/site.ts`.
+
+- **Admin** (`apps/admin/src/app/features/works/`, BLOG-241), en «Trabajos» del menú:
+  - **Lista** (`/works`): en el orden de la web, con botones subir y bajar en cada fila. Cada movimiento manda la lista completa a `PUT /admin/works/order`, se anuncia en una región viva (`role="status"`) y deja el foco en el trabajo movido. Si la API falla, la lista vuelve al orden anterior y sale un aviso.
+  - **Editor** (`/works/new` y `/works/:id`, la misma ruta, como en posts): slug, cliente, rol, fechas (`type="month"`, `AAAA-MM`), stack, hasta 5 enlaces (solo `https://`, o `http://` en localhost), portada y dos pestañas, Español e Inglés, con título, encabezado, resumen y la descripción en el editor Milkdown con su botón de imagen.
+  - **Portada:** se sube con `POST /admin/images` (ADR-040), JPEG o PNG de hasta 2 MB, y pide su alt en español para guardar y en inglés para publicar.
+  - **Aviso fijo** junto a la descripción: «No pongas teléfonos ni datos personales: esta página es pública» (ADR-041, punto 4).
+  - **Validación:** para guardar basta el slug y el título en español. «Publicar» dice qué falta en cada idioma y lleva a la pestaña con errores, que se marca con «(con errores)». La API lo vuelve a comprobar y sus `detail` se traducen en `problem-messages.ts` (contexto `work`).
+  - **Comportamiento compartido con el editor de posts:** los avisos (toasts), la guarda de cambios sin guardar con su diálogo, el `beforeunload` y el 409 del slug marcado en el campo.
+  - **E2E:** `e2e/tests/works.spec.ts` crea un borrador, comprueba que no se publica sin inglés, lo publica, lo ve en `GET /api/v1/works/{slug}` sin datos internos y lo despublica.
 
 - **Pública:**
   - `GET /api/v1/works` devuelve los trabajos publicados por `order`, con la tarjeta en los dos idiomas (`title`, `heading`, `summary`), sin `content`.
