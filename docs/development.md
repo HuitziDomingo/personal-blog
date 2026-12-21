@@ -1017,6 +1017,30 @@ Los 2 artículos de `docs/web/posts-migrados/` usan como portada la imagen que y
   Revisa el simulacro y repite con `DRY_RUN=0`.
 - **RAG:** el índice guarda el texto con las URLs viejas; no afecta a las respuestas, pero *Ajustes → Reindexar todo* lo deja al día.
 
+## Trabajos del portafolio
+
+ADR-041 (BLOG-240, paso 1). Los trabajos de `/works` pasan a ser datos en Mongo, administrados desde el admin. Este paso solo agrega la API. Mientras no se migre producción, la web sigue leyendo `apps/web/lib/site.ts`.
+
+- **Pública:**
+  - `GET /api/v1/works` devuelve los trabajos publicados por `order`, con la tarjeta en los dos idiomas (`title`, `heading`, `summary`), sin `content`.
+  - `GET /api/v1/works/{slug}` devuelve el detalle con el Markdown tal cual. Un borrador o un slug que no existe responden 404.
+  - Ninguna de las dos expone el id, el estado, el orden ni `createdAt`.
+- **Admin** (sesión de admin y Origin permitido, como los posts):
+  - `GET` y `POST /api/v1/admin/works`. El trabajo nuevo va al final del orden.
+  - `GET`, `PUT` y `DELETE /api/v1/admin/works/{id}`. `DELETE` despublica: el trabajo vuelve a `draft` y conserva su `publishedAt`. No hay borrado físico.
+  - `PUT /api/v1/admin/works/order` recibe `{ "ids": [...] }` con todos los ids, cada uno una vez; si no, responde 400.
+- **Reglas** (`service/work.go`):
+  - Un borrador necesita `slug` y `es.title`.
+  - Publicar pide `title`, `summary` y `content` en `es` y en `en`, y, si hay portada, su `alt` en los dos idiomas.
+  - El slug solo cambia mientras `publishedAt` es nulo; después responde 409.
+  - Los enlaces y la portada son `https:`. `http:` se acepta solo para `localhost` y `127.0.0.1`, donde la API local sirve las imágenes. Se rechazan `mailto:`, `tel:`, `javascript:` y las URLs con usuario.
+  - `stack` se normaliza como los tags de los posts.
+  - Las fechas son `YYYY-MM`, y el fin no puede ser anterior al inicio.
+  - Hay como mucho `domain.MaxWorks` (100) trabajos.
+  - Los errores de estas reglas responden 400 con un `detail` fijo en inglés.
+- **Mongo:** colección `works`, con un índice único en `slug` y otro en `(status, order)`, creados al arrancar. Reordenar es un solo `BulkWrite`, sin transacción: si falla a medias, dos trabajos pueden quedar en la misma posición. `List` desempata por `_id` y el siguiente reordenamiento lo corrige.
+- **Probar en local:** `make api-run` y `make api-flows`, o solo el flujo `flows/trabajos/`. Cada corrida deja un borrador.
+
 ## Comentarios
 
 ADR-022. Los lectores comentan los posts publicados sin cuenta, y nada se publica sin la aprobación del autor. Apagados por defecto (`COMMENTS_ENABLED=false`).

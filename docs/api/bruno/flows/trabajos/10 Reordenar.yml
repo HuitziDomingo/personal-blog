@@ -1,0 +1,33 @@
+info:
+  name: 10 Reordenar
+  type: http
+  seq: 10
+
+http:
+  method: PUT
+  url: "{{baseUrl}}/api/v1/admin/works/order"
+  body:
+    type: json
+    data: |-
+      {
+        "ids": {{workOrder}}
+      }
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.items[0].id
+      operator: eq
+      value: "{{workId}}"
+    - expression: res.body.items[0].order
+      operator: eq
+      value: 0
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true

@@ -43,6 +43,7 @@ func testRouterConfig() RouterConfig {
 		Agent:     &fakeAgent{},
 
 		InlineImages: newFakeInlineImages(),
+		Works:        newFakeWorks(),
 	}
 }
 

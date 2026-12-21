@@ -1,0 +1,10 @@
+info:
+  name: works
+  type: folder
+
+request:
+  auth: inherit
+
+docs:
+  content: Lectura pública de los trabajos publicados del portafolio (ADR-041).
+  type: text/markdown

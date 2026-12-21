@@ -114,6 +114,14 @@ func handlerError(c *gin.Context, err error) {
 		writeProblem(c, http.StatusConflict, detailDuplicateSlug)
 	case errors.Is(err, domain.ErrSlugLocked):
 		writeProblem(c, http.StatusConflict, detailSlugLocked)
+	case errors.Is(err, domain.ErrWorkSlugLocked):
+		writeProblem(c, http.StatusConflict, domain.ErrWorkSlugLocked.Error())
+	// Las reglas de los trabajos (ADR-041): detail es el mensaje fijo del
+	// dominio, en inglés, sin datos del trabajo.
+	case errors.Is(err, domain.ErrWorkIncomplete), errors.Is(err, domain.ErrInvalidWorkURL),
+		errors.Is(err, domain.ErrInvalidWorkDates), errors.Is(err, domain.ErrInvalidWorkOrder),
+		errors.Is(err, domain.ErrTooManyWorks), errors.Is(err, domain.ErrInvalidWork):
+		writeProblem(c, http.StatusBadRequest, workDetail(err))
 	case errors.Is(err, domain.ErrInvalidComment):
 		writeProblem(c, http.StatusBadRequest, detailInvalidComment)
 	case errors.Is(err, domain.ErrInvalidParent):
@@ -180,6 +188,18 @@ func handlerError(c *gin.Context, err error) {
 // envoltorio podría añadir contexto interno.
 func passwordDetail(err error) string {
 	for _, rule := range []error{domain.ErrIncorrectPassword, domain.ErrPasswordUnchanged, domain.ErrPasswordTooShort, domain.ErrPasswordTooLong} {
+		if errors.Is(err, rule) {
+			return rule.Error()
+		}
+	}
+
+	return ""
+}
+
+// workDetail devuelve el mensaje del error de dominio, no el envuelto, como
+// passwordDetail.
+func workDetail(err error) string {
+	for _, rule := range []error{domain.ErrWorkIncomplete, domain.ErrInvalidWorkURL, domain.ErrInvalidWorkDates, domain.ErrInvalidWorkOrder, domain.ErrTooManyWorks, domain.ErrInvalidWork} {
 		if errors.Is(err, rule) {
 			return rule.Error()
 		}

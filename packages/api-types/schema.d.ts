@@ -659,6 +659,118 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/works": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Lista los trabajos publicados.
+         * @description Por `order`, con los campos de la tarjeta en los dos idiomas (ADR-041, punto 6).
+         */
+        get: operations["listPublishedWorks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/works/{slug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Devuelve un trabajo publicado por su slug.
+         * @description Un borrador responde 404, igual que un slug que no existe.
+         */
+        get: operations["getPublishedWork"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/works": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Lista los trabajos en cualquier estado.
+         * @description Por `order`. Son pocos (como mucho 100), así que no hay paginación.
+         */
+        get: operations["listWorks"];
+        put?: never;
+        /**
+         * Crea un trabajo.
+         * @description El trabajo nuevo va al final del orden.
+         */
+        post: operations["createWork"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/works/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Cambia el orden de los trabajos.
+         * @description Recibe los ids de todos los trabajos, cada uno una vez, en el nuevo orden. Si falta alguno, sobra o se repite, responde 400.
+         */
+        put: operations["reorderWorks"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/works/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador del trabajo. */
+                id: components["parameters"]["WorkId"];
+            };
+            cookie?: never;
+        };
+        /** Devuelve un trabajo en cualquier estado. */
+        get: operations["getWork"];
+        /**
+         * Reemplaza los datos editables de un trabajo.
+         * @description Publicar es pasar `status` a `published`, y pide los dos idiomas completos. El slug solo cambia mientras el trabajo no se ha publicado nunca; si no, responde 409.
+         */
+        put: operations["updateWork"];
+        post?: never;
+        /**
+         * Despublica un trabajo.
+         * @description No hay borrado físico. El trabajo vuelve a `draft`, deja de verse en la API pública y conserva su slug y su `publishedAt`. Despublicar un borrador no cambia nada.
+         */
+        delete: operations["deleteWork"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1226,6 +1338,142 @@ export interface components {
         AgentRunList: {
             items: components["schemas"]["AgentRunSummary"][];
         };
+        /** @enum {string} */
+        WorkStatus: "draft" | "published";
+        /** @description Año y mes, `YYYY-MM`. */
+        YearMonth: string;
+        /** @description Un enlace del trabajo. `href` es `https:`; `http:` solo se acepta para `localhost` y `127.0.0.1` (desarrollo). `mailto:`, `tel:` y cualquier otro esquema responden 400 (ADR-041, puntos 3 y 4). */
+        WorkLink: {
+            label: string;
+            href: string;
+        };
+        /** @description Texto alternativo por idioma. El de español es obligatorio; el de inglés, para publicar. */
+        WorkCoverAlt: {
+            es: string;
+            en?: string;
+        };
+        /** @description Portada del trabajo, subida con `POST /api/v1/admin/images` (ADR-040). `url` sigue las reglas de `href` en los enlaces. */
+        WorkCover: {
+            url: string;
+            alt: components["schemas"]["WorkCoverAlt"];
+        };
+        /** @description Los textos de un idioma. Para guardar un borrador basta `title` en español; para publicar hacen falta `title`, `summary` y `content` en los dos idiomas. */
+        WorkLocaleWrite: {
+            /** @description El de la rejilla. */
+            title?: string;
+            /** @description El de la página. Vacío, la web usa `title`. */
+            heading?: string;
+            /** @description La tarjeta y la meta description. */
+            summary?: string;
+            /** @description Descripción en Markdown. Se guarda tal cual; la web la sanitiza al mostrarla. */
+            content?: string;
+        };
+        /** @description Datos editables de un trabajo. No guarda teléfonos, direcciones ni correos: esta información es pública (ADR-041, punto 4). El orden se cambia con `PUT /api/v1/admin/works/order`. */
+        WorkWrite: {
+            slug: components["schemas"]["Slug"];
+            /** @description Empresa o cliente. */
+            client?: string;
+            role?: string;
+            startDate?: components["schemas"]["YearMonth"];
+            endDate?: components["schemas"]["YearMonth"];
+            /** @description Se guardan como los tags de los posts, en minúsculas, con los espacios colapsados y sin duplicados. */
+            stack?: string[];
+            links?: components["schemas"]["WorkLink"][];
+            cover?: components["schemas"]["WorkCover"];
+            status: components["schemas"]["WorkStatus"];
+            es: components["schemas"]["WorkLocaleWrite"];
+            en?: components["schemas"]["WorkLocaleWrite"];
+        };
+        WorkLocale: {
+            title: string;
+            heading: string;
+            summary: string;
+            content: string;
+        };
+        /** @description Un trabajo tal como lo ve el admin. */
+        Work: {
+            id: string;
+            slug: string;
+            client: string;
+            role: string;
+            /** @description `YYYY-MM`. Falta si no se ha fijado. */
+            startDate?: string;
+            /** @description `YYYY-MM`. Falta si el trabajo sigue en curso. */
+            endDate?: string;
+            stack: string[];
+            links: components["schemas"]["WorkLink"][];
+            cover?: components["schemas"]["WorkCover"];
+            status: components["schemas"]["WorkStatus"];
+            /**
+             * Format: int32
+             * @description Posición en la lista, desde 0.
+             */
+            order: number;
+            /**
+             * Format: date-time
+             * @description La primera vez que se publicó. Nulo si nunca se ha publicado.
+             */
+            publishedAt: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+            es: components["schemas"]["WorkLocale"];
+            en: components["schemas"]["WorkLocale"];
+        };
+        WorkList: {
+            items: components["schemas"]["Work"][];
+        };
+        WorkOrder: {
+            ids: string[];
+        };
+        PublicWorkCardLocale: {
+            title: string;
+            heading: string;
+            summary: string;
+        };
+        /** @description La tarjeta de un trabajo publicado. Sin el id interno ni datos del admin (ADR-041, punto 6). */
+        PublicWorkSummary: {
+            slug: string;
+            client: string;
+            role: string;
+            /** @description `YYYY-MM`. */
+            startDate?: string;
+            /** @description `YYYY-MM`. Falta si el trabajo sigue en curso. */
+            endDate?: string;
+            stack: string[];
+            links: components["schemas"]["WorkLink"][];
+            cover?: components["schemas"]["WorkCover"];
+            /** Format: date-time */
+            publishedAt: string;
+            /**
+             * Format: date-time
+             * @description Para el `lastModified` del sitemap.
+             */
+            updatedAt: string;
+            es: components["schemas"]["PublicWorkCardLocale"];
+            en: components["schemas"]["PublicWorkCardLocale"];
+        };
+        PublicWorkList: {
+            items: components["schemas"]["PublicWorkSummary"][];
+        };
+        /** @description Un trabajo publicado, con su descripción en los dos idiomas. */
+        PublicWork: {
+            slug: string;
+            client: string;
+            role: string;
+            startDate?: string;
+            endDate?: string;
+            stack: string[];
+            links: components["schemas"]["WorkLink"][];
+            cover?: components["schemas"]["WorkCover"];
+            /** Format: date-time */
+            publishedAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+            es: components["schemas"]["WorkLocale"];
+            en: components["schemas"]["WorkLocale"];
+        };
     };
     responses: {
         /** @description La petición no cumple el contrato. */
@@ -1264,7 +1512,7 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
-        /** @description El slug ya está en uso, o el post ya se publicó alguna vez y su slug no puede cambiar. */
+        /** @description El slug ya está en uso, o el post o el trabajo ya se publicó alguna vez y su slug no puede cambiar. */
         Conflict: {
             headers: {
                 [name: string]: unknown;
@@ -1364,6 +1612,10 @@ export interface components {
         };
     };
     parameters: {
+        /** @description Identificador del trabajo. */
+        WorkId: string;
+        /** @description Identificador del trabajo en la URL. */
+        WorkSlug: components["schemas"]["Slug"];
         /** @description Identificador del post. */
         PostId: string;
         /** @description Identificador del post en la URL. */
@@ -2484,6 +2736,231 @@ export interface operations {
             413: components["responses"]["PayloadTooLarge"];
             429: components["responses"]["TooManyRequests"];
             503: components["responses"]["FileStorageUnavailable"];
+            default: components["responses"]["UnexpectedError"];
+        };
+    };
+    listPublishedWorks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Trabajos publicados. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicWorkList"];
+                };
+            };
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["UnexpectedError"];
+        };
+    };
+    getPublishedWork: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador del trabajo en la URL. */
+                slug: components["parameters"]["WorkSlug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Trabajo publicado, en los dos idiomas. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicWork"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["UnexpectedError"];
+        };
+    };
+    listWorks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Todos los trabajos. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["UnexpectedError"];
+        };
+    };
+    createWork: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkWrite"];
+            };
+        };
+        responses: {
+            /** @description Trabajo creado. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Work"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["UnexpectedError"];
+        };
+    };
+    reorderWorks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkOrder"];
+            };
+        };
+        responses: {
+            /** @description Todos los trabajos, en el nuevo orden. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            413: components["responses"]["PayloadTooLarge"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["UnexpectedError"];
+        };
+    };
+    getWork: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador del trabajo. */
+                id: components["parameters"]["WorkId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Trabajo. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Work"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["UnexpectedError"];
+        };
+    };
+    updateWork: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador del trabajo. */
+                id: components["parameters"]["WorkId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkWrite"];
+            };
+        };
+        responses: {
+            /** @description Trabajo actualizado. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Work"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["UnexpectedError"];
+        };
+    };
+    deleteWork: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador del trabajo. */
+                id: components["parameters"]["WorkId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Trabajo despublicado. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
             default: components["responses"]["UnexpectedError"];
         };
     };

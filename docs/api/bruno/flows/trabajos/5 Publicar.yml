@@ -1,0 +1,39 @@
+info:
+  name: 5 Publicar
+  type: http
+  seq: 5
+
+http:
+  method: PUT
+  url: "{{baseUrl}}/api/v1/admin/works/{{workId}}"
+  body:
+    type: json
+    data: |-
+      {
+        "slug": "{{workSlug}}",
+        "client": "Cliente de prueba",
+        "role": "Full-stack",
+        "startDate": "2025-01",
+        "links": [{"label": "Web", "href": "https://example.com"}],
+        "status": "published",
+        "es": {"title": "Flujo de Bruno", "summary": "Resumen", "content": "# Hola\n\n<em>HTML</em> tal cual."},
+        "en": {"title": "Bruno flow", "summary": "Summary", "content": "# Hello"}
+      }
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.status
+      operator: eq
+      value: published
+    - expression: res.body.publishedAt
+      operator: isString
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true

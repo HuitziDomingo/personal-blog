@@ -39,6 +39,11 @@
 - [x] BLOG-014: Crear colección de pruebas en Bruno, generada desde el contrato con el CLI de Bruno, con flujos manuales. ([#31](https://github.com/HuitziDomingo/personal-blog/pull/31))
 - [x] BLOG-064: Rate limit por usuario autenticado y bucket propio para el preflight CORS (ADR-016), con los límites por defecto en los E2E. ([#59](https://github.com/HuitziDomingo/personal-blog/pull/59))
 - [x] BLOG-060: Avisos al arrancar por configuración inútil (`ALLOWED_ORIGINS` vacía y otras), logs JSON para Cloud Logging con `LOG_FORMAT` y `GIN_MODE` según el entorno. ([#54](https://github.com/HuitziDomingo/personal-blog/pull/54))
+- [x] BLOG-240 (M): ADR-041, paso 1: contrato y API de los trabajos del portafolio (colección `works`, endpoints admin y públicos, flujo de Bruno `flows/trabajos/`). ([#288](https://github.com/HuitziDomingo/personal-blog/pull/288))
+- [ ] BLOG-241 (M): ADR-041, paso 2: sección «Trabajos» del admin (lista ordenable y editor con pestañas Español e Inglés) y E2E de crear, publicar y ver un trabajo en la API pública.
+- [ ] BLOG-242 (M): ADR-041, paso 3: `make api-import-works` con los seis trabajos actuales y sus imágenes (WebP sin EXIF ni XMP), simulacro salvo con `DRY_RUN=0`; la migración a producción la corre León.
+- [ ] BLOG-243 (M): ADR-041, paso 4: la web lee los trabajos de la API con ISR de 60 s; se mergea solo cuando producción ya tenga los seis trabajos.
+- [ ] BLOG-244 (S): ADR-041, paso 5: borrar los textos y las imágenes de los trabajos de `apps/web`.
 
 ## Fase 3: Dashboard de Administración (Angular + Spartan UI)
 

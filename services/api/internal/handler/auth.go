@@ -22,6 +22,8 @@ type server struct {
 	agent     Agent
 	// inlineImages sube las imágenes en línea del editor (ADR-040).
 	inlineImages InlineImages
+	// works implementa los trabajos del portafolio (ADR-041).
+	works Works
 }
 
 var _ gen.StrictServerInterface = server{}

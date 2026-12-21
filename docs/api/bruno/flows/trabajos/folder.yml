@@ -1,0 +1,17 @@
+info:
+  name: trabajos
+  type: folder
+
+request:
+  auth: inherit
+
+docs:
+  content: |-
+    Ciclo de vida de un trabajo del portafolio (ADR-041): login, crear un
+    borrador, intentar publicarlo sin inglés y con un enlace mailto:,
+    publicarlo, verlo en la API pública, intentar cambiar su slug, reordenar,
+    despublicarlo y comprobar que ya no aparece. El slug lleva la hora para que
+    el flujo se pueda repetir; cada corrida deja un borrador (no hay borrado
+    físico y caben 100 trabajos). Pide adminEmail y adminPassword, variables
+    secretas del environment local.
+  type: text/markdown

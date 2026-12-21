@@ -1,0 +1,33 @@
+info:
+  name: 4 Enlace mailto
+  type: http
+  seq: 4
+
+http:
+  method: PUT
+  url: "{{baseUrl}}/api/v1/admin/works/{{workId}}"
+  body:
+    type: json
+    data: |-
+      {
+        "slug": "{{workSlug}}",
+        "status": "draft",
+        "links": [{"label": "Correo", "href": "mailto:someone@example.com"}],
+        "es": {"title": "Flujo de Bruno"}
+      }
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "400"
+    - expression: res.body.detail
+      operator: contains
+      value: https
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
