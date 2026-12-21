@@ -4,7 +4,7 @@ import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { system } from '../theme/system';
-import { COMPACT_MAX_WIDTH, HERO_MAX_WIDTH, IslandHero, islandSizes, posterLoading } from './island-hero';
+import { HERO_MAX_WIDTH, IslandHero, islandSizes, posterLoading } from './island-hero';
 import type { IslandSceneProps } from './island-scene';
 
 vi.mock('@/assets/img/isla.webp', () => ({ default: { src: '/isla.webp', width: 960, height: 720 } }));
@@ -216,14 +216,14 @@ describe('IslandHero: carga diferida', () => {
   });
 });
 
-describe('IslandHero fuera de la portada (BLOG-235)', () => {
+describe('IslandHero fuera de la portada (BLOG-245)', () => {
   function renderCompact() {
     return render(
       <ChakraProvider value={system}>
         <IslandHero
           alt={ALT}
           controls={{ label: 'l', instructions: 'i', loading: 'Cargando isla 3D' }}
-          maxWidth={COMPACT_MAX_WIDTH}
+          maxWidth={240}
           priority={false}
         />
       </ChakraProvider>,
@@ -263,7 +263,7 @@ describe('IslandHero fuera de la portada (BLOG-235)', () => {
 describe('islandSizes y posterLoading', () => {
   it('sizes: el ancho máximo cuando cabe con el margen; si no, la ventana menos el margen', () => {
     expect(islandSizes(HERO_MAX_WIDTH)).toBe('(min-width: 752px) 720px, calc(100vw - 2rem)');
-    expect(islandSizes(COMPACT_MAX_WIDTH)).toBe('(min-width: 512px) 480px, calc(100vw - 2rem)');
+    expect(islandSizes(240)).toBe('(min-width: 272px) 240px, calc(100vw - 2rem)');
   });
 
   it('la portada pide la imagen con prioridad alta; las demás, en diferido', () => {

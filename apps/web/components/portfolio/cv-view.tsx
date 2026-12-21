@@ -2,7 +2,7 @@ import { Box, Button, Flex, Heading, Stack, Text } from "@chakra-ui/react";
 import type { Metadata } from "next";
 
 import { ExternalLink } from "@/components/external-link";
-import { PageIsland } from "@/components/island/page-island";
+import { PageHero } from "@/components/island/page-hero";
 import { SectionHeading } from "@/components/section-heading";
 import { glassTeal, palette } from "@/lib/brand";
 import { localizedPath } from "@/lib/content/routes";
@@ -37,8 +37,7 @@ function Bullets({ items }: { items: readonly string[] }) {
 /**
  * CV en HTML en un idioma (ADR-028): el contenido sale de lib/content y el
  * botón de descarga solo aparece si la API tiene un PDF vigente de ese idioma.
- * La isla de la portada lo cierra, tras el contacto (BLOG-235): el CV se lee
- * primero y la isla no es el LCP.
+ * La isla de la portada va junto al nombre, en el encabezado (BLOG-245).
  */
 export function CvView({
   content,
@@ -53,17 +52,25 @@ export function CvView({
   return (
     <Stack gap="10">
       <Stack as="header" gap="3">
-        <Heading
-          as="h1"
-          fontSize={{ base: "3xl", md: "4xl" }}
-          fontWeight="800"
-          lineHeight="1.15"
-        >
-          {profile.name}
-        </Heading>
-        <Text fontSize={{ base: "md", md: "lg" }} fontWeight="600">
-          {cv.headline}
-        </Text>
+        <PageHero content={content}>
+          <Stack gap="3">
+            <Heading
+              as="h1"
+              fontSize={{ base: "3xl", md: "4xl" }}
+              fontWeight="800"
+              lineHeight="1.15"
+              // Dos líneas reservadas desde md: con la isla al lado, el nombre
+              // ocupa dos con la fuente web y una con la de respaldo, y el
+              // subtítulo saltaría al llegar la fuente (CLS, BLOG-245).
+              minH={{ md: "2.3em" }}
+            >
+              {profile.name}
+            </Heading>
+            <Text fontSize={{ base: "md", md: "lg" }} fontWeight="600">
+              {cv.headline}
+            </Text>
+          </Stack>
+        </PageHero>
         {pdfUrl && (
           <Flex
             className="glass"
@@ -219,8 +226,6 @@ export function CvView({
           ))}
         </Box>
       </Box>
-
-      <PageIsland content={content} />
     </Stack>
   );
 }

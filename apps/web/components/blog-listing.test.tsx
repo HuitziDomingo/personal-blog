@@ -1,15 +1,11 @@
 import { ChakraProvider } from '@chakra-ui/react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import type { PostSummary } from '@/lib/api';
-import { es } from '@/lib/content/es';
 
 import { BlogListing } from './blog-listing';
 import { system } from './theme/system';
-
-// Vitest no da medidas a las imágenes estáticas: las de assets/img/isla.webp.
-vi.mock('@/assets/img/isla.webp', () => ({ default: { src: '/isla.webp', width: 1440, height: 1080 } }));
 
 function post(n: number): PostSummary {
   return {
@@ -58,28 +54,20 @@ describe('BlogListing, subtítulo (BLOG-202)', () => {
   });
 });
 
-describe('BlogListing sin posts (BLOG-230)', () => {
-  it('muestra el texto de lib/content y el castillo decorativo', () => {
+describe('BlogListing sin isla ni castillo (BLOG-245)', () => {
+  it('sin posts muestra solo el texto de lib/content, sin el castillo', () => {
     const out = html([]);
 
     expect(out).toContain('Todavía no hay posts publicados.');
-    expect(out).toMatch(/<img alt="" aria-hidden="true"[^>]*castillo/);
+    expect(out).not.toContain('castillo');
+    expect(out).not.toMatch(/<img/);
   });
 
-  it('con posts no muestra el castillo', () => {
-    expect(html([post(1)])).not.toMatch(/<img alt="" aria-hidden="true"[^>]*castillo/);
-  });
-});
-
-describe('BlogListing, isla (BLOG-235)', () => {
-  it('cierra el listado con la isla, después de los posts y sin prioridad', () => {
+  it('con posts no lleva la isla ni el castillo', () => {
     const out = html([post(1)]);
-    const island = out.indexOf('data-island-phase="waiting"');
 
-    expect(island).toBeGreaterThan(out.indexOf('>Post 1<'));
-    expect(out).toContain(`alt="${es.ui.home.island.alt}"`);
-    expect(out).toMatch(/<img[^>]*loading="lazy"[^>]*src="[^"]*isla/);
-    expect(out).not.toContain('fetchPriority');
-    expect(out).not.toMatch(/fetchpriority/i);
+    expect(out).not.toContain('data-island-phase');
+    expect(out).not.toContain('isla');
+    expect(out).not.toContain('castillo');
   });
 });

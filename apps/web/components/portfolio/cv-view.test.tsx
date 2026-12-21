@@ -72,12 +72,13 @@ describe("CvView (ADR-028)", () => {
     expect(out).toMatch(/<h1[^>]*>Huitzitzili Domingo León Nieves<\/h1>/);
   });
 
-  it("cierra el CV con la isla, en su idioma y después del contacto (BLOG-235)", () => {
+  it("pone la isla junto al nombre, en el encabezado y en su idioma (BLOG-245)", () => {
     const out = html(<CvView content={en} pdfUrl={null} />);
+    const island = out.indexOf('data-island-phase="waiting"');
 
-    expect(out.indexOf('data-island-phase="waiting"')).toBeGreaterThan(
-      out.indexOf('id="cv-contacto"')
-    );
+    expect(island).toBeGreaterThan(out.indexOf("<h1"));
+    expect(island).toBeLessThan(out.indexOf("</header>"));
+    expect(out.match(/data-island-phase=/g)).toHaveLength(1);
     expect(out).toContain(`alt="${en.ui.home.island.alt}"`);
     expect(out).toContain(en.ui.home.island.loading);
   });
