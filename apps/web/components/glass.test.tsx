@@ -1,7 +1,7 @@
 import { ChakraProvider } from '@chakra-ui/react';
 import type { ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import type { PostSummary } from '@/lib/api';
 import { es } from '@/lib/content/es';
@@ -13,6 +13,9 @@ import { PostCard } from './post-card';
 import { CvView } from './portfolio/cv-view';
 import { system } from './theme/system';
 import { WorkCard } from './work-card';
+
+// Vitest no da medidas a las imágenes estáticas: las de assets/img/isla.webp.
+vi.mock('@/assets/img/isla.webp', () => ({ default: { src: '/isla.webp', width: 1440, height: 1080 } }));
 
 function html(node: ReactNode): string {
   return renderToStaticMarkup(<ChakraProvider value={system}>{node}</ChakraProvider>);

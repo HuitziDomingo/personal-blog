@@ -7,14 +7,14 @@ import castillo from '@/assets/img/castillo.webp';
 export const CASTLE_IMAGE = { width: 135, height: 256 } as const;
 
 /**
- * El castillo de la isla como adorno (BLOG-230, #245): la firma del footer, la
- * 404, el cierre de cada post y los estados vacíos.
+ * El castillo de la isla como adorno (BLOG-230, #245): la firma del footer, el
+ * cierre de cada post y los estados vacíos. La 404 muestra la isla 3D (BLOG-235).
  *
  * - Decorativo: `alt=""` y `aria-hidden`, fuera del árbol de accesibilidad.
  * - Ancho y alto fijos (el ancho sale de la proporción del archivo), así que
  *   el navegador reserva su caja antes de cargarlo: sin CLS.
  * - `loading="lazy"` y sin `preload` ni `fetchPriority`: no compite con el
- *   LCP. Los usos son chicos (el mayor, la 404, mide 128 px de alto) para que
+ *   LCP. Los usos son chicos (el mayor mide 64 px de alto) para que
  *   nunca sea el elemento más grande de la pantalla.
  */
 export function CastleMark({ height, style }: { height: number; style?: CSSProperties }) {
