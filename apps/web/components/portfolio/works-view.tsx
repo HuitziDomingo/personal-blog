@@ -1,6 +1,7 @@
 import { Heading, SimpleGrid, Stack } from '@chakra-ui/react';
 import type { Metadata } from 'next';
 
+import { PageIsland } from '@/components/island/page-island';
 import { WorkCard } from '@/components/work-card';
 import { localizedPath } from '@/lib/content/routes';
 import type { SiteContent } from '@/lib/content/types';
@@ -18,7 +19,7 @@ export function worksMetadata(content: SiteContent): Metadata {
   });
 }
 
-/** Rejilla de trabajos en un idioma. */
+/** Rejilla de trabajos en un idioma, cerrada por la isla de la portada (BLOG-235). */
 export function WorksView({ content }: { content: SiteContent }) {
   return (
     <Stack gap="8">
@@ -37,6 +38,7 @@ export function WorksView({ content }: { content: SiteContent }) {
           />
         ))}
       </SimpleGrid>
+      <PageIsland content={content} />
     </Stack>
   );
 }
