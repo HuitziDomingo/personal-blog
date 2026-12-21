@@ -1,5 +1,5 @@
 # ADR-026: Portadas de Posts Generadas con IA
-* Estado: Aprobado — parcialmente reemplazado por ADR-029 (punto 8), ADR-033 (punto 1, reintentos de la llamada a Gemini) y ADR-039 (punto 1, de dónde sale el tema cuando la vista previa usa la idea del agente)
+* Estado: Aprobado — parcialmente reemplazado por ADR-029 (punto 8), ADR-033 (punto 1, reintentos de la llamada a Gemini) ADR-039 (punto 1, de dónde sale el tema cuando la vista previa usa la idea del agente) y ADR-042 (puntos 9 y 10: el bucket guarda también imágenes subidas por el autor e `IMAGES_ENABLED` apaga solo la generación)
 * Fecha: 2026-11-17
 * Autor: León Nieves Huitzitzili Domingo
 * Complementa: ADR-021 (asistente de escritura; aquí se decide su punto 1, imágenes fuera de alcance) y ADR-017 (web pública)
