@@ -26,8 +26,6 @@ export type IslandPhase = 'waiting' | 'loading' | 'ready' | 'static';
 const ASPECT_RATIO = `${String(poster.width)} / ${String(poster.height)}`;
 /** Ancho máximo de la isla en la portada (la columna de la portada). */
 export const HERO_MAX_WIDTH = 720;
-/** Ancho máximo de la isla en las demás páginas (BLOG-235): más chica que el contenido. */
-export const COMPACT_MAX_WIDTH = 480;
 /** Margen lateral de la página (`main`): 1rem por lado. */
 const PAGE_GUTTER_PX = 32;
 
@@ -93,14 +91,19 @@ export interface IslandHeroProps {
    * portada va en `false`: carga diferida y sin prioridad alta.
    */
   priority?: boolean;
+  /**
+   * `sizes` de la imagen fija, cuando el hueco cambia de ancho con la
+   * ventana (el hero compacto, BLOG-245). Sin él, `islandSizes(maxWidth)`.
+   */
+  sizes?: string;
 }
 
 /**
- * La isla 3D: la de la portada (BLOG-107) y, más chica y sin prioridad, la de
- * la 404, /blog, el CV y los trabajos (BLOG-235).
+ * La isla 3D: la de la portada (BLOG-107) y, compacta y sin prioridad, la del
+ * hero de la 404, el CV y los trabajos (BLOG-245).
  */
-export function IslandHero({ alt, controls, maxWidth = HERO_MAX_WIDTH, priority = true }: IslandHeroProps) {
-  const sizes = islandSizes(maxWidth);
+export function IslandHero({ alt, controls, maxWidth = HERO_MAX_WIDTH, priority = true, sizes: sizesProp }: IslandHeroProps) {
+  const sizes = sizesProp ?? islandSizes(maxWidth);
   const loading = posterLoading(priority);
   const ref = useRef<HTMLDivElement>(null);
   const [phase, setPhase] = useState<IslandPhase>('waiting');

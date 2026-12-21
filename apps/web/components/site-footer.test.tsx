@@ -17,15 +17,12 @@ function html(): string {
 }
 
 describe('SiteFooter', () => {
-  it('signs with the small, decorative shield instead of the castle (BLOG-236)', () => {
+  it('goes without the shield or the castle: the header shield already links home (BLOG-245)', () => {
     const doc = new DOMParser().parseFromString(html(), 'text/html');
-    const shield = doc.querySelector('[data-testid="footer-shield"]');
 
-    expect(shield?.tagName.toLowerCase()).toBe('svg');
-    expect(shield?.getAttribute('aria-hidden')).toBe('true');
-    expect(shield?.getAttribute('focusable')).toBe('false');
-    expect(shield?.getAttribute('width')).toBe('28');
-    expect(shield?.getAttribute('height')).toBe('28');
+    expect(doc.querySelector('[data-testid="footer-shield"]')).toBeNull();
     expect(doc.querySelector('footer img')).toBeNull();
+    expect(doc.querySelector('footer svg[viewBox="0 0 64 64"]')).toBeNull();
+    expect(doc.querySelector('footer')?.textContent).toContain(`© ${String(new Date().getFullYear())}`);
   });
 });

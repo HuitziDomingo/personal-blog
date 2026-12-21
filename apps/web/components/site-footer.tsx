@@ -1,11 +1,10 @@
-import { Box, Container, Flex, HStack, Link, Stack, Text } from '@chakra-ui/react';
+import { Box, Container, HStack, Link, Stack, Text } from '@chakra-ui/react';
 import NextLink from 'next/link';
 
 import type { SiteContent } from '@/lib/content/types';
 import { profile, socialLinks } from '@/lib/site';
 
 import { SocialIcon } from './brand-icons';
-import { BrandShield } from './brand-shield';
 import { ExternalLink } from './external-link';
 import { RssIcon } from './icons';
 
@@ -30,13 +29,10 @@ export function SiteFooter({ ui }: { ui: SiteContent['ui']['footer'] }) {
               {ui.rss}
             </NextLink>
           </Link>
-          <Flex justify="space-between" align="center" wrap="wrap" gap="2">
-            <Text color="fg.muted" fontSize="sm">
-              © {new Date().getFullYear()} {profile.name}
-            </Text>
-            {/* La firma del sitio: el escudo del header, pequeño y decorativo (BLOG-236). */}
-            <BrandShield data-testid="footer-shield" width={28} height={28} style={{ flexShrink: 0 }} />
-          </Flex>
+          {/* Sin escudo (BLOG-245): el del header ya lleva al inicio. */}
+          <Text color="fg.muted" fontSize="sm">
+            © {new Date().getFullYear()} {profile.name}
+          </Text>
         </Stack>
       </Container>
     </Box>

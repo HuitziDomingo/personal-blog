@@ -1,4 +1,4 @@
-import { Box, Flex, Grid, Heading, LinkBox, LinkOverlay, Stack, Text } from '@chakra-ui/react';
+import { Box, Grid, Heading, LinkBox, LinkOverlay, Stack, Text } from '@chakra-ui/react';
 
 import youtube from '@/assets/img/works/youtube.webp';
 import type { PostSummary } from '@/lib/api';
@@ -6,9 +6,7 @@ import { es } from '@/lib/content/es';
 import { featuredVideo, blogDescription } from '@/lib/site';
 
 import { BlurImage } from './blur-image';
-import { CastleMark } from './castle-mark';
 import { ExternalLinkIcon } from './icons';
-import { PageIsland } from './island/page-island';
 import { Pagination } from './pagination';
 import { PostCard } from './post-card';
 import { SectionHeading } from './section-heading';
@@ -28,8 +26,7 @@ const GRID_COVER_SIZES = '(min-width: 768px) 25rem, calc(100vw - 2rem)';
  * derecha, arriba abajo) es el del DOM. Cada `li` es una rejilla de una celda
  * para que la card ocupe el alto de su fila y las dos de una fila alineen.
  *
- * La isla de la portada cierra el listado (BLOG-235): al final, fuera de la
- * primera pantalla, no empuja los posts ni compite con su portada por el LCP.
+ * El blog no lleva la isla ni el castillo, tampoco sin posts (BLOG-245).
  */
 export function BlogListing({ posts, current, total }: { posts: readonly PostSummary[]; current: number; total: number }) {
   return (
@@ -47,10 +44,7 @@ export function BlogListing({ posts, current, total }: { posts: readonly PostSum
       </Stack>
 
       {posts.length === 0 ? (
-        <Flex align="center" gap="4">
-          <CastleMark height={64} />
-          <Text color="fg.muted">{es.ui.home.noPosts}</Text>
-        </Flex>
+        <Text color="fg.muted">{es.ui.home.noPosts}</Text>
       ) : (
         <Grid as="ul" listStyleType="none" gap="5" templateColumns={{ base: 'minmax(0, 1fr)', md: 'repeat(2, minmax(0, 1fr))' }}>
           {posts.map((post, index) => (
@@ -98,8 +92,6 @@ export function BlogListing({ posts, current, total }: { posts: readonly PostSum
           </LinkBox>
         </Box>
       )}
-
-      <PageIsland content={es} />
     </Stack>
   );
 }
