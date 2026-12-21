@@ -18,6 +18,8 @@ export const API_PATHS = {
   adminComments: '/api/v1/admin/comments',
   adminCV: '/api/v1/admin/cv',
   adminImages: '/api/v1/admin/images',
+  adminWorks: '/api/v1/admin/works',
+  adminWorksOrder: '/api/v1/admin/works/order',
   improveWriting: '/api/v1/admin/assistant/improve-writing',
   suggestMetadata: '/api/v1/admin/assistant/suggest-metadata',
   suggestCover: '/api/v1/admin/assistant/suggest-cover',

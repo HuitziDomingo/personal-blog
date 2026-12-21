@@ -31,6 +31,11 @@ export const routes: Routes = [
         loadChildren: () => import('./features/posts/posts.routes').then((m) => m.POSTS_ROUTES),
       },
       {
+        // Trabajos del portafolio (ADR-041).
+        path: 'works',
+        loadChildren: () => import('./features/works/works.routes').then((m) => m.WORKS_ROUTES),
+      },
+      {
         path: 'comments',
         title: 'Comentarios · Admin',
         loadComponent: () => import('./features/comments/comments-queue.page').then((m) => m.CommentsQueuePage),
