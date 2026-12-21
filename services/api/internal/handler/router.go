@@ -71,6 +71,8 @@ type RouterConfig struct {
 	// InlineImages implementa la subida de imágenes en línea (ADR-040); es
 	// obligatorio, aunque no haya almacén de archivos.
 	InlineImages InlineImages
+	// Works implementa los trabajos del portafolio (ADR-041); es obligatorio.
+	Works Works
 	// Media sirve los archivos guardados en disco en desarrollo, bajo
 	// /media/. Nil en producción, donde los sirve el almacenamiento.
 	Media http.Handler
@@ -142,6 +144,10 @@ func NewRouter(pinger Pinger, spec *openapi3.T, cfg RouterConfig) (*gin.Engine, 
 		return nil, errors.New("router needs inline images")
 	}
 
+	if cfg.Works == nil {
+		return nil, errors.New("router needs works")
+	}
+
 	registerBodyDecoders()
 
 	if err := cfg.RateLimits.validate(); err != nil {
@@ -198,7 +204,7 @@ func NewRouter(pinger Pinger, spec *openapi3.T, cfg RouterConfig) (*gin.Engine, 
 			AuthenticationFunc: authenticateRequest,
 		},
 	})
-	handlers := gen.NewStrictHandlerWithOptions(server{sessions: cfg.Sessions, posts: cfg.Posts, assistant: cfg.Assistant, comments: cfg.Comments, cvs: cfg.CVs, covers: cfg.Covers, rag: cfg.RAG, agent: cfg.Agent, inlineImages: cfg.InlineImages}, nil, gen.StrictGinServerOptions{
+	handlers := gen.NewStrictHandlerWithOptions(server{sessions: cfg.Sessions, posts: cfg.Posts, assistant: cfg.Assistant, comments: cfg.Comments, cvs: cfg.CVs, covers: cfg.Covers, rag: cfg.RAG, agent: cfg.Agent, inlineImages: cfg.InlineImages, works: cfg.Works}, nil, gen.StrictGinServerOptions{
 		RequestErrorHandlerFunc:  requestError,
 		HandlerErrorFunc:         handlerError,
 		ResponseErrorHandlerFunc: responseError,

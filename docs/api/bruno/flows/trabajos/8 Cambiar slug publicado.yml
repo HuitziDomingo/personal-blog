@@ -1,0 +1,29 @@
+info:
+  name: 8 Cambiar slug publicado
+  type: http
+  seq: 8
+
+http:
+  method: PUT
+  url: "{{baseUrl}}/api/v1/admin/works/{{workId}}"
+  body:
+    type: json
+    data: |-
+      {
+        "slug": "{{workSlug}}-otro",
+        "status": "draft",
+        "es": {"title": "Flujo de Bruno"}
+      }
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "409"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true

@@ -1,0 +1,28 @@
+info:
+  name: 9 Listar en el admin
+  type: http
+  seq: 9
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/v1/admin/works"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+  scripts:
+    - type: after-response
+      code: |-
+        // El trabajo de esta corrida pasa al principio; los demás conservan
+        // su orden relativo.
+        const others = res.body.items.map((item) => item.id).filter((id) => id !== bru.getVar("workId"));
+        bru.setVar("workOrder", JSON.stringify([bru.getVar("workId"), ...others]));
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true

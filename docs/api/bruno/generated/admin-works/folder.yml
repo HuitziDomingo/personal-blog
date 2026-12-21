@@ -1,0 +1,10 @@
+info:
+  name: admin-works
+  type: folder
+
+request:
+  auth: inherit
+
+docs:
+  content: "Gestión de los trabajos del portafolio desde el admin (ADR-041). Son públicos: no deben incluir teléfonos ni datos personales."
+  type: text/markdown

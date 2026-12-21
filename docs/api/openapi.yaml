@@ -36,6 +36,12 @@ tags:
     description: >-
       Índice de los posts publicados para «mejorar con contexto» (ADR-027).
       Apagado por defecto (RAG_ENABLED=false).
+  - name: works
+    description: Lectura pública de los trabajos publicados del portafolio (ADR-041).
+  - name: admin-works
+    description: >-
+      Gestión de los trabajos del portafolio desde el admin (ADR-041). Son
+      públicos: no deben incluir teléfonos ni datos personales.
   - name: admin-agent
     description: >-
       Agente editorial (ADR-035): revisa el borrador de un post con las
@@ -1309,6 +1315,237 @@ paths:
         default:
           $ref: "#/components/responses/UnexpectedError"
 
+  /api/v1/works:
+    get:
+      tags: [works]
+      operationId: listPublishedWorks
+      summary: Lista los trabajos publicados.
+      description: Por `order`, con los campos de la tarjeta en los dos idiomas (ADR-041, punto 6).
+      security: []
+      responses:
+        "200":
+          description: Trabajos publicados.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicWorkList"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/UnexpectedError"
+
+  /api/v1/works/{slug}:
+    get:
+      tags: [works]
+      operationId: getPublishedWork
+      summary: Devuelve un trabajo publicado por su slug.
+      description: Un borrador responde 404, igual que un slug que no existe.
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/WorkSlug"
+      responses:
+        "200":
+          description: Trabajo publicado, en los dos idiomas.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicWork"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/UnexpectedError"
+
+  /api/v1/admin/works:
+    get:
+      tags: [admin-works]
+      operationId: listWorks
+      summary: Lista los trabajos en cualquier estado.
+      description: Por `order`. Son pocos (como mucho 100), así que no hay paginación.
+      security:
+        - accessCookie: []
+      responses:
+        "200":
+          description: Todos los trabajos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/UnexpectedError"
+    post:
+      tags: [admin-works]
+      operationId: createWork
+      summary: Crea un trabajo.
+      description: El trabajo nuevo va al final del orden.
+      security:
+        - accessCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WorkWrite"
+      responses:
+        "201":
+          description: Trabajo creado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Work"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/UnexpectedError"
+
+  /api/v1/admin/works/order:
+    put:
+      tags: [admin-works]
+      operationId: reorderWorks
+      summary: Cambia el orden de los trabajos.
+      description: >-
+        Recibe los ids de todos los trabajos, cada uno una vez, en el nuevo
+        orden. Si falta alguno, sobra o se repite, responde 400.
+      security:
+        - accessCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WorkOrder"
+      responses:
+        "200":
+          description: Todos los trabajos, en el nuevo orden.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkList"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/UnexpectedError"
+
+  /api/v1/admin/works/{id}:
+    parameters:
+      - $ref: "#/components/parameters/WorkId"
+    get:
+      tags: [admin-works]
+      operationId: getWork
+      summary: Devuelve un trabajo en cualquier estado.
+      security:
+        - accessCookie: []
+      responses:
+        "200":
+          description: Trabajo.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Work"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/UnexpectedError"
+    put:
+      tags: [admin-works]
+      operationId: updateWork
+      summary: Reemplaza los datos editables de un trabajo.
+      description: >-
+        Publicar es pasar `status` a `published`, y pide los dos idiomas
+        completos. El slug solo cambia mientras el trabajo no se ha publicado
+        nunca; si no, responde 409.
+      security:
+        - accessCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WorkWrite"
+      responses:
+        "200":
+          description: Trabajo actualizado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Work"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/UnexpectedError"
+    delete:
+      tags: [admin-works]
+      operationId: deleteWork
+      summary: Despublica un trabajo.
+      description: >-
+        No hay borrado físico. El trabajo vuelve a `draft`, deja de verse en la
+        API pública y conserva su slug y su `publishedAt`. Despublicar un
+        borrador no cambia nada.
+      security:
+        - accessCookie: []
+      responses:
+        "204":
+          description: Trabajo despublicado.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/UnexpectedError"
+
 components:
   securitySchemes:
     accessCookie:
@@ -1331,6 +1568,21 @@ components:
         type: string
 
   parameters:
+    WorkId:
+      name: id
+      in: path
+      required: true
+      description: Identificador del trabajo.
+      schema:
+        type: string
+        pattern: "^[0-9a-f]{24}$"
+    WorkSlug:
+      name: slug
+      in: path
+      required: true
+      description: Identificador del trabajo en la URL.
+      schema:
+        $ref: "#/components/schemas/Slug"
     PostId:
       name: id
       in: path
@@ -1429,7 +1681,7 @@ components:
           schema:
             $ref: "#/components/schemas/Problem"
     Conflict:
-      description: El slug ya está en uso, o el post ya se publicó alguna vez y su slug no puede cambiar.
+      description: El slug ya está en uso, o el post o el trabajo ya se publicó alguna vez y su slug no puede cambiar.
       content:
         application/problem+json:
           schema:
@@ -2634,3 +2886,306 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/AgentRunSummary"
+
+    WorkStatus:
+      type: string
+      enum: [draft, published]
+
+    YearMonth:
+      type: string
+      pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$"
+      description: Año y mes, `YYYY-MM`.
+
+    WorkLink:
+      type: object
+      description: >-
+        Un enlace del trabajo. `href` es `https:`; `http:` solo se acepta para
+        `localhost` y `127.0.0.1` (desarrollo). `mailto:`, `tel:` y cualquier
+        otro esquema responden 400 (ADR-041, puntos 3 y 4).
+      required: [label, href]
+      properties:
+        label:
+          type: string
+          minLength: 1
+          maxLength: 80
+        href:
+          type: string
+          minLength: 1
+          maxLength: 2048
+
+    WorkCoverAlt:
+      type: object
+      description: Texto alternativo por idioma. El de español es obligatorio; el de inglés, para publicar.
+      required: [es]
+      properties:
+        es:
+          type: string
+          minLength: 1
+          maxLength: 250
+        en:
+          type: string
+          maxLength: 250
+
+    WorkCover:
+      type: object
+      description: >-
+        Portada del trabajo, subida con `POST /api/v1/admin/images` (ADR-040).
+        `url` sigue las reglas de `href` en los enlaces.
+      required: [url, alt]
+      properties:
+        url:
+          type: string
+          minLength: 1
+          maxLength: 2048
+        alt:
+          $ref: "#/components/schemas/WorkCoverAlt"
+
+    WorkLocaleWrite:
+      type: object
+      description: >-
+        Los textos de un idioma. Para guardar un borrador basta `title` en
+        español; para publicar hacen falta `title`, `summary` y `content` en
+        los dos idiomas.
+      properties:
+        title:
+          type: string
+          maxLength: 200
+          description: El de la rejilla.
+        heading:
+          type: string
+          maxLength: 200
+          description: El de la página. Vacío, la web usa `title`.
+        summary:
+          type: string
+          maxLength: 300
+          description: La tarjeta y la meta description.
+        content:
+          type: string
+          maxLength: 50000
+          description: Descripción en Markdown. Se guarda tal cual; la web la sanitiza al mostrarla.
+
+    WorkWrite:
+      type: object
+      description: >-
+        Datos editables de un trabajo. No guarda teléfonos, direcciones ni
+        correos: esta información es pública (ADR-041, punto 4). El orden se
+        cambia con `PUT /api/v1/admin/works/order`.
+      required: [slug, status, es]
+      properties:
+        slug:
+          $ref: "#/components/schemas/Slug"
+        client:
+          type: string
+          maxLength: 120
+          description: Empresa o cliente.
+        role:
+          type: string
+          maxLength: 120
+        startDate:
+          $ref: "#/components/schemas/YearMonth"
+        endDate:
+          $ref: "#/components/schemas/YearMonth"
+        stack:
+          type: array
+          maxItems: 20
+          description: Se guardan como los tags de los posts, en minúsculas, con los espacios colapsados y sin duplicados.
+          items:
+            type: string
+            minLength: 1
+            maxLength: 50
+        links:
+          type: array
+          maxItems: 5
+          items:
+            $ref: "#/components/schemas/WorkLink"
+        cover:
+          $ref: "#/components/schemas/WorkCover"
+        status:
+          $ref: "#/components/schemas/WorkStatus"
+        es:
+          $ref: "#/components/schemas/WorkLocaleWrite"
+        en:
+          $ref: "#/components/schemas/WorkLocaleWrite"
+
+    WorkLocale:
+      type: object
+      required: [title, heading, summary, content]
+      properties:
+        title:
+          type: string
+        heading:
+          type: string
+        summary:
+          type: string
+        content:
+          type: string
+
+    Work:
+      type: object
+      description: Un trabajo tal como lo ve el admin.
+      required: [id, slug, client, role, stack, links, status, order, publishedAt, createdAt, updatedAt, es, en]
+      properties:
+        id:
+          type: string
+        slug:
+          type: string
+        client:
+          type: string
+        role:
+          type: string
+        startDate:
+          type: string
+          description: "`YYYY-MM`. Falta si no se ha fijado."
+        endDate:
+          type: string
+          description: "`YYYY-MM`. Falta si el trabajo sigue en curso."
+        stack:
+          type: array
+          items:
+            type: string
+        links:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkLink"
+        cover:
+          $ref: "#/components/schemas/WorkCover"
+        status:
+          $ref: "#/components/schemas/WorkStatus"
+        order:
+          type: integer
+          format: int32
+          description: Posición en la lista, desde 0.
+        publishedAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: La primera vez que se publicó. Nulo si nunca se ha publicado.
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        es:
+          $ref: "#/components/schemas/WorkLocale"
+        en:
+          $ref: "#/components/schemas/WorkLocale"
+
+    WorkList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Work"
+
+    WorkOrder:
+      type: object
+      required: [ids]
+      properties:
+        ids:
+          type: array
+          minItems: 1
+          maxItems: 100
+          uniqueItems: true
+          items:
+            type: string
+            pattern: "^[0-9a-f]{24}$"
+
+    PublicWorkCardLocale:
+      type: object
+      required: [title, heading, summary]
+      properties:
+        title:
+          type: string
+        heading:
+          type: string
+        summary:
+          type: string
+
+    PublicWorkSummary:
+      type: object
+      description: >-
+        La tarjeta de un trabajo publicado. Sin el id interno ni datos del
+        admin (ADR-041, punto 6).
+      required: [slug, client, role, stack, links, publishedAt, updatedAt, es, en]
+      properties:
+        slug:
+          type: string
+        client:
+          type: string
+        role:
+          type: string
+        startDate:
+          type: string
+          description: "`YYYY-MM`."
+        endDate:
+          type: string
+          description: "`YYYY-MM`. Falta si el trabajo sigue en curso."
+        stack:
+          type: array
+          items:
+            type: string
+        links:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkLink"
+        cover:
+          $ref: "#/components/schemas/WorkCover"
+        publishedAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+          description: Para el `lastModified` del sitemap.
+        es:
+          $ref: "#/components/schemas/PublicWorkCardLocale"
+        en:
+          $ref: "#/components/schemas/PublicWorkCardLocale"
+
+    PublicWorkList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/PublicWorkSummary"
+
+    PublicWork:
+      type: object
+      description: Un trabajo publicado, con su descripción en los dos idiomas.
+      required: [slug, client, role, stack, links, publishedAt, updatedAt, es, en]
+      properties:
+        slug:
+          type: string
+        client:
+          type: string
+        role:
+          type: string
+        startDate:
+          type: string
+        endDate:
+          type: string
+        stack:
+          type: array
+          items:
+            type: string
+        links:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkLink"
+        cover:
+          $ref: "#/components/schemas/WorkCover"
+        publishedAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        es:
+          $ref: "#/components/schemas/WorkLocale"
+        en:
+          $ref: "#/components/schemas/WorkLocale"

@@ -1,0 +1,55 @@
+info:
+  name: 2 Crear borrador
+  type: http
+  seq: 2
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/v1/admin/works"
+  body:
+    type: json
+    data: |-
+      {
+        "slug": "{{workSlug}}",
+        "stack": ["Go", "go", "  Angular   Material "],
+        "status": "draft",
+        "es": {"title": "Flujo de Bruno"}
+      }
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "201"
+    - expression: res.body.status
+      operator: eq
+      value: draft
+    - expression: res.body.id
+      operator: isString
+  scripts:
+    - type: before-request
+      code: |-
+        bru.setVar("workSlug", "flujo-bruno-" + Date.now());
+    - type: after-response
+      code: |-
+        bru.setVar("workId", res.body.id);
+    - type: tests
+      code: |-
+        test("normalizes the stack like post tags", function () {
+          expect(res.body.stack).to.eql(["go", "angular material"]);
+        });
+
+        test("a draft has no publishedAt", function () {
+          expect(res.body.publishedAt).to.equal(null);
+        });
+
+        test("is not cached", function () {
+          expect(res.getHeader("cache-control")).to.equal("no-store");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true

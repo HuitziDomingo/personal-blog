@@ -1,0 +1,113 @@
+info:
+  name: Lista los trabajos publicados
+  type: http
+  seq: 1
+  tags:
+    - works
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/v1/works"
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+examples:
+  - name: 200 Response
+    description: Trabajos publicados.
+    request:
+      url: "{{baseUrl}}/api/v1/works"
+      method: GET
+    response:
+      status: 200
+      statusText: OK
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: |-
+          {
+            "items": [
+              {
+                "slug": "",
+                "client": "",
+                "role": "",
+                "startDate": "",
+                "endDate": "",
+                "stack": [],
+                "links": [
+                  {
+                    "label": "",
+                    "href": ""
+                  }
+                ],
+                "cover": {
+                  "url": "",
+                  "alt": {
+                    "es": "",
+                    "en": ""
+                  }
+                },
+                "publishedAt": "",
+                "updatedAt": "",
+                "es": {
+                  "title": "",
+                  "heading": "",
+                  "summary": ""
+                },
+                "en": {
+                  "title": "",
+                  "heading": "",
+                  "summary": ""
+                }
+              }
+            ]
+          }
+  - name: 429 Response
+    description: Se superó el límite de peticiones de la IP, o el de logins fallidos del email.
+    request:
+      url: "{{baseUrl}}/api/v1/works"
+      method: GET
+    response:
+      status: 429
+      statusText: Too Many Requests
+      headers:
+        - name: Content-Type
+          value: application/problem+json
+      body:
+        type: json
+        data: |-
+          {
+            "type": "",
+            "title": "",
+            "status": 0,
+            "detail": "",
+            "instance": ""
+          }
+  - name: default Response
+    description: Error inesperado.
+    request:
+      url: "{{baseUrl}}/api/v1/works"
+      method: GET
+    response:
+      headers:
+        - name: Content-Type
+          value: application/problem+json
+      body:
+        type: json
+        data: |-
+          {
+            "type": "",
+            "title": "",
+            "status": 0,
+            "detail": "",
+            "instance": ""
+          }
+
+docs: Por `order`, con los campos de la tarjeta en los dos idiomas (ADR-041, punto 6).
