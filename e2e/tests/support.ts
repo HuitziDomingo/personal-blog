@@ -1,4 +1,4 @@
-import { APIRequestContext, expect, Page } from '@playwright/test';
+import { APIRequestContext, expect, Locator, Page } from '@playwright/test';
 
 import type { components } from '@personal-blog/api-types';
 
@@ -55,3 +55,16 @@ export async function publicSlugs(request: APIRequestContext): Promise<string[]>
 
   return page.items.map((post) => post.slug);
 }
+
+/**
+ * El aviso (toast, BLOG-229) con ese texto: el último, por si quedó uno igual
+ * de una acción anterior. Se busca por `[data-sonner-toast]`, el atributo de
+ * cada toast en todas las versiones de Sonner de Spartan, y no por la región
+ * `aria-live`: en @spartan-ng/brain 1.9.0 el `aria-live` va en cada toast y no
+ * en la `<section>`, y con una instalación vieja el selector anterior no
+ * encontraba nada aunque el toast estuviera en pantalla.
+ */
+export function toast(page: Page, text: string): Locator {
+  return page.locator('[data-sonner-toast]', { hasText: text }).last();
+}
+
