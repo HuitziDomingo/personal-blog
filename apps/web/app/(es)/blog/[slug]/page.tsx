@@ -1,11 +1,10 @@
-import { Box, Flex, Heading, HStack, Link, Stack, Text } from '@chakra-ui/react';
+import { Box, Heading, HStack, Link, Stack, Text } from '@chakra-ui/react';
 import type { Metadata } from 'next';
 import NextLink from 'next/link';
 import { notFound } from 'next/navigation';
 import { cache } from 'react';
 
 import { AuthorCard } from '@/components/author-card';
-import { CastleMark } from '@/components/castle-mark';
 import { CommentsSection } from '@/components/comments/comments-section';
 import { ArrowLeftIcon, ClockIcon } from '@/components/icons';
 import { PostBody } from '@/components/post-body';
@@ -118,10 +117,6 @@ export default async function PostPage({ params }: PageProps) {
 
       <PostBody html={html} />
 
-      {/* Firma al final del artículo: el castillo de la isla (BLOG-230). */}
-      <Flex justify="center" mt="12">
-        <CastleMark height={48} />
-      </Flex>
 
       <Box mt="8">
         <AuthorCard />
