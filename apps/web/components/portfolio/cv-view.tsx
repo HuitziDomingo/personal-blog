@@ -2,6 +2,7 @@ import { Box, Button, Flex, Heading, Stack, Text } from "@chakra-ui/react";
 import type { Metadata } from "next";
 
 import { ExternalLink } from "@/components/external-link";
+import { PageIsland } from "@/components/island/page-island";
 import { SectionHeading } from "@/components/section-heading";
 import { glassTeal, palette } from "@/lib/brand";
 import { localizedPath } from "@/lib/content/routes";
@@ -36,6 +37,8 @@ function Bullets({ items }: { items: readonly string[] }) {
 /**
  * CV en HTML en un idioma (ADR-028): el contenido sale de lib/content y el
  * botón de descarga solo aparece si la API tiene un PDF vigente de ese idioma.
+ * La isla de la portada lo cierra, tras el contacto (BLOG-235): el CV se lee
+ * primero y la isla no es el LCP.
  */
 export function CvView({
   content,
@@ -216,6 +219,8 @@ export function CvView({
           ))}
         </Box>
       </Box>
+
+      <PageIsland content={content} />
     </Stack>
   );
 }
