@@ -46,6 +46,11 @@ export function islandSizes(maxWidth: number): string {
 export function posterLoading(priority: boolean): { fetchPriority?: 'high'; loading?: 'lazy' } {
   return priority ? { fetchPriority: 'high' } : { loading: 'lazy' };
 }
+/** Media query de las ventanas más angostas que `px` (sin solaparse con `min-width: px`). */
+export function belowQuery(px: number): string {
+  return `(max-width: ${String(px - 0.02)}px)`;
+}
+
 /** GIF transparente de 1 px: lo que pide `<picture>` cuando no hay reduced-motion (no descarga nada). */
 const BLANK = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 /** Visualmente oculto, pero en el árbol de accesibilidad (como `sr-only`). */
@@ -64,11 +69,27 @@ const VISUALLY_HIDDEN = {
  * pintado; sin él, `<picture>` elige un GIF vacío (la imagen ni se descarga) y
  * queda oculta a la vista, pero su alt sigue describiendo la isla.
  */
-function MotionAwarePoster({ alt, sizes, priority }: { alt: string; sizes: string; priority: boolean }) {
+function MotionAwarePoster({
+  alt,
+  sizes,
+  priority,
+  staticBelow,
+}: {
+  alt: string;
+  sizes: string;
+  priority: boolean;
+  staticBelow?: number | undefined;
+}) {
   const { props } = getImageProps({ src: poster, alt, sizes, ...posterLoading(priority) });
+  // Donde la isla siempre es fija (`staticBelow`), la imagen se ve desde el
+  // primer pintado: su `<source>` va antes que el GIF vacío y no se oculta.
+  const hidden = staticBelow
+    ? { [`@media (prefers-reduced-motion: no-preference) and (min-width: ${String(staticBelow)}px)`]: VISUALLY_HIDDEN }
+    : undefined;
   return (
-    <Box asChild _motionSafe={VISUALLY_HIDDEN}>
+    <Box asChild {...(hidden ? { css: hidden } : { _motionSafe: VISUALLY_HIDDEN })}>
       <picture>
+        {staticBelow && <source media={belowQuery(staticBelow)} srcSet={props.srcSet} sizes={props.sizes} />}
         <source media="(prefers-reduced-motion: no-preference)" srcSet={BLANK} />
         <img {...props} alt={alt} style={{ width: '100%', height: 'auto' }} />
       </picture>
@@ -96,13 +117,25 @@ export interface IslandHeroProps {
    * ventana (el hero compacto, BLOG-245). Sin él, `islandSizes(maxWidth)`.
    */
   sizes?: string;
+  /**
+   * Ancho de ventana en px por debajo del cual la isla es siempre la imagen
+   * fija, sin three.js (BLOG-246: el hero compacto en móvil, donde mide 120 px).
+   */
+  staticBelow?: number;
 }
 
 /**
  * La isla 3D: la de la portada (BLOG-107) y, compacta y sin prioridad, la del
  * hero de la 404, el CV y los trabajos (BLOG-245).
  */
-export function IslandHero({ alt, controls, maxWidth = HERO_MAX_WIDTH, priority = true, sizes: sizesProp }: IslandHeroProps) {
+export function IslandHero({
+  alt,
+  controls,
+  maxWidth = HERO_MAX_WIDTH,
+  priority = true,
+  sizes: sizesProp,
+  staticBelow,
+}: IslandHeroProps) {
   const sizes = sizesProp ?? islandSizes(maxWidth);
   const loading = posterLoading(priority);
   const ref = useRef<HTMLDivElement>(null);
@@ -114,7 +147,11 @@ export function IslandHero({ alt, controls, maxWidth = HERO_MAX_WIDTH, priority 
       return;
     }
     const reducedMotion = window.matchMedia(REDUCED_MOTION_QUERY);
-    if (islandMode({ reducedMotion: reducedMotion.matches, webgl: supportsWebGL(document) }) === 'static') {
+    const alwaysStatic = staticBelow !== undefined && window.matchMedia(belowQuery(staticBelow)).matches;
+    if (
+      alwaysStatic ||
+      islandMode({ reducedMotion: reducedMotion.matches, webgl: supportsWebGL(document) }) === 'static'
+    ) {
       setPhase('static');
       return;
     }
@@ -139,7 +176,7 @@ export function IslandHero({ alt, controls, maxWidth = HERO_MAX_WIDTH, priority 
       cancel();
       reducedMotion.removeEventListener('change', onMotionChange);
     };
-  }, []);
+  }, [staticBelow]);
 
   const showScene = phase === 'loading' || phase === 'ready';
 
@@ -156,7 +193,7 @@ export function IslandHero({ alt, controls, maxWidth = HERO_MAX_WIDTH, priority 
       {phase === 'static' ? (
         <Image src={poster} alt={alt} sizes={sizes} {...loading} style={{ width: '100%', height: 'auto' }} />
       ) : (
-        <MotionAwarePoster alt={alt} sizes={sizes} priority={priority} />
+        <MotionAwarePoster alt={alt} sizes={sizes} priority={priority} staticBelow={staticBelow} />
       )}
       {(phase === 'waiting' || phase === 'loading') && (
         // Como el spinner del perro: centrado en el hueco mientras carga el
@@ -169,6 +206,7 @@ export function IslandHero({ alt, controls, maxWidth = HERO_MAX_WIDTH, priority 
           alignItems="center"
           justifyContent="center"
           _motionReduce={{ display: 'none' }}
+          {...(staticBelow ? { css: { [`@media ${belowQuery(staticBelow)}`]: { display: 'none' } } } : {})}
           data-island-spinner=""
         >
           <Spinner
