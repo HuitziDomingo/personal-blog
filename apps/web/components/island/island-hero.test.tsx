@@ -4,17 +4,33 @@ import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { system } from '../theme/system';
-import { IslandHero } from './island-hero';
+import { COMPACT_MAX_WIDTH, HERO_MAX_WIDTH, IslandHero, islandSizes, posterLoading } from './island-hero';
 import type { IslandSceneProps } from './island-scene';
 
 vi.mock('@/assets/img/isla.webp', () => ({ default: { src: '/isla.webp', width: 960, height: 720 } }));
 
 vi.mock('next/image', () => ({
-  default: ({ src, alt, fetchPriority }: { src: { src: string }; alt: string; fetchPriority?: 'high' | 'low' | 'auto' }) => (
-    <img src={src.src} alt={alt} fetchPriority={fetchPriority} />
-  ),
-  getImageProps: ({ src, fetchPriority }: { src: { src: string }; fetchPriority?: 'high' | 'low' | 'auto' }) => ({
-    props: { src: src.src, fetchPriority },
+  default: ({
+    src,
+    alt,
+    fetchPriority,
+    loading,
+  }: {
+    src: { src: string };
+    alt: string;
+    fetchPriority?: 'high' | 'low' | 'auto';
+    loading?: 'lazy' | 'eager';
+  }) => <img src={src.src} alt={alt} fetchPriority={fetchPriority} loading={loading} />,
+  getImageProps: ({
+    src,
+    fetchPriority,
+    loading,
+  }: {
+    src: { src: string };
+    fetchPriority?: 'high' | 'low' | 'auto';
+    loading?: 'lazy' | 'eager';
+  }) => ({
+    props: { src: src.src, fetchPriority, loading },
   }),
 }));
 
@@ -197,5 +213,61 @@ describe('IslandHero: carga diferida', () => {
     expect(screen.queryByRole('status')).toBeNull();
     // La imagen sigue en el DOM con su alt, que describe también la escena.
     expect(screen.getByRole('img', { name: ALT })).toBeTruthy();
+  });
+});
+
+describe('IslandHero fuera de la portada (BLOG-235)', () => {
+  function renderCompact() {
+    return render(
+      <ChakraProvider value={system}>
+        <IslandHero
+          alt={ALT}
+          controls={{ label: 'l', instructions: 'i', loading: 'Cargando isla 3D' }}
+          maxWidth={COMPACT_MAX_WIDTH}
+          priority={false}
+        />
+      </ChakraProvider>,
+    );
+  }
+
+  it('sin prioridad, la imagen fija es lazy y sin fetchpriority', () => {
+    renderCompact();
+    const img = screen.getByRole('img', { name: ALT });
+
+    expect(img.getAttribute('fetchpriority')).toBeNull();
+    expect(img.getAttribute('loading')).toBe('lazy');
+  });
+
+  it('con reduced-motion, la imagen fija tampoco tiene prioridad', () => {
+    reducedMotion = true;
+    renderCompact();
+    const img = screen.getByRole('img', { name: ALT });
+
+    expect(img.getAttribute('fetchpriority')).toBeNull();
+    expect(img.getAttribute('loading')).toBe('lazy');
+  });
+
+  it('espera igual que la de la portada: idle y en pantalla', () => {
+    const { container } = renderCompact();
+    act(() => {
+      goIdle?.();
+    });
+    expect(sceneMounts).not.toHaveBeenCalled();
+    act(() => {
+      intersect?.(true);
+    });
+    expect(phase(container)).toBe('loading');
+  });
+});
+
+describe('islandSizes y posterLoading', () => {
+  it('sizes: el ancho máximo cuando cabe con el margen; si no, la ventana menos el margen', () => {
+    expect(islandSizes(HERO_MAX_WIDTH)).toBe('(min-width: 752px) 720px, calc(100vw - 2rem)');
+    expect(islandSizes(COMPACT_MAX_WIDTH)).toBe('(min-width: 512px) 480px, calc(100vw - 2rem)');
+  });
+
+  it('la portada pide la imagen con prioridad alta; las demás, en diferido', () => {
+    expect(posterLoading(true)).toEqual({ fetchPriority: 'high' });
+    expect(posterLoading(false)).toEqual({ loading: 'lazy' });
   });
 });

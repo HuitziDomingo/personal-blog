@@ -1,13 +1,16 @@
 import { ChakraProvider } from "@chakra-ui/react";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { en } from "@/lib/content/en";
 import { es } from "@/lib/content/es";
 
 import { system } from "../theme/system";
 import { CvView } from "./cv-view";
+
+// Vitest no da medidas a las imágenes estáticas: las de assets/img/isla.webp.
+vi.mock("@/assets/img/isla.webp", () => ({ default: { src: "/isla.webp", width: 1440, height: 1080 } }));
 
 function html(node: ReactNode): string {
   return renderToStaticMarkup(
@@ -67,5 +70,15 @@ describe("CvView (ADR-028)", () => {
 
     expect(out.match(/<h1/g)).toHaveLength(1);
     expect(out).toMatch(/<h1[^>]*>Huitzitzili Domingo León Nieves<\/h1>/);
+  });
+
+  it("cierra el CV con la isla, en su idioma y después del contacto (BLOG-235)", () => {
+    const out = html(<CvView content={en} pdfUrl={null} />);
+
+    expect(out.indexOf('data-island-phase="waiting"')).toBeGreaterThan(
+      out.indexOf('id="cv-contacto"')
+    );
+    expect(out).toContain(`alt="${en.ui.home.island.alt}"`);
+    expect(out).toContain(en.ui.home.island.loading);
   });
 });
