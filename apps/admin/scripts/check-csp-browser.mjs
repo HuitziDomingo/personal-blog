@@ -12,7 +12,7 @@
 //   antes de que exista <body>: corre bajo la CSP, antes que Angular;
 // - el editor de posts (Milkdown, ADR-018) carga, con su tema desde la hoja
 //   aparte, y se usa sin violar la CSP aplicada: se escribe un título, se abre el menú «/» y un bloque de código
-//   con CodeMirror. La API no se toca: DevTools responde /auth/me con un
+//   con CodeMirror; y /arquitectura dibuja su diagrama (BLOG-233) sin violarla. La API no se toca: DevTools responde /auth/me con un
 //   usuario de prueba para pasar el guard.
 // También informa, sin exigirlo, si corre un <script> inline creado con
 // createElement: con 'strict-dynamic' corre, porque lo crea código que ya se
@@ -186,9 +186,9 @@ async function press(page, key, code = key) {
 const EDITOR = "document.querySelector('.milkdown .ProseMirror[role=textbox]')";
 const PREVIEW_H1 = "document.querySelector('app-markdown-editor .preview h1')?.textContent";
 
-// Editor de posts (ADR-018, punto 5): abre /posts/new con un usuario de prueba
-// y usa Milkdown. Anota todas las violaciones desde que empieza la carga.
-async function checkEditor(page) {
+// Prepara las pantallas con sesión: DevTools responde la API y cada documento
+// anota sus violaciones de CSP desde que empieza a cargar.
+async function interceptApi(page) {
   // DevTools responde las llamadas a la API: /auth/me con un usuario, el resto
   // con 404. Nada sale a la red.
   page.on('Fetch.requestPaused', ({ requestId, request }) => {
@@ -214,6 +214,11 @@ async function checkEditor(page) {
       window.__violations.push([e.effectiveDirective, e.disposition, e.blockedURI, e.sample].filter(Boolean).join(' ')));`,
   });
 
+}
+
+// Editor de posts (ADR-018, punto 5): abre /posts/new con un usuario de prueba
+// y usa Milkdown. Anota todas las violaciones desde que empieza la carga.
+async function checkEditor(page) {
   await evaluate(page, 'window.__beforeEditor = true');
   await page.send('Page.navigate', { url: `${ORIGIN}/posts/new` });
   const loaded =
@@ -272,6 +277,31 @@ async function checkEditor(page) {
     enforced: violations.filter((v) => v.includes(' enforce')),
     reported: violations.filter((v) => v.includes(' report')),
   };
+}
+
+// Diagrama de arquitectura (BLOG-233): /arquitectura dibuja el SVG con
+// plantillas y la hoja del componente. Va antes del editor, que deja cambios
+// sin guardar (y un aviso de salida).
+async function checkArchitecture(page) {
+  await evaluate(page, 'window.__beforeArchitecture = true');
+  await page.send('Page.navigate', { url: `${ORIGIN}/arquitectura` });
+  const loaded =
+    (await waitUntil(page, 'window.__beforeArchitecture !== true')) &&
+    (await waitUntil(page, "document.querySelectorAll('svg.arq-svg .arq-node').length > 0"));
+  // Los estilos del componente se aplican: las cajas toman el color de --panel.
+  const styled =
+    loaded &&
+    (await evaluate(
+      page,
+      `(() => {
+        const box = document.querySelector('.arq-node-box');
+        const fill = box && getComputedStyle(box).fill;
+        return !!fill && fill !== 'none' && fill !== 'rgb(0, 0, 0)';
+      })()`,
+    ));
+  await sleep(300);
+  const violations = (await evaluate(page, 'window.__violations ?? []')) ?? [];
+  return { loaded, styled, enforced: violations.filter((v) => v.includes(' enforce')) };
 }
 
 async function run() {
@@ -358,6 +388,8 @@ async function run() {
     }
     const rebooted = reloaded && (await waitForBoot());
     const themeBeforeBody = rebooted && (await evaluate(page, 'window.__themeBeforeBody === true'));
+    await interceptApi(page);
+    const architecture = await checkArchitecture(page);
     const editor = await checkEditor(page);
     page.close();
 
@@ -374,6 +406,8 @@ async function run() {
       ['se abren el menú «/» y un bloque de código con CodeMirror', editor.slashMenu && editor.codeBlock],
       ['un aviso (toast) se pinta al guardar sin título', editor.toast],
       ['el editor y el aviso no violan la CSP aplicada', editor.loaded && editor.enforced.length === 0],
+      ['/arquitectura dibuja el diagrama con sus estilos', architecture.loaded && architecture.styled],
+      ['/arquitectura no viola la CSP aplicada', architecture.loaded && architecture.enforced.length === 0],
     ];
     for (const [name, ok] of checks) {
       console.log(`${ok ? 'ok  ' : 'FALLA'} ${name}`);
@@ -383,6 +417,7 @@ async function run() {
       console.log(`violaciones (${name}): ${violations.join(', ') || 'ninguna'}`);
     }
     console.log(`violaciones (editor, CSP aplicada): ${[...new Set(editor.enforced)].join(', ') || 'ninguna'}`);
+    console.log(`violaciones (arquitectura, CSP aplicada): ${[...new Set(architecture.enforced)].join(', ') || 'ninguna'}`);
     console.log(`info  violaciones (editor, Report-Only): ${[...new Set(editor.reported)].join(', ') || 'ninguna'}`);
     return checks.every(([, ok]) => ok);
   } finally {

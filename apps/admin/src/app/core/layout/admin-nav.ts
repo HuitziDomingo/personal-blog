@@ -8,6 +8,7 @@ import {
   lucideLogOut,
   lucideMessageSquare,
   lucideMonitor,
+  lucideNetwork,
   lucideMoon,
   lucidePalette,
   lucideSettings,
@@ -42,6 +43,7 @@ import { BackgroundPicker } from './background-picker';
       lucideLogOut,
       lucideMessageSquare,
       lucideMonitor,
+      lucideNetwork,
       lucideMoon,
       lucidePalette,
       lucideSettings,
@@ -171,6 +173,7 @@ export class AdminNav {
     { path: '/posts/new', label: 'Nuevo post', icon: 'lucideSquarePen' },
     { path: '/comments', label: 'Comentarios', icon: 'lucideMessageSquare' },
     { path: '/cv', label: 'CV', icon: 'lucideFileUser' },
+    { path: '/arquitectura', label: 'Arquitectura', icon: 'lucideNetwork' },
     { path: '/settings', label: 'Ajustes', icon: 'lucideSettings' },
   ] as const;
 

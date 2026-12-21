@@ -1,0 +1,96 @@
+/*
+ * Diagrama de arquitectura (BLOG-233). Los colores salen de las variables del
+ * tema (styles.css), así que cambian con el modo claro u oscuro. Las cajas y
+ * las etiquetas de las flechas van sobre --panel, con los textos que
+ * check-theme-contrast.mjs mide sobre él (--panel-foreground y
+ * --panel-muted-foreground).
+ */
+.arq-svg {
+  display: block;
+  /* El ancho mínimo lo pone la página (MIN_SCALE): debajo, se desplaza en horizontal. */
+  width: 100%;
+  height: auto;
+  font-family: inherit;
+}
+
+.arq-boundary rect {
+  fill: color-mix(in oklab, var(--foreground) 4%, transparent);
+  stroke: color-mix(in oklab, var(--foreground) 45%, transparent);
+  stroke-width: 1.5;
+  stroke-dasharray: 6 4;
+}
+
+.arq-boundary text {
+  fill: var(--foreground);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.arq-edge {
+  fill: none;
+  stroke: color-mix(in oklab, var(--foreground) 70%, transparent);
+  stroke-width: 1.5;
+}
+
+.arq-edge-emphasis {
+  stroke: var(--foreground);
+  stroke-width: 3;
+}
+
+.arq-edge-dashed {
+  stroke-dasharray: 6 4;
+}
+
+.arq-edge-security {
+  stroke: var(--foreground);
+  stroke-width: 2;
+  stroke-dasharray: 2 3;
+}
+
+.arq-arrowhead {
+  fill: var(--foreground);
+}
+
+.arq-node-box {
+  fill: var(--panel);
+  stroke: color-mix(in oklab, var(--panel-foreground) 30%, transparent);
+  stroke-width: 1;
+}
+
+.arq-node-stripe {
+  fill: var(--stripe);
+}
+
+.arq-node-label {
+  fill: var(--panel-foreground);
+  font-size: 14px;
+  font-weight: 600;
+  text-anchor: middle;
+}
+
+.arq-node-sublabel {
+  fill: var(--panel-muted-foreground);
+  font-size: 11.5px;
+  text-anchor: middle;
+}
+
+.arq-edge-label rect {
+  fill: var(--panel);
+  stroke: color-mix(in oklab, var(--panel-foreground) 20%, transparent);
+  stroke-width: 0.75;
+}
+
+.arq-edge-label text {
+  fill: var(--panel-foreground);
+  font-size: 11.5px;
+  text-anchor: middle;
+}
+
+/* El color del tipo es decorativo: el tipo también va en la leyenda y en la lista. */
+.arq-node-frontend { --stripe: var(--chart-2); }
+.arq-node-backend { --stripe: var(--chart-1); }
+.arq-node-database { --stripe: var(--chart-4); }
+.arq-node-cloud { --stripe: var(--chart-3); }
+.arq-node-security { --stripe: var(--destructive); }
+.arq-node-messagebus { --stripe: var(--chart-5); }
+.arq-node-external { --stripe: var(--muted-foreground); }

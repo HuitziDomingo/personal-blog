@@ -41,6 +41,9 @@ jobs:
               # El admin compila con packages/markdown, y este job también corre
               # sus comprobaciones (lint, tipos y tests).
               - "packages/markdown/**"
+              # El build del admin genera el diagrama de /arquitectura de este
+              # JSON (BLOG-233): un JSON inválido rompe el build.
+              - "docs/architecture.architecture.json"
               - "package.json"
               - "pnpm-lock.yaml"
               - "pnpm-workspace.yaml"

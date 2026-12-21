@@ -350,9 +350,9 @@ Los valores de producción son los previstos; el despliegue está pendiente (BLO
 | `make admin-dev` | Levanta el admin en `http://localhost:4200`; con `ADMIN_API_BASE_URL=<origen>` usa otra API |
 | `make admin-lint` | Corre ESLint con angular-eslint en el admin |
 | `make admin-test` | Corre los tests del admin y los de los scripts de `apps/admin/scripts/`, incluido el contraste WCAG AA de las paletas de acento |
-| `make admin-build` | Build de producción del admin; antes verifica que la URL de la API de producción sea https y que coincida con el `connect-src` de `vercel.json`, y después que `index.html` traiga el `<meta>` de CSP de `autoCsp` |
+| `make admin-build` | Build de producción del admin; antes genera los datos del diagrama de `/arquitectura` desde `docs/architecture.architecture.json` y verifica que la URL de la API de producción sea https y que coincida con el `connect-src` de `vercel.json`, y después que `index.html` traiga el `<meta>` de CSP de `autoCsp` |
 | `make admin-preview` | Hace el build de producción y lo sirve en `http://127.0.0.1:4300` con las cabeceras de `apps/admin/vercel.json` |
-| `make admin-csp-test` | Hace el build de producción y prueba su CSP en Chrome o Chromium headless, incluido el editor de posts |
+| `make admin-csp-test` | Hace el build de producción y prueba su CSP en Chrome o Chromium headless, incluidos el editor de posts y el diagrama de `/arquitectura` |
 | `make e2e` | Corre los E2E con Playwright contra el stack local, en una base temporal que borra al terminar (ver «E2E») |
 | `make e2e-clean` | Borra las bases `e2e_*` que haya dejado una corrida terminada a la fuerza |
 | `make api-docs` | Muestra el contrato con Swagger UI en `http://localhost:8081` |
@@ -738,6 +738,7 @@ El admin no usa `provideSpartanHlm()`. Solo cambia el default de los overlays de
 - **Red:** el target exporta `ARCHIFY_UPDATE_CHECK_DISABLED=1`, que apaga la consulta de actualizaciones a `tt-a1i.github.io`. Ningún otro comando del target usa la red.
 - **Revisión en navegador (opcional):** `ARCHIFY_CHROME=<ruta de Chrome o del Chromium de Playwright> ARCHIFY_UPDATE_CHECK_DISABLED=1 node .claude/skills/archify/bin/archify.mjs finalize architecture docs/architecture.architecture.json docs/architecture-diagram.html --repo-root . --quality showcase --out-dir <carpeta temporal>`.
 - Los recibos `docs/architecture-diagram.*.json` que deja archify están en `.gitignore`.
+- **En el admin (BLOG-233):** la sección «Arquitectura» (`/arquitectura`, con sesión) dibuja el mismo JSON como un SVG estático con plantillas de Angular, con la lista de componentes y conexiones en texto debajo. `apps/admin/scripts/build-architecture.mjs` valida el JSON (ids, referencias de conexiones y límites, tipos y variantes) y calcula la geometría (cajas, límites, trazos ortogonales y sitio de las etiquetas) en `apps/admin/src/app/features/architecture/architecture.generated.ts`, que no se versiona: los scripts `start`, `build`, `test` y `lint` del admin lo regeneran antes de compilar, así que un cambio en el JSON llega al admin en el siguiente build sin pasos a mano. Si el JSON no es válido, el build del admin falla. No reutiliza `docs/architecture-diagram.html`: sus scripts y fuentes en línea chocan con la CSP del admin (ADR-012, punto 7).
 
 ## Colección de Bruno
 
