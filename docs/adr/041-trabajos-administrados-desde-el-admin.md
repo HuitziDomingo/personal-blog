@@ -1,5 +1,5 @@
 # ADR-041: Trabajos administrados desde el admin
-* Estado: Propuesto
+* Estado: Aceptado
 * Fecha: 2026-12-20
 * Autor: León Nieves Huitzitzili Domingo (borrador de Claude para su revisión)
 * Reemplaza en parte: ADR-024, puntos 3 y 8, solo para los trabajos (el resto del portafolio no cambia)

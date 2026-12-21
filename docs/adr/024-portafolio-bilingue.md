@@ -1,5 +1,5 @@
 # ADR-024: Portafolio Bilingüe (Español e Inglés)
-* Estado: Aprobado
+* Estado: Aprobado — puntos 3 y 8 reemplazados en parte por ADR-041 (solo para los trabajos)
 * Fecha: 2026-11-11
 * Autor: León Nieves Huitzitzili Domingo
 * Complementa: ADR-017 (web pública) y ADR-020 (pregeneración)
