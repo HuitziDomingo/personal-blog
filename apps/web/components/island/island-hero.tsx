@@ -24,8 +24,30 @@ export type IslandPhase = 'waiting' | 'loading' | 'ready' | 'static';
 
 /** Proporción del hueco: la de la imagen fija, para que nada se mueva (CLS 0). */
 const ASPECT_RATIO = `${String(poster.width)} / ${String(poster.height)}`;
-/** 720 px desde 768 px de ventana (la columna de la portada); antes, el ancho de la ventana menos el margen. */
-const SIZES = '(min-width: 768px) 720px, calc(100vw - 2rem)';
+/** Ancho máximo de la isla en la portada (la columna de la portada). */
+export const HERO_MAX_WIDTH = 720;
+/** Ancho máximo de la isla en las demás páginas (BLOG-235): más chica que el contenido. */
+export const COMPACT_MAX_WIDTH = 480;
+/** Margen lateral de la página (`main`): 1rem por lado. */
+const PAGE_GUTTER_PX = 32;
+
+/**
+ * `sizes` de la imagen fija: `maxWidth` px cuando la ventana deja sitio para
+ * ella y su margen; antes, el ancho de la ventana menos el margen.
+ */
+export function islandSizes(maxWidth: number): string {
+  return `(min-width: ${String(maxWidth + PAGE_GUTTER_PX)}px) ${String(maxWidth)}px, calc(100vw - 2rem)`;
+}
+
+/**
+ * Cómo pide el navegador la imagen fija. En la portada (`priority`) es el LCP
+ * con reduced-motion: prioridad alta, sin lazy. En las demás páginas es un
+ * adorno: `loading="lazy"` y sin `fetchPriority`, para no competir con el LCP
+ * ni descargarse fuera de pantalla.
+ */
+export function posterLoading(priority: boolean): { fetchPriority?: 'high'; loading?: 'lazy' } {
+  return priority ? { fetchPriority: 'high' } : { loading: 'lazy' };
+}
 /** GIF transparente de 1 px: lo que pide `<picture>` cuando no hay reduced-motion (no descarga nada). */
 const BLANK = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 /** Visualmente oculto, pero en el árbol de accesibilidad (como `sr-only`). */
@@ -44,8 +66,8 @@ const VISUALLY_HIDDEN = {
  * pintado; sin él, `<picture>` elige un GIF vacío (la imagen ni se descarga) y
  * queda oculta a la vista, pero su alt sigue describiendo la isla.
  */
-function MotionAwarePoster({ alt }: { alt: string }) {
-  const { props } = getImageProps({ src: poster, alt, sizes: SIZES, fetchPriority: 'high' });
+function MotionAwarePoster({ alt, sizes, priority }: { alt: string; sizes: string; priority: boolean }) {
+  const { props } = getImageProps({ src: poster, alt, sizes, ...posterLoading(priority) });
   return (
     <Box asChild _motionSafe={VISUALLY_HIDDEN}>
       <picture>
@@ -61,7 +83,25 @@ export interface IslandHeroText extends IslandControlsText {
   loading: string;
 }
 
-export function IslandHero({ alt, controls }: { alt: string; controls: IslandHeroText }) {
+export interface IslandHeroProps {
+  alt: string;
+  controls: IslandHeroText;
+  /** Ancho máximo en px; el hueco mantiene la proporción de la imagen fija. */
+  maxWidth?: number;
+  /**
+   * Si la imagen fija es el LCP de la página (la portada). Fuera de la
+   * portada va en `false`: carga diferida y sin prioridad alta.
+   */
+  priority?: boolean;
+}
+
+/**
+ * La isla 3D: la de la portada (BLOG-107) y, más chica y sin prioridad, la de
+ * la 404, /blog, el CV y los trabajos (BLOG-235).
+ */
+export function IslandHero({ alt, controls, maxWidth = HERO_MAX_WIDTH, priority = true }: IslandHeroProps) {
+  const sizes = islandSizes(maxWidth);
+  const loading = posterLoading(priority);
   const ref = useRef<HTMLDivElement>(null);
   const [phase, setPhase] = useState<IslandPhase>('waiting');
 
@@ -105,15 +145,15 @@ export function IslandHero({ alt, controls }: { alt: string; controls: IslandHer
       ref={ref}
       position="relative"
       w="full"
-      maxW="720px"
+      maxW={`${String(maxWidth)}px`}
       mx="auto"
       aspectRatio={ASPECT_RATIO}
       data-island-phase={phase}
     >
       {phase === 'static' ? (
-        <Image src={poster} alt={alt} sizes={SIZES} fetchPriority="high" style={{ width: '100%', height: 'auto' }} />
+        <Image src={poster} alt={alt} sizes={sizes} {...loading} style={{ width: '100%', height: 'auto' }} />
       ) : (
-        <MotionAwarePoster alt={alt} />
+        <MotionAwarePoster alt={alt} sizes={sizes} priority={priority} />
       )}
       {(phase === 'waiting' || phase === 'loading') && (
         // Como el spinner del perro: centrado en el hueco mientras carga el
@@ -147,6 +187,7 @@ export function IslandHero({ alt, controls }: { alt: string; controls: IslandHer
             alt={alt}
             width={poster.width}
             height={poster.height}
+            {...(priority ? {} : { loading: 'lazy' as const })}
             style={{ position: 'absolute', inset: 0, width: '100%', height: 'auto' }}
           />
         </noscript>

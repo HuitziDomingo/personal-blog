@@ -1,24 +1,23 @@
-import { Box, Flex, Heading, HStack, Link, Stack, Text } from '@chakra-ui/react';
+import { Box, Heading, HStack, Link, Stack, Text } from '@chakra-ui/react';
 import type { Metadata } from 'next';
 import NextLink from 'next/link';
 import { notFound } from 'next/navigation';
 import { cache } from 'react';
 
 import { AuthorCard } from '@/components/author-card';
-import { CastleMark } from '@/components/castle-mark';
 import { CommentsSection } from '@/components/comments/comments-section';
 import { ArrowLeftIcon, ClockIcon } from '@/components/icons';
 import { PostBody } from '@/components/post-body';
 import { PostCover } from '@/components/post-cover';
 import { TagList } from '@/components/tag-list';
 import { postsApi } from '@/lib/api';
-import { apiBaseUrl, commentsEnabled, prerenderLimit, siteUrl } from '@/lib/config';
+import { apiBaseUrl, commentsEnabled, prerenderLimit } from '@/lib/config';
 import { displayableCover } from '@/lib/cover';
 import { formatDate } from '@/lib/format';
 import { loadApprovedComments } from '@/lib/load-comments';
 import { renderPost } from '@/lib/markdown';
 import { formatReadingTime, readingMinutes } from '@/lib/reading-time';
-import { coverImage, pageMetadata } from '@/lib/seo';
+import { pageMetadata, postSocialImage } from '@/lib/seo';
 import { blogDescription } from '@/lib/site';
 
 // ISR (ADR-017): Next exige un literal; debe coincidir con REVALIDATE_SECONDS.
@@ -60,17 +59,17 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   if (!loaded) {
     return {};
   }
-  const { post, cover: firstImage } = loaded;
-  // La portada del post (ADR-026) o, sin ella, la primera imagen del contenido.
-  const postCover = displayableCover(post.cover);
-  const image = postCover ? { url: postCover.url, alt: postCover.alt } : coverImage(firstImage, siteUrl());
+  const { post } = loaded;
+  // La imagen para redes propia del post (BLOG-232), no la portada: ADR-029 la
+  // guarda tal cual (1024 × 1024 y más de 300 KB) y WhatsApp la descarta.
+  const image = postSocialImage(post.slug, post.title);
 
   return pageMetadata({
     title: post.seo?.title ?? post.title,
     description: post.seo?.description ?? post.excerpt ?? blogDescription,
     path: `/blog/${post.slug}`,
     type: 'article',
-    ...(image ? { image } : {}),
+    image,
     ...(post.publishedAt ? { publishedTime: post.publishedAt } : {}),
     modifiedTime: post.updatedAt,
     tags: post.tags,
@@ -118,10 +117,6 @@ export default async function PostPage({ params }: PageProps) {
 
       <PostBody html={html} />
 
-      {/* Firma al final del artículo: el castillo de la isla (BLOG-230). */}
-      <Flex justify="center" mt="12">
-        <CastleMark height={48} />
-      </Flex>
 
       <Box mt="8">
         <AuthorCard />
