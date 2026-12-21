@@ -8,6 +8,12 @@ import { IslandHero } from './island-hero';
 /** Ancho de la isla del hero compacto, por breakpoint de Chakra (sm 480 px, md 768 px). */
 export const PAGE_HERO_ISLAND_WIDTH = { base: 120, sm: 176, md: 240 } as const;
 
+/**
+ * Por debajo de sm (la isla de 120 px) el hero es siempre la imagen fija:
+ * three.js no se descarga en móvil (BLOG-246).
+ */
+export const PAGE_HERO_STATIC_BELOW = 480;
+
 /** `sizes` de la imagen fija del hero: el ancho de la isla en cada breakpoint. */
 export function pageHeroSizes(desktopWidth: number): string {
   const { base, sm } = PAGE_HERO_ISLAND_WIDTH;
@@ -22,7 +28,7 @@ export function pageHeroSizes(desktopWidth: number): string {
  * Es el mismo `IslandHero` de la portada con `priority={false}`: la imagen
  * fija es lazy y sin `fetchPriority`, el hueco guarda la proporción de la
  * imagen (CLS 0) y la escena arranca cuando el navegador queda libre. Con
- * reduced-motion se queda la imagen fija. Los textos son los de la portada.
+ * reduced-motion, y siempre en móvil (BLOG-246), se queda la imagen fija. Los textos son los de la portada.
  */
 export function PageHero({
   content,
@@ -51,6 +57,7 @@ export function PageHero({
           maxWidth={desktopWidth}
           priority={false}
           sizes={pageHeroSizes(desktopWidth)}
+          staticBelow={PAGE_HERO_STATIC_BELOW}
         />
       </Box>
     </Flex>

@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 import { ChakraProvider } from '@chakra-ui/react';
 import { act, cleanup, render, screen } from '@testing-library/react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { system } from '../theme/system';
-import { HERO_MAX_WIDTH, IslandHero, islandSizes, posterLoading } from './island-hero';
+import { belowQuery, HERO_MAX_WIDTH, IslandHero, islandSizes, posterLoading } from './island-hero';
 import type { IslandSceneProps } from './island-scene';
 
 vi.mock('@/assets/img/isla.webp', () => ({ default: { src: '/isla.webp', width: 960, height: 720 } }));
@@ -51,6 +52,8 @@ vi.mock('next/dynamic', () => ({
 const ALT = 'Isla flotante de fantasía';
 
 let reducedMotion = false;
+/** Ventana más angosta que 480 px (el hero compacto en móvil, BLOG-246). */
+let narrow = false;
 let motionListener: ((event: MediaQueryListEvent) => void) | undefined;
 let webgl = true;
 let goIdle: (() => void) | undefined;
@@ -58,6 +61,7 @@ let intersect: ((visible: boolean) => void) | undefined;
 
 beforeEach(() => {
   reducedMotion = false;
+  narrow = false;
   webgl = true;
   scene = undefined;
   motionListener = undefined;
@@ -68,7 +72,8 @@ beforeEach(() => {
   vi.stubGlobal(
     'matchMedia',
     vi.fn((query: string) => ({
-      matches: query === '(prefers-reduced-motion: reduce)' && reducedMotion,
+      matches:
+        (query === '(prefers-reduced-motion: reduce)' && reducedMotion) || (query === belowQuery(480) && narrow),
       addEventListener: (_type: string, listener: (event: MediaQueryListEvent) => void) => {
         motionListener = listener;
       },
@@ -269,5 +274,66 @@ describe('islandSizes y posterLoading', () => {
   it('la portada pide la imagen con prioridad alta; las demás, en diferido', () => {
     expect(posterLoading(true)).toEqual({ fetchPriority: 'high' });
     expect(posterLoading(false)).toEqual({ loading: 'lazy' });
+  });
+});
+
+describe('IslandHero con staticBelow (BLOG-246)', () => {
+  function renderSmall() {
+    return render(
+      <ChakraProvider value={system}>
+        <IslandHero
+          alt={ALT}
+          controls={{ label: 'l', instructions: 'i', loading: 'Cargando isla 3D' }}
+          maxWidth={240}
+          priority={false}
+          staticBelow={480}
+        />
+      </ChakraProvider>,
+    );
+  }
+
+  it('belowQuery no se solapa con min-width', () => {
+    expect(belowQuery(480)).toBe('(max-width: 479.98px)');
+  });
+
+  it('en una ventana angosta se queda con la imagen fija y nunca pide three.js', () => {
+    narrow = true;
+    const { container } = renderSmall();
+
+    expect(phase(container)).toBe('static');
+    expect(screen.getByRole('img', { name: ALT }).getAttribute('loading')).toBe('lazy');
+    expect(goIdle).toBeUndefined();
+    expect(sceneMounts).not.toHaveBeenCalled();
+  });
+
+  it('en una ventana ancha carga la escena como siempre', () => {
+    const { container } = renderSmall();
+    act(() => {
+      goIdle?.();
+    });
+    act(() => {
+      intersect?.(true);
+    });
+
+    expect(phase(container)).toBe('loading');
+    expect(sceneMounts).toHaveBeenCalled();
+  });
+
+  it('en el HTML del servidor la imagen fija tiene un <source> para la ventana angosta, antes del GIF vacío', () => {
+    const out = renderToStaticMarkup(
+      <ChakraProvider value={system}>
+        <IslandHero
+          alt={ALT}
+          controls={{ label: 'l', instructions: 'i', loading: 'Cargando isla 3D' }}
+          maxWidth={240}
+          priority={false}
+          staticBelow={480}
+        />
+      </ChakraProvider>,
+    );
+
+    const narrowSource = out.indexOf('media="(max-width: 479.98px)"');
+    expect(narrowSource).toBeGreaterThan(-1);
+    expect(narrowSource).toBeLessThan(out.indexOf('media="(prefers-reduced-motion: no-preference)"'));
   });
 });
