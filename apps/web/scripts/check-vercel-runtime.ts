@@ -10,6 +10,8 @@
 // post que no se pregeneró, así que la página se renderiza en el servidor en
 // esta petición: el mismo camino que una regeneración ISR. Falla si la página
 // no responde 200, si el HTML no sale sanitizado o si no muestra el comentario.
+// También pide la imagen para redes del post (BLOG-232), que se genera en el
+// servidor con ImageResponse: debe ser un PNG de 1200 × 630 de menos de 300 KB.
 //
 // Uso: node scripts/check-vercel-runtime.ts (después de `next build`)
 
@@ -110,6 +112,7 @@ function checks(html: string): [string, boolean][] {
     ['removes javascript: URLs', !html.includes('javascript:')],
     ['external link opens in a new tab', /href="https:\/\/example\.com" target="_blank" rel="noopener noreferrer"/.test(html)],
     ['highlights code', html.includes('--shiki-')],
+    ['declares the 1200 × 630 social image', html.includes(`/blog/${SLUG}/og.png`) && html.includes('og:image:width" content="1200"') && html.includes('og:image:height" content="630"') && html.includes('og:image:type" content="image/png"')],
     ['shows the approved comment', /Comentarios(?:<!-- -->)?\s*<span[^>]*>\((?:<!-- -->)?1(?:<!-- -->)?\)/.test(html)],
   ];
 }
@@ -142,7 +145,15 @@ async function main(): Promise<void> {
   try {
     const response = await fetchUntilUp(`http://localhost:${String(port)}/blog/${SLUG}`, Date.now() + TIMEOUT_MS);
     const html = await response.text();
-    const results: [string, boolean][] = [['responds 200', response.status === 200], ...checks(html)];
+    const og = await fetch(`http://localhost:${String(port)}/blog/${SLUG}/og.png`);
+    const png = Buffer.from(await og.arrayBuffer());
+    const results: [string, boolean][] = [
+      ['responds 200', response.status === 200],
+      ...checks(html),
+      ['serves the social image as PNG', og.status === 200 && og.headers.get('content-type') === 'image/png'],
+      ['social image is 1200 × 630', png.length > 24 && png.readUInt32BE(16) === 1200 && png.readUInt32BE(20) === 630],
+      ['social image is under 300 KB', png.length < 300 * 1024],
+    ];
     for (const [name, ok] of results) {
       console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}`);
     }

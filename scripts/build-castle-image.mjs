@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
  * Genera apps/web/assets/img/castillo.webp, el castillo decorativo de la web
- * (BLOG-230), a partir del nodo `building_castle_red` de la isla del hero
+ * (BLOG-230), y castillo.png, la misma imagen para las imágenes de redes
+ * (BLOG-232: ImageResponse no decodifica WebP), a partir del nodo `building_castle_red` de la isla del hero
  * (apps/web/public/models/isla/isla.gltf, KayKit, CC0). Lo renderiza con el
  * three de apps/web en el Chromium de Playwright, que ya instala el paquete
  * e2e: sin dependencias nuevas.
@@ -27,6 +28,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const WEB = join(ROOT, 'apps/web');
 const OUT = join(WEB, 'assets/img/castillo.webp');
+const OUT_PNG = join(WEB, 'assets/img/castillo.png');
 const UTILS = join(WEB, 'node_modules/three/examples/jsm/utils');
 const HEIGHT = 256;
 const SUPERSAMPLE = 4;
@@ -108,7 +110,7 @@ out.height = Math.round((h + 2 * pad) * scale);
 const ctx = out.getContext('2d');
 ctx.imageSmoothingQuality = 'high';
 ctx.drawImage(big, x0 - pad, y0 - pad, w + 2 * pad, h + 2 * pad, 0, 0, out.width, out.height);
-window.result = { url: out.toDataURL('image/webp', ${String(QUALITY)}), width: out.width, height: out.height };
+window.result = { url: out.toDataURL('image/webp', ${String(QUALITY)}), png: out.toDataURL('image/png'), width: out.width, height: out.height };
 </script></body></html>`;
 
 const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
@@ -128,10 +130,13 @@ try {
       : route.fulfill({ status: 404, body: '' });
   });
   await page.goto(`${ORIGIN}/`);
-  const { url, width, height } = await page.waitForFunction(() => window.result, null, { timeout: 60_000 }).then((h) => h.jsonValue());
+  const { url, png, width, height } = await page.waitForFunction(() => window.result, null, { timeout: 60_000 }).then((h) => h.jsonValue());
   const webp = Buffer.from(url.split(',')[1], 'base64');
   writeFileSync(OUT, webp);
   console.log(`castillo.webp: ${String(width)} × ${String(height)}, ${String(webp.length)} bytes`);
+  const pngBytes = Buffer.from(png.split(',')[1], 'base64');
+  writeFileSync(OUT_PNG, pngBytes);
+  console.log(`castillo.png: ${String(width)} × ${String(height)}, ${String(pngBytes.length)} bytes`);
 } finally {
   await browser.close();
 }
