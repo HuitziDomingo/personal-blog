@@ -30,6 +30,9 @@ e2e/playwright-report/
 # Angular
 dist/
 .angular/
+# Datos del diagrama de arquitectura: start, build, test y lint del admin los
+# regeneran desde docs/architecture.architecture.json (BLOG-233).
+apps/admin/src/app/features/architecture/architecture.generated.ts
 
 # Entorno y sistema
 .env*

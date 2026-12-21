@@ -1,25 +1,49 @@
 import { describe, expect, it } from 'vitest';
 
-import { coverImage, DEFAULT_OG_IMAGE, EN_OG_IMAGE, hreflang, pageMetadata, robotsConfig, RSS_ALTERNATE, sitemapEntries } from './seo';
+import {
+  DEFAULT_OG_IMAGE,
+  EN_OG_IMAGE,
+  hreflang,
+  pageMetadata,
+  postSocialImage,
+  robotsConfig,
+  RSS_ALTERNATE,
+  sitemapEntries,
+} from './seo';
 
 const SITE = 'https://huitzi.xyz';
 
-describe('coverImage', () => {
-  it('returns null without a cover', () => {
-    expect(coverImage(null, SITE)).toBeNull();
+describe('social images (BLOG-232)', () => {
+  it('gives the site images their size, type and alt text', () => {
+    for (const image of [DEFAULT_OG_IMAGE, EN_OG_IMAGE]) {
+      expect(image).toMatchObject({ width: 1200, height: 630, type: 'image/png' });
+      expect(image.alt).not.toBe('');
+    }
+    expect(EN_OG_IMAGE.url).toBe('/en/og.png');
+    expect(EN_OG_IMAGE.alt).toContain('full-stack developer');
   });
 
-  it('resolves a site-relative cover against the site URL', () => {
-    expect(coverImage({ src: '/img/blog/a.webp', alt: 'Portada' }, SITE)).toEqual({
-      url: 'https://huitzi.xyz/img/blog/a.webp',
-      alt: 'Portada',
+  it('points a post to its own 1200 × 630 image, not its cover', () => {
+    expect(postSocialImage('mi-post', 'Mi post')).toEqual({
+      url: '/blog/mi-post/og.png',
+      width: 1200,
+      height: 630,
+      type: 'image/png',
+      alt: '«Mi post», artículo del blog de Huitzitzili León',
     });
   });
 
-  it('keeps absolute URLs', () => {
-    expect(coverImage({ src: 'https://cdn.example.com/a.png?x=1&y=2', alt: '' }, SITE)).toEqual({
-      url: 'https://cdn.example.com/a.png?x=1&y=2',
-      alt: '',
+  it('emits og:image:width, height, type and alt for a post', () => {
+    const meta = pageMetadata({
+      title: 'Mi post',
+      description: 'D',
+      path: '/blog/mi-post',
+      type: 'article',
+      image: postSocialImage('mi-post', 'Mi post'),
+    });
+    expect(meta.openGraph?.images).toEqual([postSocialImage('mi-post', 'Mi post')]);
+    expect(meta.twitter).toMatchObject({
+      images: [{ url: '/blog/mi-post/og.png', alt: '«Mi post», artículo del blog de Huitzitzili León' }],
     });
   });
 });
@@ -30,7 +54,10 @@ describe('pageMetadata', () => {
     expect(meta.alternates?.canonical).toBe('/blog');
     expect(meta.alternates?.types).toEqual(RSS_ALTERNATE);
     expect(meta.openGraph).toMatchObject({ url: '/blog', type: 'website', images: [DEFAULT_OG_IMAGE] });
-    expect(meta.twitter).toMatchObject({ card: 'summary_large_image', images: [DEFAULT_OG_IMAGE.url] });
+    expect(meta.twitter).toMatchObject({
+      card: 'summary_large_image',
+      images: [{ url: DEFAULT_OG_IMAGE.url, alt: DEFAULT_OG_IMAGE.alt }],
+    });
   });
 
   it('describes an article with its own image, dates and tags', () => {
@@ -49,7 +76,7 @@ describe('pageMetadata', () => {
       tags: ['go'],
       images: [{ url: 'https://huitzi.xyz/img/a.webp', alt: 'A' }],
     });
-    expect(meta.twitter).toMatchObject({ images: ['https://huitzi.xyz/img/a.webp'] });
+    expect(meta.twitter).toMatchObject({ images: [{ url: 'https://huitzi.xyz/img/a.webp', alt: 'A' }] });
   });
 });
 

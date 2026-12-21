@@ -74,6 +74,12 @@ describe('AdminNav', () => {
     expect(screen.getByRole('link', { name: 'Cambiar contraseña' }).getAttribute('href')).toBe('/profile');
   });
 
+  it('enlaza a Arquitectura (BLOG-233)', async () => {
+    await renderNav();
+
+    expect(screen.getByRole('link', { name: 'Arquitectura' }).getAttribute('href')).toBe('/arquitectura');
+  });
+
   it('enlaza a Ajustes (BLOG-133)', async () => {
     await renderNav();
 

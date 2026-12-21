@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 
 import { localizedPath } from './content/routes';
+import { OG_SIZE, OG_TYPE } from './og';
 import type { Locale } from './content/types';
 import { profile } from './site';
 
@@ -10,11 +11,40 @@ import { profile } from './site';
  */
 export const RSS_ALTERNATE = { 'application/rss+xml': [{ url: '/feed.xml', title: `Blog de ${profile.shortName}` }] };
 
+/**
+ * Imagen para redes con medidas, tipo y texto alternativo: sin `width` y
+ * `height`, WhatsApp y otros no reservan la vista grande (BLOG-232).
+ */
+export interface OgImage {
+  url: string;
+  alt: string;
+  width?: number;
+  height?: number;
+  type?: string;
+}
+
 /** Imagen Open Graph por defecto (app/og.png/route.tsx), 1200 × 630. */
-export const DEFAULT_OG_IMAGE = { url: '/og.png', width: 1200, height: 630, alt: profile.name } as const;
+export const DEFAULT_OG_IMAGE = {
+  url: '/og.png',
+  ...OG_SIZE,
+  type: OG_TYPE,
+  alt: `${profile.name}, desarrollador full-stack: huitzi.xyz`,
+} as const;
+
+/**
+ * La imagen para redes de un post (app/(es)/blog/[slug]/og.png): su título
+ * sobre la tarjeta de la marca, sin la portada (ADR-029; #278).
+ */
+export function postSocialImage(slug: string, title: string): OgImage {
+  return { url: `/blog/${slug}/og.png`, ...OG_SIZE, type: OG_TYPE, alt: `«${title}», artículo del blog de ${profile.shortName}` };
+}
 
 /** La misma imagen con la descripción en inglés (app/(en)/en/og.png/route.tsx). */
-export const EN_OG_IMAGE = { ...DEFAULT_OG_IMAGE, url: '/en/og.png' } as const;
+export const EN_OG_IMAGE = {
+  ...DEFAULT_OG_IMAGE,
+  url: '/en/og.png',
+  alt: `${profile.name}, full-stack developer: huitzi.xyz`,
+} as const;
 
 export interface PageSeo {
   title: string;
@@ -31,7 +61,7 @@ export interface PageSeo {
   /** Locale de Open Graph; por defecto, `es_MX`. */
   ogLocale?: string;
   type?: 'website' | 'article';
-  image?: { url: string; alt: string };
+  image?: OgImage;
   publishedTime?: string;
   modifiedTime?: string;
   tags?: readonly string[];
@@ -72,7 +102,7 @@ export function pageMetadata(seo: PageSeo): Metadata {
       card: 'summary_large_image',
       title: seo.title,
       description: seo.description,
-      images: [image.url],
+      images: [{ url: image.url, alt: image.alt }],
     },
   };
 }
@@ -88,23 +118,6 @@ export function hreflang(seo: Pick<PageSeo, 'path' | 'locale' | 'languages'>): R
   return { ...languages, ...(spanish ? { 'x-default': spanish } : {}) };
 }
 
-/**
- * La portada de un post (la primera imagen de su HTML ya sanitizado, ver
- * prepareImages) como imagen Open Graph con URL absoluta, o null.
- */
-export function coverImage(
-  cover: { src: string; alt: string } | null,
-  siteUrl: string,
-): { url: string; alt: string } | null {
-  if (!cover) {
-    return null;
-  }
-  try {
-    return { url: new URL(cover.src, siteUrl).toString(), alt: cover.alt };
-  } catch {
-    return null;
-  }
-}
 
 export interface SitemapEntry {
   url: string;

@@ -60,6 +60,25 @@ describe('rutas del admin', () => {
     expect(document.title).toBe('Perfil · Admin');
   });
 
+  it('con sesión, /arquitectura muestra el diagrama dentro del shell (BLOG-233)', async () => {
+    const { harness, router } = await setup('authenticated');
+
+    await harness.navigateByUrl('/arquitectura');
+
+    expect(router.url).toBe('/arquitectura');
+    expect(harness.routeNativeElement?.querySelector('main app-architecture-page')).toBeTruthy();
+    expect(document.title).toBe('Arquitectura · Admin');
+  });
+
+  it('sin sesión, /arquitectura lleva al login (BLOG-233)', async () => {
+    const { harness, router } = await setup('anonymous');
+
+    await harness.navigateByUrl('/arquitectura');
+
+    expect(router.url).toBe('/login?returnUrl=%2Farquitectura');
+    expect(document.querySelector('app-architecture-page')).toBeNull();
+  });
+
   it('el login queda fuera del shell', async () => {
     const { harness, router } = await setup('anonymous');
 
