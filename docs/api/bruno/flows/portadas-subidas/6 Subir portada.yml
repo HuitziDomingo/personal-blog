@@ -1,0 +1,40 @@
+info:
+  name: 6 Subir portada
+  type: http
+  seq: 6
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/v1/admin/images"
+  headers:
+    - name: Content-Type
+      value: image/png
+  body:
+    type: file
+    data:
+      - filePath: flows/portadas-subidas/fixtures/portada-1024x576.png
+        contentType: image/png
+        selected: true
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "201"
+  scripts:
+    - type: tests
+      code: |-
+        test("is a 1024 x 576 image", function () {
+          expect(res.body.width).to.equal(1024);
+          expect(res.body.height).to.equal(576);
+        });
+    - type: after-response
+      code: |-
+        bru.setVar("coverUrl", res.body.url);
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true

@@ -85,7 +85,7 @@ Ninguna variable de la web es secreta ni se expone al navegador: no hay `NEXT_PU
 | `API_BASE_URL` | Origen de la API para leer posts, CV y comentarios. | **Sí** (sin ella el build falla) | `https://api.huitzi.xyz` |
 | `SITE_URL` | URL pública del sitio: canonical, sitemap, RSS y links internos. | No (`https://huitzi.xyz`) | `https://huitzi.xyz` |
 | `COMMENTS_ENABLED` | Muestra los comentarios y abre `connect-src` de la CSP a la API. Igual que en la API. `next.config.ts` la lee en el build: un cambio necesita un despliegue nuevo (*Redeploy*), no basta guardarla. | No (`false`) | `false` al lanzar; `true` en el paso 20 del runbook |
-| `COVER_IMAGES_BASE_URL` | Prefijo permitido de las portadas generadas (`images.remotePatterns`). | Con portadas con IA | `https://storage.googleapis.com/<FILES_BUCKET>/covers/` |
+| `COVER_IMAGES_BASE_URL` | Prefijo permitido de las portadas generadas (`images.remotePatterns`); con `/covers/` al final, la web acepta también `/images/`, las portadas subidas (ADR-043). | Con portadas con IA | `https://storage.googleapis.com/<FILES_BUCKET>/covers/` |
 | `WEB_PRERENDER_LIMIT` | Posts que se generan en el build (ADR-020). | No (10) | sin definir |
 | `WEB_SKIP_API` | Build sin API, **solo para el CI**. | No | **Nunca** en Vercel (el build falla a propósito) |
 | `VERCEL`, `VERCEL_ENV`, `NODE_ENV`, `NEXT_PHASE` | Plataforma y Next. | — | las pone la plataforma |

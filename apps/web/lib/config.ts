@@ -145,22 +145,38 @@ export function coverImagesBaseUrl(env: Env = process.env): URL | null {
   return url;
 }
 
-/** El `remotePatterns` de next/image para las portadas: solo bajo su prefijo. */
+/**
+ * El prefijo de las imágenes subidas por el autor, `images/` (ADR-040), que
+ * también pueden ser portada (ADR-042 y ADR-043): el hermano de `covers/` en
+ * el mismo almacén. Solo existe si COVER_IMAGES_BASE_URL termina en `/covers/`;
+ * si no, null y la web solo acepta COVER_IMAGES_BASE_URL.
+ */
+export function uploadedImagesBaseUrl(env: Env = process.env): URL | null {
+  const base = coverImagesBaseUrl(env);
+  if (base === null || !base.pathname.endsWith('/covers/')) {
+    return null;
+  }
+
+  const images = new URL(base.href);
+  images.pathname = `${base.pathname.slice(0, -'covers/'.length)}images/`;
+
+  return images;
+}
+
+/**
+ * El `remotePatterns` de next/image para las portadas: solo bajo su prefijo y,
+ * si existe, el de las imágenes subidas (ADR-043).
+ */
 export function coverRemotePatterns(
   env: Env = process.env,
 ): { protocol: 'http' | 'https'; hostname: string; port: string; pathname: string; search: string }[] {
-  const base = coverImagesBaseUrl(env);
-  if (base === null) {
-    return [];
-  }
-
-  return [
-    {
+  return [coverImagesBaseUrl(env), uploadedImagesBaseUrl(env)]
+    .filter((base): base is URL => base !== null)
+    .map((base) => ({
       protocol: base.protocol === 'https:' ? 'https' : 'http',
       hostname: base.hostname,
       port: base.port,
       pathname: `${base.pathname}**`,
       search: '',
-    },
-  ];
+    }));
 }

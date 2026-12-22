@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -88,6 +89,32 @@ func (f *fakeCVRepository) SetCurrent(_ context.Context, id string) (*domain.CVV
 type fakeFileStore struct {
 	files map[string]domain.StoredFile
 	err   error
+	// getErr hace fallar Get, como un almacén que no responde.
+	getErr error
+}
+
+// fakeFilesBaseURL es la URL pública del fake: Put devuelve base + clave.
+const fakeFilesBaseURL = "https://files.example/"
+
+func (f *fakeFileStore) Get(_ context.Context, key string, maxBytes int64) ([]byte, error) {
+	if f.getErr != nil {
+		return nil, f.getErr
+	}
+
+	file, ok := f.files[key]
+	if !ok {
+		return nil, domain.ErrFileNotFound
+	}
+
+	if int64(len(file.Data)) > maxBytes {
+		return nil, errors.New("file is too large")
+	}
+
+	return file.Data, nil
+}
+
+func (f *fakeFileStore) KeyOf(url string) (string, bool) {
+	return strings.CutPrefix(url, fakeFilesBaseURL)
 }
 
 func (f *fakeFileStore) Put(_ context.Context, file domain.StoredFile) (string, error) {
@@ -101,7 +128,7 @@ func (f *fakeFileStore) Put(_ context.Context, file domain.StoredFile) (string, 
 
 	f.files[file.Key] = file
 
-	return "https://files.example/" + file.Key, nil
+	return fakeFilesBaseURL + file.Key, nil
 }
 
 func pdf(body string) []byte {

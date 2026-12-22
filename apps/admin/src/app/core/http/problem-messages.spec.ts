@@ -149,6 +149,14 @@ describe('problemMessage', () => {
       expect(problem(400, 'request body has an error')).toContain('Revisa el texto alternativo');
     });
 
+    it('traduce el 400 y el 503 de una portada subida (ADR-042)', () => {
+      expect(
+        problem(400, 'cover must be a JPEG or PNG uploaded with POST /api/v1/admin/images, at least 512 px on its shortest side'),
+      ).toContain('La imagen no sirve como portada');
+      expect(problem(503, 'file storage is not configured')).toContain('FILES_STORE');
+      expect(problem(503, 'file storage is unavailable')).toContain('No se pudo leer la imagen del almacén');
+    });
+
     it('el 429 dice que fueron demasiadas portadas y el 404 que el post no existe', () => {
       expect(problemMessage(httpError(429, { 'Retry-After': '30' }), 'cover')).toBe(
         'Generaste demasiadas portadas seguidas. Inténtalo de nuevo en 30 segundos.',

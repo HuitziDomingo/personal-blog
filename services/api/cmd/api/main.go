@@ -152,6 +152,7 @@ func run(logger *slog.Logger) error {
 		Comments:       service.NewCommentService(mongodb.NewCommentRepository(client), posts, moderation, cfg.Comments.Enabled, time.Now),
 		CVs:            service.NewCVService(mongodb.NewCVRepository(client), files, time.Now),
 		InlineImages:   service.NewInlineImageService(files),
+		UploadedCovers: service.NewUploadedCoverService(postRepository, files, time.Now),
 		Works:          service.NewWorkService(mongodb.NewWorkRepository(client), time.Now),
 		Covers:         covers,
 		Media:          media,

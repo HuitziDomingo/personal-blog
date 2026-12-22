@@ -29,6 +29,34 @@ describe('displayableCover (ADR-026)', () => {
     expect(displayableCover({ ...cover, url }, env)).toBeNull();
   });
 
+  describe('portadas subidas por el autor en images/ (ADR-043)', () => {
+    const uploaded = {
+      url: 'https://storage.googleapis.com/test-bucket/images/0123456789abcdef01234567.png',
+      alt: 'Un faro.',
+      aiGenerated: false,
+    };
+
+    it('acepta una clave de ADR-040, hermana de covers/', () => {
+      expect(displayableCover(uploaded, env)).toEqual(uploaded);
+      expect(displayableCover({ ...uploaded, url: uploaded.url.replace('.png', '.jpg') }, env)).not.toBeNull();
+    });
+
+    it.each([
+      ['otra extensión', 'https://storage.googleapis.com/test-bucket/images/0123456789abcdef01234567.webp'],
+      ['otro largo', 'https://storage.googleapis.com/test-bucket/images/0123.png'],
+      ['subcarpeta', 'https://storage.googleapis.com/test-bucket/images/a/0123456789abcdef01234567.png'],
+      ['otra carpeta del bucket', 'https://storage.googleapis.com/test-bucket/cv/es/0123456789abcdef01234567.pdf'],
+      ['otro bucket', 'https://storage.googleapis.com/other-bucket/images/0123456789abcdef01234567.png'],
+      ['con consulta', 'https://storage.googleapis.com/test-bucket/images/0123456789abcdef01234567.png?x=1'],
+    ])('ignora %s', (_, url) => {
+      expect(displayableCover({ ...uploaded, url }, env)).toBeNull();
+    });
+
+    it('sin COVER_IMAGES_BASE_URL terminado en /covers/, no acepta images/', () => {
+      expect(displayableCover(uploaded, { COVER_IMAGES_BASE_URL: 'https://storage.googleapis.com/test-bucket/portadas/' })).toBeNull();
+    });
+  });
+
   describe('portadas propias del sitio (posts migrados)', () => {
     const siteEnv = { ...env, SITE_URL: 'https://huitzi.xyz' };
     const own = { url: 'https://huitzi.xyz/img/blog/arreglos-portada.webp', alt: 'Código.', aiGenerated: false };

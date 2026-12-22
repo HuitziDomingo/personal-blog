@@ -1,0 +1,18 @@
+info:
+  name: portadas-subidas
+  type: folder
+
+request:
+  auth: inherit
+
+docs:
+  content: |-
+    Portada subida por el autor (ADR-042, parte 1): se sube con
+    POST /api/v1/admin/images y se asigna con
+    PUT /api/v1/admin/posts/{id}/cover/uploaded. Una imagen de menos de 512 px
+    en su lado más corto y una URL que no es del almacén responden 400; una de
+    1024 × 576 queda como portada con el `aiGenerated` de la casilla. Funciona
+    con IMAGES_ENABLED=false, pero necesita FILES_STORE. Crea un borrador y lo
+    archiva al final. Pide adminEmail y adminPassword, variables secretas del
+    environment local.
+  type: text/markdown

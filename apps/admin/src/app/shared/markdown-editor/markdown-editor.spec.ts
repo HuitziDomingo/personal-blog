@@ -458,7 +458,13 @@ describe('MarkdownEditor', () => {
 
   describe('debounce de la vista previa', () => {
     beforeEach(() => vi.useFakeTimers());
-    afterEach(() => vi.useRealTimers());
+    // Primero los espías: guardan el setTimeout falso, y si se restauran después
+    // de useRealTimers lo vuelven a poner. Los specs comparten worker
+    // (isolate: false), así que el siguiente se quedaría sin timers.
+    afterEach(() => {
+      vi.restoreAllMocks();
+      vi.useRealTimers();
+    });
 
     it(`actualiza la vista previa ${PREVIEW_DEBOUNCE_MS} ms después del último cambio`, async () => {
       const { rerender, fixture } = await render(MarkdownEditor, { providers: [themeLoaded, provideFakeImagesApi()], inputs: { value: '# Uno' } });
