@@ -73,6 +73,9 @@ type RouterConfig struct {
 	InlineImages InlineImages
 	// Works implementa los trabajos del portafolio (ADR-041); es obligatorio.
 	Works Works
+	// UploadedCovers asigna las portadas subidas por el autor (ADR-042); es
+	// obligatorio, aunque no haya almacén de archivos.
+	UploadedCovers UploadedCovers
 	// Media sirve los archivos guardados en disco en desarrollo, bajo
 	// /media/. Nil en producción, donde los sirve el almacenamiento.
 	Media http.Handler
@@ -148,6 +151,10 @@ func NewRouter(pinger Pinger, spec *openapi3.T, cfg RouterConfig) (*gin.Engine, 
 		return nil, errors.New("router needs works")
 	}
 
+	if cfg.UploadedCovers == nil {
+		return nil, errors.New("router needs uploaded covers")
+	}
+
 	registerBodyDecoders()
 
 	if err := cfg.RateLimits.validate(); err != nil {
@@ -204,7 +211,7 @@ func NewRouter(pinger Pinger, spec *openapi3.T, cfg RouterConfig) (*gin.Engine, 
 			AuthenticationFunc: authenticateRequest,
 		},
 	})
-	handlers := gen.NewStrictHandlerWithOptions(server{sessions: cfg.Sessions, posts: cfg.Posts, assistant: cfg.Assistant, comments: cfg.Comments, cvs: cfg.CVs, covers: cfg.Covers, rag: cfg.RAG, agent: cfg.Agent, inlineImages: cfg.InlineImages, works: cfg.Works}, nil, gen.StrictGinServerOptions{
+	handlers := gen.NewStrictHandlerWithOptions(server{sessions: cfg.Sessions, posts: cfg.Posts, assistant: cfg.Assistant, comments: cfg.Comments, cvs: cfg.CVs, covers: cfg.Covers, rag: cfg.RAG, agent: cfg.Agent, inlineImages: cfg.InlineImages, works: cfg.Works, uploadedCovers: cfg.UploadedCovers}, nil, gen.StrictGinServerOptions{
 		RequestErrorHandlerFunc:  requestError,
 		HandlerErrorFunc:         handlerError,
 		ResponseErrorHandlerFunc: responseError,

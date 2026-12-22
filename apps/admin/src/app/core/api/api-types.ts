@@ -19,6 +19,7 @@ export type Cover = components['schemas']['Cover'];
 export type CoverStatus = components['schemas']['CoverStatus'];
 export type CoverPreview = components['schemas']['CoverPreview'];
 export type CoverAcceptance = components['schemas']['CoverAcceptance'];
+export type UploadedCoverAssignment = components['schemas']['UploadedCoverAssignment'];
 export type ContextDraft = components['schemas']['ContextDraft'];
 export type ContextualSuggestion = components['schemas']['ContextualSuggestion'];
 export type ContextSource = components['schemas']['ContextSource'];

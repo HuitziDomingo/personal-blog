@@ -167,6 +167,17 @@ describe('PostsApi', () => {
       expect(await removed).toBeUndefined();
     });
 
+    it('asigna una portada subida (ADR-042) con su URL, su texto alternativo y la casilla', async () => {
+      const { api, httpMock } = setup();
+      const assignment = { url: 'https://storage.test/images/0123456789abcdef01234567.png', alt: 'Faro', aiGenerated: true };
+
+      const assigned = firstValueFrom(api.setUploadedCover(post.id, assignment));
+      const request = httpMock.expectOne({ method: 'PUT', url: `${POSTS}/${post.id}/cover/uploaded` });
+      expect(request.request.body).toEqual(assignment);
+      request.flush(post);
+      expect(await assigned).toEqual(post);
+    });
+
     it('codifica el ID en las rutas de la portada', () => {
       const { api, httpMock } = setup();
 

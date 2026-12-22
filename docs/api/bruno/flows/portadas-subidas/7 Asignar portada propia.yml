@@ -1,0 +1,38 @@
+info:
+  name: 7 Asignar portada propia
+  type: http
+  seq: 7
+
+http:
+  method: PUT
+  url: "{{baseUrl}}/api/v1/admin/posts/{{postId}}/cover/uploaded"
+  body:
+    type: json
+    data: |-
+      {
+        "url": "{{coverUrl}}",
+        "alt": "Degradado morado y verde",
+        "aiGenerated": false
+      }
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+  scripts:
+    - type: tests
+      code: |-
+        test("is the author's own cover, with its placeholder", function () {
+          expect(res.body.cover.url).to.equal(bru.getVar("coverUrl"));
+          expect(res.body.cover.alt).to.equal("Degradado morado y verde");
+          expect(res.body.cover.aiGenerated).to.equal(false);
+          expect(res.body.cover.blurDataUrl).to.match(/^data:image\/png;base64,/);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
