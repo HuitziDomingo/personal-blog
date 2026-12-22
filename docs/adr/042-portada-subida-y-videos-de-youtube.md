@@ -1,5 +1,5 @@
 # ADR-042: Portada subida por el autor y videos de YouTube en el contenido
-* Estado: Aceptado
+* Estado: Aceptado — punto 3 parcialmente reemplazado por ADR-043 (la web acepta también el prefijo `images/`)
 * Fecha: 2026-12-21
 * Autor: León Nieves Huitzitzili Domingo (borrador de Claude para su revisión)
 * Reemplaza en parte: ADR-026, puntos 9 y 10 (qué guarda el bucket y qué apaga `IMAGES_ENABLED`), y ADR-017, punto 4 (CSP de la web: se agrega `frame-src`)
