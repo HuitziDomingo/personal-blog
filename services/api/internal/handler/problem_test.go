@@ -42,8 +42,9 @@ func testRouterConfig() RouterConfig {
 		RAG:       &fakeRAG{},
 		Agent:     &fakeAgent{},
 
-		InlineImages: newFakeInlineImages(),
-		Works:        newFakeWorks(),
+		InlineImages:   newFakeInlineImages(),
+		Works:          newFakeWorks(),
+		UploadedCovers: &fakeUploadedCovers{},
 	}
 }
 

@@ -1,0 +1,35 @@
+info:
+  name: 4 Asignar imagen pequena
+  type: http
+  seq: 4
+
+http:
+  method: PUT
+  url: "{{baseUrl}}/api/v1/admin/posts/{{postId}}/cover/uploaded"
+  body:
+    type: json
+    data: |-
+      {
+        "url": "{{smallImageUrl}}",
+        "alt": "Un pixel",
+        "aiGenerated": false
+      }
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "400"
+  scripts:
+    - type: tests
+      code: |-
+        test("a cover needs 512 px on its shortest side", function () {
+          expect(res.body.detail).to.equal("cover must be a JPEG or PNG uploaded with POST /api/v1/admin/images, at least 512 px on its shortest side");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true

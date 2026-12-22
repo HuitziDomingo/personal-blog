@@ -148,3 +148,66 @@ func TestPutRejectsACoverWithTheWrongType(t *testing.T) {
 
 	require.Error(t, err)
 }
+
+const testImageKey = "images/0123456789abcdef01234567.png"
+
+func TestGetReadsWhatPutWrote(t *testing.T) {
+	store, _ := newTestStore(t)
+	data := []byte("\x89PNG\r\n\x1a\nimage")
+	_, err := store.Put(t.Context(), domain.StoredFile{Key: testImageKey, ContentType: "image/png", Data: data})
+	require.NoError(t, err)
+
+	read, err := store.Get(t.Context(), testImageKey, int64(len(data)))
+
+	require.NoError(t, err)
+	assert.Equal(t, data, read)
+}
+
+func TestGetFailsAboveMaxBytes(t *testing.T) {
+	store, _ := newTestStore(t)
+	data := []byte("\x89PNG\r\n\x1a\nimage")
+	_, err := store.Put(t.Context(), domain.StoredFile{Key: testImageKey, ContentType: "image/png", Data: data})
+	require.NoError(t, err)
+
+	_, err = store.Get(t.Context(), testImageKey, int64(len(data))-1)
+
+	require.Error(t, err)
+	assert.NotErrorIs(t, err, domain.ErrFileNotFound)
+}
+
+func TestGetOfAMissingKey(t *testing.T) {
+	store, _ := newTestStore(t)
+
+	_, err := store.Get(t.Context(), testImageKey, 1024)
+
+	require.ErrorIs(t, err, domain.ErrFileNotFound)
+}
+
+func TestGetRejectsKeysTheServicesNeverGenerate(t *testing.T) {
+	store, _ := newTestStore(t)
+
+	for _, key := range []string{"../secret", "images/x.png", "notes.txt"} {
+		_, err := store.Get(t.Context(), key, 1024)
+		require.Error(t, err, key)
+		assert.NotErrorIs(t, err, domain.ErrFileNotFound, key)
+	}
+}
+
+func TestKeyOf(t *testing.T) {
+	store, _ := newTestStore(t)
+
+	key, ok := store.KeyOf("http://localhost:8080/media/" + testImageKey)
+	require.True(t, ok)
+	assert.Equal(t, testImageKey, key)
+
+	for _, url := range []string{
+		"https://localhost:8080/media/" + testImageKey,
+		"http://localhost:8080/" + testImageKey,
+		"http://localhost:8080/media/" + testImageKey + "?v=1",
+		"http://localhost:8080/media/images/../" + testImageKey,
+		"http://localhost:8080/media/images/x.png",
+	} {
+		_, ok := store.KeyOf(url)
+		assert.False(t, ok, url)
+	}
+}

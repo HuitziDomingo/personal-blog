@@ -834,6 +834,56 @@ paths:
         default:
           $ref: "#/components/responses/UnexpectedError"
 
+  /api/v1/admin/posts/{id}/cover/uploaded:
+    parameters:
+      - $ref: "#/components/parameters/PostId"
+    put:
+      tags: [admin-posts]
+      operationId: setUploadedCover
+      summary: Asigna como portada una imagen subida por el autor.
+      description: >-
+        Asigna al post una imagen subida antes con uploadInlineImage (ADR-042,
+        puntos 1 a 6). `url` tiene que ser exactamente la que devolvió esa
+        subida: la URL pública del almacén con la clave `images/{hash}.jpg` o
+        `.png`; cualquier otra responde 400. La API no confía en el cliente:
+        lee la imagen del almacén, comprueba de nuevo por sus bytes que es un
+        JPEG o PNG con al menos 512 px en su lado más corto y genera
+        `blurDataUrl`. `aiGenerated` es lo que declara el autor con la casilla
+        «Generada con IA»: con `true`, la web muestra la leyenda. Reemplaza la
+        portada que hubiera; el archivo anterior no se borra. No depende de
+        IMAGES_ENABLED, solo del almacén de archivos.
+      security:
+        - accessCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UploadedCoverAssignment"
+      responses:
+        "200":
+          description: Post con su portada nueva.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Post"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/FileStorageUnavailable"
+        default:
+          $ref: "#/components/responses/UnexpectedError"
+
   /api/v1/admin/posts/{id}/agent-runs:
     parameters:
       - $ref: "#/components/parameters/PostId"
@@ -2108,8 +2158,8 @@ components:
     Cover:
       type: object
       description: >-
-        Portada de un post (ADR-026, punto 5). Opcional: un post sin portada se
-        publica igual. Si `aiGenerated` es true, la web muestra la leyenda
+        Portada de un post (ADR-026, punto 5, y ADR-042). Opcional: un post sin
+        portada se publica igual. Si `aiGenerated` es true, la web muestra la leyenda
         «Imagen generada con IA» (punto 6).
       required: [url, alt, aiGenerated]
       properties:
@@ -2118,15 +2168,19 @@ components:
           format: uri
           maxLength: 2048
           description: >-
-            URL pública de la imagen, tal como la generó el proveedor (JPEG,
-            PNG o WebP con al menos 512 px en su lado más corto). La web la recorta a 16:9.
+            URL pública de la imagen, con al menos 512 px en su lado más
+            corto: la que generó el proveedor tal cual (JPEG, PNG o WebP,
+            acceptCover) o una subida por el autor y recodificada (JPEG o PNG,
+            setUploadedCover). La web la recorta a 16:9.
         alt:
           type: string
           maxLength: 250
           description: Texto alternativo de la imagen.
         aiGenerated:
           type: boolean
-          description: Si la imagen se generó con IA.
+          description: >-
+            Si la imagen se generó con IA: siempre en acceptCover; en
+            setUploadedCover, lo que declara el autor (ADR-042, punto 6).
         blurDataUrl:
           type: string
           maxLength: 4096
@@ -2207,6 +2261,35 @@ components:
             Texto alternativo de la portada. Solo letras, marcas diacríticas,
             dígitos, el espacio y `. , ; : ' " ( ) - ¿ ? ¡ ! « » ’ “ ” – — / % &`.
             Se guarda sin espacios en los extremos.
+
+    UploadedCoverAssignment:
+      type: object
+      description: >-
+        La imagen subida que se asigna como portada (ADR-042, punto 2).
+      required: [url, alt, aiGenerated]
+      properties:
+        url:
+          type: string
+          maxLength: 2048
+          description: >-
+            La `url` que devolvió uploadInlineImage, sin cambios. La API la
+            compara con la URL pública de su almacén y la clave
+            `images/{24 hex}.jpg` o `.png`.
+        alt:
+          type: string
+          minLength: 1
+          maxLength: 250
+          pattern: "^[\\p{L}\\p{M}\\p{N} .,;:'\"()¿?¡!«»’“”–—/%&-]+$"
+          description: >-
+            Texto alternativo de la portada, con las reglas de acceptCover.
+            Solo letras, marcas diacríticas, dígitos, el espacio y
+            `. , ; : ' " ( ) - ¿ ? ¡ ! « » ’ “ ” – — / % &`. Se guarda sin
+            espacios en los extremos.
+        aiGenerated:
+          type: boolean
+          description: >-
+            Si el autor marcó «Generada con IA» (ADR-042, punto 6). La API no lo
+            puede comprobar.
 
     ContextDraft:
       type: object

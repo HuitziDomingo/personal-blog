@@ -24,6 +24,8 @@ type server struct {
 	inlineImages InlineImages
 	// works implementa los trabajos del portafolio (ADR-041).
 	works Works
+	// uploadedCovers asigna las portadas subidas por el autor (ADR-042).
+	uploadedCovers UploadedCovers
 }
 
 var _ gen.StrictServerInterface = server{}

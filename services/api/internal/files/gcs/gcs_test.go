@@ -270,3 +270,86 @@ func TestNewValidatesTheBucket(t *testing.T) {
 		require.Error(t, err, bucket)
 	}
 }
+
+const testImageKey = "images/0123456789abcdef01234567.png"
+
+// newReadServer responde a cualquier lectura con status y body, y guarda la
+// ruta pedida: basta para ver qué objeto lee el cliente.
+func newReadServer(t *testing.T, status int, body []byte) (*httptest.Server, *[]string) {
+	t.Helper()
+
+	var mu sync.Mutex
+	paths := []string{}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		paths = append(paths, r.URL.Path)
+		mu.Unlock()
+
+		w.WriteHeader(status)
+		_, _ = w.Write(body)
+	}))
+	t.Cleanup(server.Close)
+
+	return server, &paths
+}
+
+func TestGet(t *testing.T) {
+	data := []byte("\x89PNG\r\n\x1a\nimage")
+	server, paths := newReadServer(t, http.StatusOK, data)
+
+	read, err := newStore(t, server).Get(t.Context(), testImageKey, int64(len(data)))
+
+	require.NoError(t, err)
+	assert.Equal(t, data, read)
+	require.NotEmpty(t, *paths)
+	assert.Contains(t, (*paths)[0], testBucket+"/"+testImageKey)
+}
+
+func TestGetFailsAboveMaxBytes(t *testing.T) {
+	data := []byte("\x89PNG\r\n\x1a\nimage")
+	server, _ := newReadServer(t, http.StatusOK, data)
+
+	_, err := newStore(t, server).Get(t.Context(), testImageKey, int64(len(data))-1)
+
+	require.Error(t, err)
+	assert.NotErrorIs(t, err, domain.ErrFileNotFound)
+}
+
+func TestGetOfAMissingObject(t *testing.T) {
+	server, _ := newReadServer(t, http.StatusNotFound, []byte("not found"))
+
+	_, err := newStore(t, server).Get(t.Context(), testImageKey, 1024)
+
+	require.ErrorIs(t, err, domain.ErrFileNotFound)
+}
+
+func TestGetRejectsKeysTheServicesNeverGenerate(t *testing.T) {
+	server, paths := newReadServer(t, http.StatusOK, []byte("x"))
+
+	for _, key := range []string{"../other-bucket/x", "images/x.png", "backups/db.gz"} {
+		_, err := newStore(t, server).Get(t.Context(), key, 1024)
+		require.Error(t, err, key)
+	}
+
+	assert.Empty(t, *paths, "nothing reaches GCS")
+}
+
+func TestKeyOf(t *testing.T) {
+	server, _ := newReadServer(t, http.StatusOK, nil)
+	store := newStore(t, server)
+
+	key, ok := store.KeyOf("https://storage.example/" + testBucket + "/" + testImageKey)
+	require.True(t, ok)
+	assert.Equal(t, testImageKey, key)
+
+	for _, url := range []string{
+		"https://evil.example/" + testBucket + "/" + testImageKey,
+		"https://storage.example/other-bucket/" + testImageKey,
+		"https://storage.example/" + testBucket + "/" + testImageKey + "?v=1",
+		"https://storage.example/" + testBucket + "/" + testImageKey + "#x",
+		"https://storage.example/" + testBucket + "/images/../" + testImageKey,
+	} {
+		_, ok := store.KeyOf(url)
+		assert.False(t, ok, url)
+	}
+}

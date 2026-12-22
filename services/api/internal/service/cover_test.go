@@ -75,6 +75,13 @@ func (f *fakeImageStore) Put(_ context.Context, image domain.StoredFile) (string
 	return "https://storage.example/" + image.Key, nil
 }
 
+// Las portadas con IA no leen del almacén.
+func (f *fakeImageStore) Get(context.Context, string, int64) ([]byte, error) {
+	return nil, domain.ErrFileNotFound
+}
+
+func (f *fakeImageStore) KeyOf(string) (string, bool) { return "", false }
+
 // fakeCoverSuggester es el asistente ya validado: devuelve una idea fija.
 type fakeCoverSuggester struct {
 	drafts     []domain.Draft

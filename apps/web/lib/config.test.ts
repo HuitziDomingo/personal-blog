@@ -9,6 +9,7 @@ import {
   coverImagesBaseUrl,
   coverRemotePatterns,
   isBuildPhase,
+  uploadedImagesBaseUrl,
   prerenderLimit,
   siteUrl,
 } from './config';
@@ -120,16 +121,27 @@ describe('portadas (ADR-026, punto 9)', () => {
     expect(coverRemotePatterns({})).toEqual([]);
   });
 
-  it('remotePatterns solo abre el prefijo del bucket, sin un bucket escrito en el código', () => {
+  it('remotePatterns solo abre covers/ e images/ del bucket, sin un bucket escrito en el código (ADR-043)', () => {
     expect(coverRemotePatterns({ COVER_IMAGES_BASE_URL: 'https://storage.googleapis.com/test-bucket/covers' })).toEqual([
       { protocol: 'https', hostname: 'storage.googleapis.com', port: '', pathname: '/test-bucket/covers/**', search: '' },
+      { protocol: 'https', hostname: 'storage.googleapis.com', port: '', pathname: '/test-bucket/images/**', search: '' },
     ]);
   });
 
   it('en local, la API sirve las portadas en /media/', () => {
     expect(coverRemotePatterns({ COVER_IMAGES_BASE_URL: 'http://localhost:8080/media/covers/' })).toEqual([
       { protocol: 'http', hostname: 'localhost', port: '8080', pathname: '/media/covers/**', search: '' },
+      { protocol: 'http', hostname: 'localhost', port: '8080', pathname: '/media/images/**', search: '' },
     ]);
+  });
+
+  it('sin /covers/ al final, solo el prefijo configurado (ADR-043, punto 1)', () => {
+    const env = { COVER_IMAGES_BASE_URL: 'https://cdn.example/portadas/' };
+    expect(uploadedImagesBaseUrl(env)).toBeNull();
+    expect(coverRemotePatterns(env)).toEqual([
+      { protocol: 'https', hostname: 'cdn.example', port: '', pathname: '/portadas/**', search: '' },
+    ]);
+    expect(uploadedImagesBaseUrl({ COVER_IMAGES_BASE_URL: 'https://cdn.example/old-covers/' })).toBeNull();
   });
 
   it.each(['storage.googleapis.com/bucket', 'ftp://example.com/covers/', 'https://example.com/covers/?x=1', 'https://user:pass@example.com/covers/'])(

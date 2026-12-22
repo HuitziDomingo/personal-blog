@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"regexp"
 	"strings"
@@ -53,6 +54,17 @@ var kinds = []kind{
 	// images/<hash>.<ext> (ADR-040): imágenes en línea, ya recodificadas.
 	{pattern: regexp.MustCompile(`^images/[0-9a-f]{24}\.jpg$`), contentTypes: []string{"image/jpeg"}},
 	{pattern: regexp.MustCompile(`^images/[0-9a-f]{24}\.png$`), contentTypes: []string{"image/png"}},
+}
+
+// knownKey dice si la clave es de algún tipo de archivo aceptado.
+func knownKey(key string) bool {
+	for _, k := range kinds {
+		if k.pattern.MatchString(key) {
+			return true
+		}
+	}
+
+	return false
 }
 
 func valid(file domain.StoredFile) bool {
@@ -145,6 +157,54 @@ func (s *Store) Put(ctx context.Context, file domain.StoredFile) (string, error)
 	}
 
 	return s.publicURL + "/" + s.name + "/" + file.Key, nil
+}
+
+// Get lee el objeto de la clave, como mucho maxBytes. Solo lee claves de los
+// tipos que Put acepta: nunca otro objeto del bucket.
+func (s *Store) Get(ctx context.Context, key string, maxBytes int64) ([]byte, error) {
+	if !knownKey(key) {
+		return nil, fmt.Errorf("gcs get: invalid key %q", key)
+	}
+
+	reader, err := s.bucket.Object(key).NewReader(ctx)
+	if errors.Is(err, storage.ErrObjectNotExist) {
+		return nil, fmt.Errorf("gcs get %q: %w", key, domain.ErrFileNotFound)
+	}
+
+	if err != nil {
+		return nil, fmt.Errorf("gcs get: %w", err)
+	}
+
+	defer func() { _ = reader.Close() }()
+
+	return readAtMost(reader, maxBytes)
+}
+
+// readAtMost lee hasta maxBytes y falla si hay más: un byte de más basta para
+// saberlo sin leer el resto.
+func readAtMost(reader io.Reader, maxBytes int64) ([]byte, error) {
+	data, err := io.ReadAll(io.LimitReader(reader, maxBytes+1))
+	if err != nil {
+		return nil, fmt.Errorf("gcs get: read: %w", err)
+	}
+
+	if int64(len(data)) > maxBytes {
+		return nil, fmt.Errorf("gcs get: object is larger than %d bytes", maxBytes)
+	}
+
+	return data, nil
+}
+
+// KeyOf reconoce las URLs que devuelve Put: la URL pública, el bucket y una
+// clave aceptada, sin nada más (ni parámetros ni fragmento, que ninguna clave
+// admite).
+func (s *Store) KeyOf(url string) (string, bool) {
+	key, ok := strings.CutPrefix(url, s.publicURL+"/"+s.name+"/")
+	if !ok || !knownKey(key) {
+		return "", false
+	}
+
+	return key, true
 }
 
 func isPreconditionFailed(err error) bool {
