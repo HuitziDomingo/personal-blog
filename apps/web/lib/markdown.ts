@@ -16,12 +16,14 @@ export interface RenderedPost {
 
 /**
  * Markdown de un post a HTML sanitizado, en el servidor (ADR-017, punto 5).
- * Solo los links a otros sitios abren en otra pestaña. Primero se sanitiza y
- * después, sobre ese HTML, se resalta el código y se preparan las imágenes.
+ * Solo los links a otros sitios abren en otra pestaña, y un link de YouTube
+ * solo en su párrafo pasa a ser la fachada del video (ADR-042, parte 2).
+ * Primero se sanitiza y después, sobre ese HTML, se resalta el código y se
+ * preparan las imágenes.
  * Los DOM de jsdom se crean una vez, en el primer uso.
  */
 export function renderPost(source: string): RenderedPost {
-  renderer ??= createServerRenderer({ siteUrl: siteUrl(), newTab: 'external' });
+  renderer ??= createServerRenderer({ siteUrl: siteUrl(), newTab: 'external', youtube: true });
   const template = parse(renderer(source));
   highlightCodeBlocks(template.content, codeBlocks(source));
 
@@ -38,7 +40,9 @@ function parse(html: string): HTMLTemplateElement {
 
 /**
  * Sobre el HTML ya sanitizado: la primera imagen se pide con prioridad alta y
- * las demás en diferido, y se devuelve la primera para Open Graph. Trabaja
+ * las demás en diferido, y se devuelve la primera para Open Graph. Las
+ * miniaturas de los videos no cuentan: ya cargan en diferido y nunca deben
+ * tener prioridad ni ser la imagen de Open Graph (ADR-042, punto 18). Trabaja
  * sobre el DOM con setAttribute/getAttribute, nunca con texto: un `title` o un
  * `alt` que contenga `<img` sigue siendo el valor de un atributo.
  */
@@ -47,7 +51,7 @@ export function prepareImages(html: string): RenderedPost {
 }
 
 function prepareImagesIn(template: HTMLTemplateElement): RenderedPost {
-  const images = [...template.content.querySelectorAll('img')];
+  const images = [...template.content.querySelectorAll('img')].filter((img) => img.closest('.youtube-embed') === null);
   images.forEach((img, index) => {
     if (index === 0) {
       img.setAttribute('fetchpriority', 'high');

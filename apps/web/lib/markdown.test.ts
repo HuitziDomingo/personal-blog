@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 
 import { prepareImages, renderPost } from './markdown';
 
+const VIDEO = '[Un video](https://www.youtube.com/watch?v=dQw4w9WgXcQ)';
+
 it('sanitiza con packages/markdown y solo los links externos abren en otra pestaña', () => {
   const { html } = renderPost('[a](https://otro.example) [b](/posts/x) <img src=x onerror=alert(1)>');
 
@@ -45,5 +47,27 @@ describe('imágenes', () => {
 
   it('el alt de la portada se lee del DOM, no del texto', () => {
     expect(prepareImages('<p><img src="/a.png" alt="a &gt; b"></p>').cover).toEqual({ src: '/a.png', alt: 'a > b' });
+  });
+});
+
+describe('videos de YouTube (ADR-042, parte 2)', () => {
+  it('el post muestra la fachada, sin iframe', () => {
+    const { html } = renderPost(`Intro\n\n${VIDEO}`);
+
+    expect(html).toContain('class="youtube-embed"');
+    expect(html).toContain('data-youtube-id="dQw4w9WgXcQ"');
+    expect(html).not.toContain('<iframe');
+  });
+
+  it('la miniatura nunca tiene prioridad ni es la imagen de Open Graph (punto 18)', () => {
+    const { html, cover } = renderPost(`${VIDEO}\n\n![foto](/img/a.webp)`);
+
+    expect(html).not.toMatch(/<img[^>]*i\.ytimg\.com[^>]*fetchpriority/);
+    expect(html).toMatch(/<img[^>]*fetchpriority="high"[^>]*src="\/img\/a\.webp"|<img[^>]*src="\/img\/a\.webp"[^>]*fetchpriority="high"/);
+    expect(cover).toEqual({ src: '/img/a.webp', alt: 'foto' });
+  });
+
+  it('un post solo con un video no tiene imagen de Open Graph', () => {
+    expect(renderPost(VIDEO).cover).toBeNull();
   });
 });

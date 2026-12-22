@@ -2,6 +2,7 @@ import createDOMPurify, { type WindowLike } from 'dompurify';
 import { Marked, type Tokens } from 'marked';
 
 import { ALLOWED_ATTR, ALLOWED_TAGS, isExternalLink, isSafeUrl, type NewTabPolicy } from './policy.ts';
+import { embedYouTubeIn } from './youtube.ts';
 
 /** Convierte Markdown en HTML sanitizado. */
 export type MarkdownRenderer = (source: string) => string;
@@ -44,9 +45,16 @@ export function codeBlocks(source: string): CodeBlock[] {
  * variantes comparten todo lo demás, así que solo pueden diferir en el DOM.
  *
  * `baseUrl` se lee en cada llamada: en el navegador es la URL de la página en
- * ese momento. `newTab` decide qué links abren en otra pestaña.
+ * ese momento. `newTab` decide qué links abren en otra pestaña. Con `youtube`,
+ * los párrafos de video pasan a ser fachadas (ADR-042, parte 2), después de
+ * sanitizar.
  */
-export function createRenderer(window: WindowLike, baseUrl: () => string, newTab: NewTabPolicy): MarkdownRenderer {
+export function createRenderer(
+  window: WindowLike,
+  baseUrl: () => string,
+  newTab: NewTabPolicy,
+  youtube = false,
+): MarkdownRenderer {
   const markdown = createMarked();
 
   // Instancia propia: los hooks de DOMPurify son globales a cada instancia, y así
@@ -73,14 +81,27 @@ export function createRenderer(window: WindowLike, baseUrl: () => string, newTab
     }
   });
 
+  const config = {
+    ALLOWED_TAGS: [...ALLOWED_TAGS],
+    ALLOWED_ATTR: [...ALLOWED_ATTR],
+    ALLOW_DATA_ATTR: false,
+    ALLOW_ARIA_ATTR: false,
+  };
+
   return (source) => {
     const html = markdown.parse(source) as string;
+    if (!youtube) {
+      return purify.sanitize(html, config);
+    }
 
-    return purify.sanitize(html, {
-      ALLOWED_TAGS: [...ALLOWED_TAGS],
-      ALLOWED_ATTR: [...ALLOWED_ATTR],
-      ALLOW_DATA_ATTR: false,
-      ALLOW_ARIA_ATTR: false,
-    });
+    // RETURN_DOM da el <body> ya sanitizado, el mismo del que sale la cadena
+    // de arriba: la fachada se agrega sobre él y se serializa igual.
+    const body = purify.sanitize(html, { ...config, RETURN_DOM: true });
+    if (body === null) {
+      return '';
+    }
+    embedYouTubeIn(body);
+
+    return body.innerHTML;
   };
 }
