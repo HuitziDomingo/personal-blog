@@ -139,7 +139,7 @@
 - [x] BLOG-251 (S): El admin distingue el 404 de una ruta que la API desplegada todavía no tiene (`detail` «route not found») del 404 de un recurso, y dice «La API todavía no tiene esta función; espera al despliegue». ([#299](https://github.com/HuitziDomingo/personal-blog/pull/299))
 - [x] BLOG-253 (S): `make api-flows` ya no depende de `ASSISTANT_ENABLED`, `RAG_ENABLED`, `AGENT_ENABLED` ni `IMAGES_ENABLED`: con uno encendido, sus pasos «desactivado» se saltan en vez de fallar y gastar cuota. ([#301](https://github.com/HuitziDomingo/personal-blog/pull/301))
 - [x] BLOG-254 (M): Lightbox accesible para la portada y las imágenes de un post: teclado, flechas, zoom con los dedos y versión grande solo al abrir. ([#302](https://github.com/HuitziDomingo/personal-blog/pull/302))
-- [x] BLOG-256 (S): Fechas de los posts en `America/Mexico_City` en todas partes: la fecha visible, `article:published_time`, el sitemap y el RSS llevan el mismo día. Antes los metadatos iban en UTC, y un post publicado de noche salía con el día siguiente. (PR_LINK)
+- [x] BLOG-256 (S): Fechas de los posts en `America/Mexico_City` en todas partes: la fecha visible, `article:published_time`, el sitemap y el RSS llevan el mismo día. Antes los metadatos iban en UTC, y un post publicado de noche salía con el día siguiente. ([#304](https://github.com/HuitziDomingo/personal-blog/pull/304))
 
 - [ ] BLOG-176: Retomar `google.golang.org/genai` ≥ 1.78 fijando `APIVersion` y quitar su `ignore` de Dependabot ([#196](https://github.com/HuitziDomingo/personal-blog/issues/196)).
 - [ ] BLOG-177: Retomar `@usebruno/cli` ≥ 4.4 ajustando `generate-bruno.sh` y quitar su `ignore` de Dependabot ([#197](https://github.com/HuitziDomingo/personal-blog/issues/197)).
