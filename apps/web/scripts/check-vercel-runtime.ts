@@ -23,7 +23,8 @@ import { fileURLToPath } from 'node:url';
 
 const WEB_DIR = fileURLToPath(new URL('..', import.meta.url));
 const SLUG = 'runtime-check';
-const NOW = '2026-12-01T10:00:00Z';
+// De noche en Ciudad de México y ya otro día en UTC (BLOG-256).
+const NOW = '2026-12-21T04:30:00Z';
 const TIMEOUT_MS = 60_000;
 
 const summary = {
@@ -111,6 +112,8 @@ function checks(html: string): [string, boolean][] {
     ['removes event handlers', !/onerror/i.test(html)],
     ['removes javascript: URLs', !html.includes('javascript:')],
     ['external link opens in a new tab', /href="https:\/\/example\.com" target="_blank" rel="noopener noreferrer"/.test(html)],
+    ['shows the publication day in Mexico City', html.includes('20 de diciembre de 2026')],
+    ['article:published_time has the same day', html.includes('article:published_time" content="2026-12-20T22:30:00-06:00"')],
     ['highlights code', html.includes('--shiki-')],
     ['declares the 1200 × 630 social image', html.includes(`/blog/${SLUG}/og.png`) && html.includes('og:image:width" content="1200"') && html.includes('og:image:height" content="630"') && html.includes('og:image:type" content="image/png"')],
     ['shows the approved comment', /Comentarios(?:<!-- -->)?\s*<span[^>]*>\((?:<!-- -->)?1(?:<!-- -->)?\)/.test(html)],

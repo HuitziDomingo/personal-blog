@@ -1,4 +1,5 @@
 import type { PostSummary } from './api';
+import { toSiteRfc822 } from './format';
 
 export interface FeedChannel {
   title: string;
@@ -32,7 +33,7 @@ export function buildRss(channel: FeedChannel, posts: readonly PostSummary[]): s
       `      <title>${escapeXml(post.title)}</title>`,
       `      <link>${escapeXml(link)}</link>`,
       `      <guid isPermaLink="true">${escapeXml(link)}</guid>`,
-      `      <pubDate>${new Date(post.publishedAt ?? '').toUTCString()}</pubDate>`,
+      `      <pubDate>${toSiteRfc822(post.publishedAt ?? '')}</pubDate>`,
       ...(post.excerpt ? [`      <description>${escapeXml(post.excerpt)}</description>`] : []),
       ...post.tags.map((tag) => `      <category>${escapeXml(tag)}</category>`),
       '    </item>',
@@ -48,7 +49,7 @@ export function buildRss(channel: FeedChannel, posts: readonly PostSummary[]): s
     `    <description>${escapeXml(channel.description)}</description>`,
     '    <language>es-MX</language>',
     `    <atom:link href="${escapeXml(`${site}/feed.xml`)}" rel="self" type="application/rss+xml"/>`,
-    ...(lastBuild ? [`    <lastBuildDate>${new Date(lastBuild).toUTCString()}</lastBuildDate>`] : []),
+    ...(lastBuild ? [`    <lastBuildDate>${toSiteRfc822(lastBuild)}</lastBuildDate>`] : []),
     ...items,
     '  </channel>',
     '</rss>',

@@ -3,7 +3,7 @@ import NextLink from 'next/link';
 
 import type { PostSummary } from '@/lib/api';
 import { displayableCover } from '@/lib/cover';
-import { formatDate } from '@/lib/format';
+import { formatDate, toSiteIso } from '@/lib/format';
 
 import { BlurImage } from './blur-image';
 import { entrance } from './entrance';
@@ -56,7 +56,7 @@ export function PostCard({
       <Stack gap="2">
         {post.publishedAt && (
           <Text asChild color="fg.muted" fontSize="sm">
-            <time dateTime={post.publishedAt}>{formatDate(post.publishedAt, dateLocale)}</time>
+            <time dateTime={toSiteIso(post.publishedAt)}>{formatDate(post.publishedAt, dateLocale)}</time>
           </Text>
         )}
         <Heading as={headingLevel} fontSize={{ base: 'lg', md: 'xl' }} lineHeight="short">

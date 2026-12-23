@@ -15,7 +15,7 @@ import { TagList } from '@/components/tag-list';
 import { postsApi } from '@/lib/api';
 import { apiBaseUrl, commentsEnabled, prerenderLimit } from '@/lib/config';
 import { displayableCover } from '@/lib/cover';
-import { formatDate } from '@/lib/format';
+import { formatDate, toSiteIso } from '@/lib/format';
 import { loadApprovedComments } from '@/lib/load-comments';
 import { renderPost } from '@/lib/markdown';
 import { formatReadingTime, readingMinutes } from '@/lib/reading-time';
@@ -101,7 +101,7 @@ export default async function PostPage({ params }: PageProps) {
           {post.title}
         </Heading>
         <HStack gap="3" color="fg.muted" fontSize="sm" wrap="wrap">
-          {post.publishedAt && <time dateTime={post.publishedAt}>{formatDate(post.publishedAt)}</time>}
+          {post.publishedAt && <time dateTime={toSiteIso(post.publishedAt)}>{formatDate(post.publishedAt)}</time>}
           {post.publishedAt && <span aria-hidden="true">·</span>}
           <HStack as="span" gap="1">
             <ClockIcon />

@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 
 import { localizedPath } from './content/routes';
+import { toSiteIso } from './format';
 import { OG_SIZE, OG_TYPE } from './og';
 import type { Locale } from './content/types';
 import { profile } from './site';
@@ -92,8 +93,8 @@ export function pageMetadata(seo: PageSeo): Metadata {
         ? {
             type: 'article',
             authors: [profile.name],
-            ...(seo.publishedTime ? { publishedTime: seo.publishedTime } : {}),
-            ...(seo.modifiedTime ? { modifiedTime: seo.modifiedTime } : {}),
+            ...(seo.publishedTime ? { publishedTime: toSiteIso(seo.publishedTime) } : {}),
+            ...(seo.modifiedTime ? { modifiedTime: toSiteIso(seo.modifiedTime) } : {}),
             ...(seo.tags ? { tags: [...seo.tags] } : {}),
           }
         : { type: 'website' }),
@@ -160,13 +161,13 @@ export function sitemapEntries(
 
   return [
     ...bothLanguages('/', 'weekly', 1),
-    { url: `${base}/blog`, changeFrequency: 'daily', priority: 0.9, ...(lastPost ? { lastModified: lastPost } : {}) },
+    { url: `${base}/blog`, changeFrequency: 'daily', priority: 0.9, ...(lastPost ? { lastModified: toSiteIso(lastPost) } : {}) },
     ...bothLanguages('/works', 'yearly', 0.6),
     ...bothLanguages('/cv', 'monthly', 0.7),
     ...workIds.flatMap((id) => bothLanguages(`/works/${id}`, 'yearly', 0.5)),
     ...posts.map((post) => ({
       url: `${base}/blog/${post.slug}`,
-      lastModified: post.updatedAt,
+      lastModified: toSiteIso(post.updatedAt),
       changeFrequency: 'monthly' as const,
       priority: 0.8,
     })),
