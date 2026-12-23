@@ -3,7 +3,9 @@ import { Box } from '@chakra-ui/react';
 /**
  * Tipografía de lectura para el HTML de un post, ya sanitizado en el servidor
  * con packages/markdown (ADR-017, punto 5). Los estilos van por selector
- * porque el HTML no lleva clases: la allowlist no permite `class`. Los
+ * porque el HTML no lleva clases: la allowlist no permite `class`. La única
+ * excepción es la fachada de los videos de YouTube (`.youtube-embed`), que
+ * escribe el propio paquete después de sanitizar (ADR-042, punto 16). Los
  * bloques de código ya vienen resaltados desde el servidor (lib/highlight.ts).
  */
 export function PostBody({ html }: { html: string }) {
@@ -92,6 +94,70 @@ export function PostBody({ html }: { html: string }) {
           borderWidth: '1px',
         },
         '& hr': { borderColor: 'border', marginBlock: '2.5em' },
+        // La caja 16:9 se reserva antes de que cargue la miniatura (sin CLS) y
+        // la ocupa después el reproductor (lib/youtube-player.ts).
+        '& .youtube-embed': {
+          position: 'relative',
+          aspectRatio: '16 / 9',
+          width: '100%',
+          overflow: 'hidden',
+          borderRadius: 'lg',
+          borderWidth: '1px',
+          bg: 'black',
+        },
+        '& .youtube-embed-link': {
+          position: 'absolute',
+          inset: '0',
+          display: 'block',
+          color: 'white',
+          textDecoration: 'none',
+          _focusVisible: { outline: '3px solid', outlineColor: 'brand.accent', outlineOffset: '-3px' },
+        },
+        '& .youtube-embed-thumbnail': {
+          width: '100%',
+          height: '100%',
+          maxWidth: 'none',
+          objectFit: 'cover',
+          margin: '0',
+          border: '0',
+          borderRadius: '0',
+        },
+        '& .youtube-embed-play': {
+          position: 'absolute',
+          top: '50%',
+          left: '50%',
+          width: '68px',
+          height: '48px',
+          transform: 'translate(-50%, -50%)',
+          borderRadius: '12px',
+          bg: 'rgba(220, 0, 0, 0.9)',
+          transition: 'background-color 0.15s',
+          _motionReduce: { transition: 'none' },
+        },
+        '& .youtube-embed-play::after': {
+          content: '""',
+          position: 'absolute',
+          top: '50%',
+          left: '54%',
+          transform: 'translate(-50%, -50%)',
+          borderStyle: 'solid',
+          borderWidth: '10px 0 10px 18px',
+          borderColor: 'transparent transparent transparent white',
+        },
+        '& .youtube-embed-link:hover .youtube-embed-play': { bg: 'rgb(255, 0, 0)' },
+        '& .youtube-embed-title': {
+          position: 'absolute',
+          insetInline: '0',
+          top: '0',
+          paddingBlock: '0.75em',
+          paddingInline: '1em',
+          fontWeight: '600',
+          lineHeight: '1.4',
+          bgGradient: 'to-b',
+          gradientFrom: 'blackAlpha.800',
+          gradientTo: 'transparent',
+        },
+        '& .youtube-embed-player': { position: 'absolute', inset: '0', width: '100%', height: '100%', border: '0' },
         '& table': {
           display: 'block',
           maxWidth: '100%',

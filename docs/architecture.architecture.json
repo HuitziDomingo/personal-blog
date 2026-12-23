@@ -10,7 +10,7 @@
       "url": "https://github.com/HuitziDomingo/personal-blog.git",
       "provider": "github",
       "link_mode": "web",
-      "revision": "ea6496db5c53117a98405518d69d63a64593e5fa"
+      "revision": "6d1fcdb987ca7e0d4e3e1fc19a318dca09cfc8b5"
     }
   },
   "components": [
@@ -88,7 +88,12 @@
     { "id": "mongo", "type": "database", "label": "MongoDB", "sublabel": "posts·works·cv·post_chunks·agent_runs", "pos": [1000, 540], "size": [150, 64],
       "sources": [{ "path": "services/api/internal/repository/mongodb/client.go", "line": 45, "end_line": 53 }] },
     { "id": "gemini", "type": "cloud", "label": "Gemini API", "sublabel": "Google · plan gratuito", "pos": [760, 540], "size": [150, 64],
-      "sources": [{ "path": "services/api/internal/assistant/gemini/gemini.go", "line": 172, "end_line": 180 }] }
+      "sources": [{ "path": "services/api/internal/assistant/gemini/gemini.go", "line": 172, "end_line": 180 }] },
+    { "id": "youtube", "type": "cloud", "label": "YouTube", "sublabel": "miniatura · youtube-nocookie.com", "pos": [40, 200], "size": [140, 64],
+      "sources": [
+        { "path": "packages/markdown/src/youtube.ts", "line": 1, "label": "fachada" },
+        { "path": "apps/web/lib/youtube-player.ts", "line": 13, "end_line": 42, "label": "reproductor al hacer clic" }
+      ] }
   ],
   "boundaries": [
     { "kind": "region", "label": "services/api (Go, hexagonal)", "wraps": ["handler", "agent", "mcp", "service", "domain", "repository", "gemini_adapter", "files_adapter", "images_adapter"] }
@@ -116,6 +121,7 @@
     { "id": "service-images", "from": "service", "to": "images_adapter", "label": "genera la portada" },
     { "id": "images-cloudflare", "from": "images_adapter", "to": "cloudflare", "label": "HTTPS" },
     { "id": "files-storage", "from": "files_adapter", "to": "storage", "label": "escribe" },
+    { "id": "lector-youtube", "from": "lector", "to": "youtube", "label": "video al hacer clic", "variant": "dashed" },
     { "id": "lector-storage", "from": "lector", "to": "storage", "label": "descarga el CV", "variant": "dashed" },
     { "id": "adapter-gemini", "from": "gemini_adapter", "to": "gemini", "label": "generateContent · embedContent", "variant": "security" }
   ],

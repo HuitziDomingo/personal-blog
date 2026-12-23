@@ -8,6 +8,7 @@ import { AuthorCard } from '@/components/author-card';
 import { CommentsSection } from '@/components/comments/comments-section';
 import { ArrowLeftIcon, ClockIcon } from '@/components/icons';
 import { PostBody } from '@/components/post-body';
+import { YouTubePlayer } from '@/components/youtube-player';
 import { PostCover } from '@/components/post-cover';
 import { TagList } from '@/components/tag-list';
 import { postsApi } from '@/lib/api';
@@ -116,6 +117,7 @@ export default async function PostPage({ params }: PageProps) {
       )}
 
       <PostBody html={html} />
+      <YouTubePlayer />
 
 
       <Box mt="8">

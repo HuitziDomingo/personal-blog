@@ -389,6 +389,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/posts/{id}/cover/uploaded": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador del post. */
+                id: components["parameters"]["PostId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Asigna como portada una imagen subida por el autor.
+         * @description Asigna al post una imagen subida antes con uploadInlineImage (ADR-042, puntos 1 a 6). `url` tiene que ser exactamente la que devolvió esa subida: la URL pública del almacén con la clave `images/{hash}.jpg` o `.png`; cualquier otra responde 400. La API no confía en el cliente: lee la imagen del almacén, comprueba de nuevo por sus bytes que es un JPEG o PNG con al menos 512 px en su lado más corto y genera `blurDataUrl`. `aiGenerated` es lo que declara el autor con la casilla «Generada con IA»: con `true`, la web muestra la leyenda. Reemplaza la portada que hubiera; el archivo anterior no se borra. No depende de IMAGES_ENABLED, solo del almacén de archivos.
+         */
+        put: operations["setUploadedCover"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/posts/{id}/agent-runs": {
         parameters: {
             query?: never;
@@ -931,16 +954,16 @@ export interface components {
             /** @description Texto alternativo de la imagen, en el idioma del borrador. Solo letras, marcas diacríticas, dígitos, el espacio y `. , ; : ' " ( ) - ¿ ? ¡ ! « » ’ “ ” – — / % &`. */
             alt: string;
         };
-        /** @description Portada de un post (ADR-026, punto 5). Opcional: un post sin portada se publica igual. Si `aiGenerated` es true, la web muestra la leyenda «Imagen generada con IA» (punto 6). */
+        /** @description Portada de un post (ADR-026, punto 5, y ADR-042). Opcional: un post sin portada se publica igual. Si `aiGenerated` es true, la web muestra la leyenda «Imagen generada con IA» (punto 6). */
         Cover: {
             /**
              * Format: uri
-             * @description URL pública de la imagen, tal como la generó el proveedor (JPEG, PNG o WebP con al menos 512 px en su lado más corto). La web la recorta a 16:9.
+             * @description URL pública de la imagen, con al menos 512 px en su lado más corto: la que generó el proveedor tal cual (JPEG, PNG o WebP, acceptCover) o una subida por el autor y recodificada (JPEG o PNG, setUploadedCover). La web la recorta a 16:9.
              */
             url: string;
             /** @description Texto alternativo de la imagen. */
             alt: string;
-            /** @description Si la imagen se generó con IA. */
+            /** @description Si la imagen se generó con IA: siempre en acceptCover; en setUploadedCover, lo que declara el autor (ADR-042, punto 6). */
             aiGenerated: boolean;
             /** @description Placeholder diminuto (16 px de ancho, PNG en base64) que la web muestra borroso mientras carga la portada. Falta en portadas guardadas antes de que existiera. */
             blurDataUrl?: string;
@@ -991,6 +1014,15 @@ export interface components {
             token: string;
             /** @description Texto alternativo de la portada. Solo letras, marcas diacríticas, dígitos, el espacio y `. , ; : ' " ( ) - ¿ ? ¡ ! « » ’ “ ” – — / % &`. Se guarda sin espacios en los extremos. */
             alt: string;
+        };
+        /** @description La imagen subida que se asigna como portada (ADR-042, punto 2). */
+        UploadedCoverAssignment: {
+            /** @description La `url` que devolvió uploadInlineImage, sin cambios. La API la compara con la URL pública de su almacén y la clave `images/{24 hex}.jpg` o `.png`. */
+            url: string;
+            /** @description Texto alternativo de la portada, con las reglas de acceptCover. Solo letras, marcas diacríticas, dígitos, el espacio y `. , ; : ' " ( ) - ¿ ? ¡ ! « » ’ “ ” – — / % &`. Se guarda sin espacios en los extremos. */
+            alt: string;
+            /** @description Si el autor marcó «Generada con IA» (ADR-042, punto 6). La API no lo puede comprobar. */
+            aiGenerated: boolean;
         };
         /** @description El borrador para «mejorar con contexto». `postId` es el post que se está editando: sus propios fragmentos no se usan como contexto. */
         ContextDraft: {
@@ -2338,6 +2370,41 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["UnexpectedError"];
+        };
+    };
+    setUploadedCover: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador del post. */
+                id: components["parameters"]["PostId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UploadedCoverAssignment"];
+            };
+        };
+        responses: {
+            /** @description Post con su portada nueva. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Post"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            413: components["responses"]["PayloadTooLarge"];
+            429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["FileStorageUnavailable"];
             default: components["responses"]["UnexpectedError"];
         };
     };

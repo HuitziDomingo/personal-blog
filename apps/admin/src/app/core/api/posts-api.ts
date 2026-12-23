@@ -6,7 +6,7 @@ import { API_BASE_URL } from '../config/api-config';
 import { ApiError } from '../http/api-error';
 import { API_PATHS } from '../http/api-url';
 import { ProblemContext } from '../http/problem-messages';
-import { CoverAcceptance, CoverPreview, CoverStatus, Post, PostPage, PostStatus, PostWrite } from './api-types';
+import { CoverAcceptance, CoverPreview, CoverStatus, Post, PostPage, PostStatus, PostWrite, UploadedCoverAssignment } from './api-types';
 
 /** Máximos del contrato para la paginación (`Limit` y `Offset` en openapi.yaml). */
 export const MAX_POST_LIMIT = 100;
@@ -76,6 +76,14 @@ export class PostsApi {
   /** Guarda la vista previa aceptada y la asigna al post; devuelve el post. */
   acceptCover(id: string, acceptance: CoverAcceptance): Observable<Post> {
     return this.http.put<Post>(`${this.postUrl(id)}/cover`, acceptance).pipe(translate('cover'));
+  }
+
+  /**
+   * Asigna como portada una imagen subida antes con ImagesApi.upload (ADR-042).
+   * La API la lee del almacén y la verifica; devuelve el post.
+   */
+  setUploadedCover(id: string, assignment: UploadedCoverAssignment): Observable<Post> {
+    return this.http.put<Post>(`${this.postUrl(id)}/cover/uploaded`, assignment).pipe(translate('cover'));
   }
 
   /** Deja el post sin portada. La imagen no se borra del almacén. */

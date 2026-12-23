@@ -8,6 +8,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"io/fs"
 	"net/http"
 	"os"
 	"path"
@@ -126,6 +128,45 @@ func (s *Store) Put(_ context.Context, file domain.StoredFile) (string, error) {
 	}
 
 	return s.baseURL + "/" + file.Key, nil
+}
+
+// Get lee el archivo de la clave, como mucho maxBytes.
+func (s *Store) Get(_ context.Context, key string, maxBytes int64) ([]byte, error) {
+	if _, ok := kindOf(key); !ok {
+		return nil, fmt.Errorf("local get: invalid key %q", key)
+	}
+
+	file, err := s.root.Open(key)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, fmt.Errorf("local get %q: %w", key, domain.ErrFileNotFound)
+	}
+
+	if err != nil {
+		return nil, fmt.Errorf("local get: %w", err)
+	}
+
+	defer func() { _ = file.Close() }()
+
+	data, err := io.ReadAll(io.LimitReader(file, maxBytes+1))
+	if err != nil {
+		return nil, fmt.Errorf("local get: read: %w", err)
+	}
+
+	if int64(len(data)) > maxBytes {
+		return nil, fmt.Errorf("local get: file is larger than %d bytes", maxBytes)
+	}
+
+	return data, nil
+}
+
+// KeyOf reconoce las URLs que devuelve Put: la URL base y una clave aceptada.
+func (s *Store) KeyOf(url string) (string, bool) {
+	key, ok := strings.CutPrefix(url, s.baseURL+"/")
+	if _, known := kindOf(key); !ok || !known {
+		return "", false
+	}
+
+	return key, true
 }
 
 // Handler sirve el directorio, sin listados: solo las claves exactas, con su

@@ -104,6 +104,12 @@ export interface MilkdownHandle {
    * hay) y devuelve el foco al editor.
    */
   insertImage(src: string, alt: string): void;
+  /**
+   * Inserta un video de YouTube (ADR-042, punto 14): `[title](href)` solo en
+   * su párrafo, donde estaba el cursor, y devuelve el foco al editor. `href`
+   * ya es la URL canónica.
+   */
+  insertVideo(href: string, title: string): void;
   destroy(): Promise<void>;
 }
 
@@ -229,6 +235,20 @@ export async function createMilkdown({ root, markdown, readonly, onChange, onFor
       crepe.editor.action((ctx) => {
         ctx.get(commandsCtx).call(insertImageCommand.key, { src, alt });
         ctx.get(editorViewCtx).focus();
+      });
+    },
+    insertVideo(href, title) {
+      crepe.editor.action((ctx) => {
+        const view = ctx.get(editorViewCtx);
+        const { state } = view;
+        // El título va como texto de un nodo, no como Markdown: el
+        // serializador escapa lo que haga falta.
+        const link = linkSchema.type(ctx).create({ href });
+        const paragraph = paragraphSchema.type(ctx).create(null, state.schema.text(title, [link]));
+        // Con un bloque, replaceSelectionWith parte el párrafo del cursor o
+        // reemplaza uno vacío: el video queda en su propio párrafo.
+        view.dispatch(state.tr.replaceSelectionWith(paragraph).scrollIntoView());
+        view.focus();
       });
     },
     destroy: async () => {

@@ -1,0 +1,29 @@
+info:
+  name: 5 Asignar URL ajena
+  type: http
+  seq: 5
+
+http:
+  method: PUT
+  url: "{{baseUrl}}/api/v1/admin/posts/{{postId}}/cover/uploaded"
+  body:
+    type: json
+    data: |-
+      {
+        "url": "https://evil.example/images/0123456789abcdef01234567.png",
+        "alt": "Ajena",
+        "aiGenerated": false
+      }
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "400"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true

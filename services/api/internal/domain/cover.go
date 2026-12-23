@@ -26,6 +26,12 @@ var (
 	// ErrInvalidCoverPreview indica que la vista previa que se acepta no es
 	// una que generó la API para ese post y ese usuario, o ya venció.
 	ErrInvalidCoverPreview = errors.New("invalid or expired cover preview")
+
+	// ErrInvalidUploadedCover indica que la URL de una portada subida no es
+	// una imagen de images/ de este almacén, que el archivo no existe o que
+	// no es un JPEG o PNG con al menos 512 px en su lado más corto (ADR-042,
+	// puntos 3 y 4). Se responde con 400.
+	ErrInvalidUploadedCover = errors.New("cover must be a JPEG or PNG uploaded with POST /api/v1/admin/images, at least 512 px on its shortest side")
 )
 
 // Cover es la portada de un post (ADR-026, punto 5).

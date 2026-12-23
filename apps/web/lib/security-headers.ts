@@ -1,5 +1,7 @@
 /**
  * CSP y cabeceras de ADR-017, punto 4. Sin nonces, para no perder el ISR.
+ * `frame-src` solo admite el reproductor sin cookies de YouTube (ADR-042,
+ * punto 19): `youtube.com` no entra.
  * En desarrollo, Next necesita `'unsafe-eval'` (React Refresh) y sirve por
  * http, así que no se pide `upgrade-insecure-requests`.
  */
@@ -12,6 +14,7 @@ export function contentSecurityPolicy(isDev: boolean, apiOrigin: string | null =
     `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ''}`,
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' https: data:",
+    'frame-src https://www.youtube-nocookie.com',
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",

@@ -204,6 +204,8 @@ function passwordRejected(error: HttpErrorResponse): string {
   );
 }
 
+const FILE_STORAGE_DISABLED_DETAIL = 'file storage is not configured';
+
 // Los `detail` del 503 de las portadas (ImagesUnavailable en openapi.yaml,
 // ADR-026). La vista previa pasa antes por Gemini, así que también puede
 // llegar el 503 del asistente. Si llega otro, el de «no disponible».
@@ -215,6 +217,10 @@ const COVER_DETAILS: Readonly<Record<string, string>> = {
     'No se pudo guardar la portada en el almacén. La vista previa sigue aquí: inténtalo de nuevo en unos minutos.',
   [ASSISTANT_DISABLED]: 'El asistente está desactivado en la API: sin él no hay idea para la portada.',
   [ASSISTANT_INVALID_OUTPUT]: 'El asistente propuso una idea de portada que no cumple las reglas. Inténtalo de nuevo.',
+  // setUploadedCover (ADR-042): la portada subida lee la imagen del almacén.
+  [FILE_STORAGE_DISABLED_DETAIL]:
+    'La API no tiene almacenamiento de archivos configurado (FILES_STORE): no se puede usar una portada propia.',
+  'file storage is unavailable': 'No se pudo leer la imagen del almacén. Inténtalo de nuevo en unos minutos.',
 };
 
 function coverUnavailable(error: HttpErrorResponse): string {
@@ -222,13 +228,21 @@ function coverUnavailable(error: HttpErrorResponse): string {
 }
 
 // El 400 de acceptCover: la firma de la vista previa venció o no coincide, o
-// el validador del contrato rechazó el texto alternativo.
+// el validador del contrato rechazó el texto alternativo. El de
+// setUploadedCover: la imagen no es una subida válida como portada (ADR-042).
 const INVALID_COVER_PREVIEW = 'invalid or expired cover preview';
+const INVALID_UPLOADED_COVER =
+  'cover must be a JPEG or PNG uploaded with POST /api/v1/admin/images, at least 512 px on its shortest side';
 
 function coverRejected(error: HttpErrorResponse): string {
-  return detailOf(error) === INVALID_COVER_PREVIEW
-    ? 'La vista previa venció (dura 30 minutos) o ya no es válida. Genera otra.'
-    : 'Revisa el texto alternativo: entre 1 y 250 caracteres, solo letras, números y puntuación básica.';
+  switch (detailOf(error)) {
+    case INVALID_COVER_PREVIEW:
+      return 'La vista previa venció (dura 30 minutos) o ya no es válida. Genera otra.';
+    case INVALID_UPLOADED_COVER:
+      return 'La imagen no sirve como portada: debe ser un JPEG o un PNG subido desde aquí, con al menos 512 px en su lado más corto.';
+    default:
+      return 'Revisa el texto alternativo: entre 1 y 250 caracteres, solo letras, números y puntuación básica.';
+  }
 }
 
 // Los `detail` del 503 de la moderación (ModerationUnavailable en
@@ -243,7 +257,7 @@ function moderationUnavailable(error: HttpErrorResponse): string {
 
 // Los `detail` del 503 del almacenamiento (FileStorageUnavailable en
 // openapi.yaml).
-const FILE_STORAGE_DISABLED = 'file storage is not configured';
+const FILE_STORAGE_DISABLED = FILE_STORAGE_DISABLED_DETAIL;
 
 function fileStorageUnavailable(error: HttpErrorResponse, what: 'el PDF' | 'la imagen'): string {
   return detailOf(error) === FILE_STORAGE_DISABLED

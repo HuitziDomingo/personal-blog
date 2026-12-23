@@ -1,0 +1,35 @@
+info:
+  name: 8 Asignar como generada con IA
+  type: http
+  seq: 8
+
+http:
+  method: PUT
+  url: "{{baseUrl}}/api/v1/admin/posts/{{postId}}/cover/uploaded"
+  body:
+    type: json
+    data: |-
+      {
+        "url": "{{coverUrl}}",
+        "alt": "Degradado morado y verde",
+        "aiGenerated": true
+      }
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+  scripts:
+    - type: tests
+      code: |-
+        test("keeps the checkbox the author sent", function () {
+          expect(res.body.cover.aiGenerated).to.equal(true);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true

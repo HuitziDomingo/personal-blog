@@ -130,6 +130,8 @@ func handlerError(c *gin.Context, err error) {
 	// puede fallar en Gemini, y entonces responde con el 503 del asistente.
 	case errors.Is(err, domain.ErrInvalidCoverPreview):
 		writeProblem(c, http.StatusBadRequest, detailInvalidCoverPreview)
+	case errors.Is(err, domain.ErrInvalidUploadedCover):
+		writeProblem(c, http.StatusBadRequest, domain.ErrInvalidUploadedCover.Error())
 	case errors.Is(err, domain.ErrImagesDisabled):
 		writeProblem(c, http.StatusServiceUnavailable, detailImagesDisabled)
 	case errors.Is(err, domain.ErrImagesQuotaExceeded):

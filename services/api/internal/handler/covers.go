@@ -50,6 +50,12 @@ type Covers interface {
 	Accept(ctx context.Context, userID, postID string, acceptance service.CoverAcceptance) (*domain.Post, error)
 }
 
+// UploadedCovers es lo que los handlers necesitan para asignar una portada
+// subida por el autor (ADR-042, parte 1).
+type UploadedCovers interface {
+	SetUploaded(ctx context.Context, postID string, cover service.UploadedCover) (*domain.Post, error)
+}
+
 // GetCoverStatus dice si las portadas están encendidas, para que el admin
 // muestre u oculte «Generar portada». Con las portadas apagadas responde
 // enabled: false, no un error.
@@ -103,6 +109,25 @@ func (s server) AcceptCover(ctx context.Context, request gen.AcceptCoverRequestO
 	}
 
 	return gen.AcceptCover200JSONResponse(toPost(post)), nil
+}
+
+// SetUploadedCover asigna como portada una imagen subida antes con
+// UploadInlineImage. Las reglas de la URL y de la imagen son del service.
+func (s server) SetUploadedCover(ctx context.Context, request gen.SetUploadedCoverRequestObject) (gen.SetUploadedCoverResponseObject, error) {
+	if _, err := requireAdmin(ctx); err != nil {
+		return nil, err
+	}
+
+	post, err := s.uploadedCovers.SetUploaded(ctx, request.Id, service.UploadedCover{
+		URL:         request.Body.Url,
+		Alt:         request.Body.Alt,
+		AIGenerated: request.Body.AiGenerated,
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	return gen.SetUploadedCover200JSONResponse(toPost(post)), nil
 }
 
 // RemoveCover deja el post sin portada.

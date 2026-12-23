@@ -3,7 +3,8 @@ import { Component, signal } from '@angular/core';
 import { fireEvent, render, screen } from '@testing-library/angular';
 import { Observable, of, Subject, throwError } from 'rxjs';
 
-import { Cover, CoverAcceptance, CoverPreview, CoverStatus, Post } from '../../core/api/api-types';
+import { Cover, CoverAcceptance, CoverPreview, CoverStatus, InlineImage, Post, UploadedCoverAssignment } from '../../core/api/api-types';
+import { ImagesApi } from '../../core/api/images-api';
 import { PostsApi } from '../../core/api/posts-api';
 import { ApiError } from '../../core/http/api-error';
 import { FakeNotifier, provideFakeNotifier } from '../../core/feedback/notifier';
@@ -66,6 +67,46 @@ class FakeCoversApi {
     this.removed.push(id);
     return of(undefined);
   }
+
+  assigned: { id: string; body: UploadedCoverAssignment }[] = [];
+  assignError: ApiError | null = null;
+
+  setUploadedCover(id: string, body: UploadedCoverAssignment): Observable<Post> {
+    this.assigned.push({ id, body });
+    if (this.assignError) return throwError(() => this.assignError);
+    return of({
+      id,
+      authorId: 'a1',
+      title: 'T',
+      slug: 't',
+      content: '# T',
+      tags: [],
+      status: 'draft',
+      publishedAt: null,
+      createdAt: PREVIEW.expiresAt,
+      updatedAt: PREVIEW.expiresAt,
+      cover: { url: body.url, alt: body.alt, aiGenerated: body.aiGenerated },
+    });
+  }
+}
+
+const UPLOADED: InlineImage = {
+  url: 'https://storage.test/images/0123456789abcdef01234567.png',
+  contentType: 'image/png',
+  width: 1200,
+  height: 675,
+  size: 4096,
+};
+
+/** Doble de ImagesApi (ADR-015): registra lo que sube y responde UPLOADED. */
+class FakeImagesApi {
+  uploads: Blob[] = [];
+  response: InlineImage = UPLOADED;
+
+  upload(file: Blob): Observable<InlineImage> {
+    this.uploads.push(file);
+    return of(this.response);
+  }
 }
 
 /** Anfitrión que hace de editor: guarda la portada que emite el panel. */
@@ -90,9 +131,14 @@ class Host {
 // Los avisos de la prueba en curso (BLOG-229).
 let notifier = new FakeNotifier();
 
+let images = new FakeImagesApi();
+
 async function renderPanel(api = new FakeCoversApi(), setup: (host: Host) => void = () => undefined) {
   notifier = new FakeNotifier();
-  const result = await render(Host, { providers: [{ provide: PostsApi, useValue: api }, provideFakeNotifier(notifier)] });
+  images = new FakeImagesApi();
+  const result = await render(Host, {
+    providers: [{ provide: PostsApi, useValue: api }, { provide: ImagesApi, useValue: images }, provideFakeNotifier(notifier)],
+  });
   const host = result.fixture.componentInstance;
   setup(host);
   result.fixture.detectChanges();
@@ -138,7 +184,7 @@ describe('CoverPanel', () => {
     it('un post sin guardar no puede generar: la portada sale del post guardado', async () => {
       await renderPanel(new FakeCoversApi(), (host) => host.postId.set(null));
 
-      expect(notice()).toBe('Guarda el post para poder generar su portada.');
+      expect(notice()).toBe('Guarda el post para poder subir o generar su portada.');
       expect(screen.queryByRole('button', { name: /Generar/ })).toBeNull();
     });
 
@@ -282,5 +328,158 @@ describe('CoverPanel', () => {
     await fixture.whenStable();
 
     expect(screen.queryByTestId('cover-preview')).toBeNull();
+  });
+
+  describe('portada subida (ADR-042)', () => {
+    const png = (bytes = 10) => new File([new Uint8Array(bytes)], 'faro.png', { type: 'image/png' });
+
+    async function choose(fixture: { detectChanges(): void; whenStable(): Promise<unknown> }, file: File) {
+      fireEvent.change(screen.getByTestId('cover-file'), { target: { files: [file] } });
+      // upload() espera la lectura de las dimensiones antes de subir.
+      await new Promise((resolve) => setTimeout(resolve));
+      fixture.detectChanges();
+      await fixture.whenStable();
+    }
+
+    const uploadedAltInput = () => screen.getByLabelText('Texto alternativo') as HTMLInputElement;
+    const aiCheckbox = () => screen.getByTestId('cover-uploaded-ai') as HTMLInputElement;
+
+    afterEach(() => vi.unstubAllGlobals());
+
+    it('sin post guardado no ofrece subir', async () => {
+      await renderPanel(new FakeCoversApi(), (host) => host.postId.set(null));
+
+      expect(screen.queryByTestId('cover-file')).toBeNull();
+    });
+
+    it('con IMAGES_ENABLED=false se puede subir una portada propia', async () => {
+      const api = new FakeCoversApi();
+      api.status = of({ enabled: false });
+      await renderPanel(api);
+
+      expect(screen.queryByRole('button', { name: /Generar/ })).toBeNull();
+      expect(screen.getByTestId('cover-file')).toBeTruthy();
+      expect(notice()).toContain('Puedes subir una portada propia');
+    });
+
+    it('sube, muestra la vista previa con la casilla desmarcada y asigna sin la leyenda', async () => {
+      const { fixture, api, host } = await renderPanel();
+
+      await choose(fixture, png());
+
+      expect(images.uploads).toHaveLength(1);
+      expect((screen.getByTestId('cover-uploaded-image') as HTMLImageElement).src).toBe(UPLOADED.url);
+      expect(aiCheckbox().checked).toBe(false);
+      expect(announcement()).toContain('Imagen subida');
+
+      fireEvent.input(uploadedAltInput(), { target: { value: '  Un faro al amanecer  ' } });
+      await fireEvent.click(screen.getByRole('button', { name: 'Usar como portada' }));
+      fixture.detectChanges();
+
+      expect(api.assigned).toEqual([{ id: 'p1', body: { url: UPLOADED.url, alt: 'Un faro al amanecer', aiGenerated: false } }]);
+      expect(host.changes).toEqual([{ url: UPLOADED.url, alt: 'Un faro al amanecer', aiGenerated: false }]);
+      expect(notifier.messages('success')).toEqual(['Portada subida y asignada al post.']);
+      expect(screen.queryByTestId('cover-uploaded')).toBeNull();
+      expect(screen.queryByText('Imagen generada con IA')).toBeNull();
+    });
+
+    it('con «Generada con IA» marcada envía aiGenerated: true', async () => {
+      const { fixture, api } = await renderPanel();
+      await choose(fixture, png());
+
+      fireEvent.input(uploadedAltInput(), { target: { value: 'Robots' } });
+      await fireEvent.click(aiCheckbox());
+      await fireEvent.click(screen.getByRole('button', { name: 'Usar como portada' }));
+      fixture.detectChanges();
+
+      expect(api.assigned[0]?.body.aiGenerated).toBe(true);
+      expect(screen.getByText('Imagen generada con IA')).toBeTruthy();
+    });
+
+    it('sin texto alternativo no asigna', async () => {
+      const { fixture, api } = await renderPanel();
+      await choose(fixture, png());
+
+      await fireEvent.click(screen.getByRole('button', { name: 'Usar como portada' }));
+      fixture.detectChanges();
+
+      expect(api.assigned).toEqual([]);
+      expect(screen.getByText('Escribe el texto alternativo.')).toBeTruthy();
+    });
+
+    it('cancelar no asigna nada', async () => {
+      const { fixture, api, host } = await renderPanel();
+      await choose(fixture, png());
+
+      await fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
+      fixture.detectChanges();
+
+      expect(api.assigned).toEqual([]);
+      expect(host.changes).toEqual([]);
+      expect(screen.queryByTestId('cover-uploaded')).toBeNull();
+      expect(announcement()).toContain('el post no cambió');
+    });
+
+    it.each([
+      ['un GIF', new File(['GIF89a'], 'a.gif', { type: 'image/gif' }), 'No se aceptan GIF'],
+      ['un WebP', new File(['RIFF'], 'a.webp', { type: 'image/webp' }), 'debe ser un JPEG o un PNG'],
+      ['una imagen de más de 2 MB', new File([new Uint8Array(2 * 1024 * 1024 + 1)], 'a.png', { type: 'image/png' }), 'pesa más de 2 MB'],
+    ])('rechaza %s antes de subirlo', async (_name, file, message) => {
+      const { fixture } = await renderPanel();
+
+      await choose(fixture, file);
+
+      expect(images.uploads).toEqual([]);
+      expect(notifier.messages('error')[0]).toContain(message);
+      expect(screen.getByTestId('cover-error').textContent).toContain(message);
+    });
+
+    it('rechaza antes de subir una imagen con el lado corto menor a 512 px', async () => {
+      vi.stubGlobal('createImageBitmap', () => Promise.resolve({ width: 800, height: 400, close: () => undefined }));
+      const { fixture } = await renderPanel();
+
+      await choose(fixture, png());
+
+      expect(images.uploads).toEqual([]);
+      expect(notifier.messages('error')[0]).toContain('800 × 400 px');
+    });
+
+    it('si el navegador no pudo medirla, la comprueba con lo que responde la subida', async () => {
+      const { fixture } = await renderPanel();
+      images.response = { ...UPLOADED, width: 640, height: 480 };
+
+      await choose(fixture, png());
+
+      expect(images.uploads).toHaveLength(1);
+      expect(screen.queryByTestId('cover-uploaded')).toBeNull();
+      expect(notifier.messages('error')[0]).toContain('640 × 480 px');
+    });
+
+    it('traduce el 400 de una imagen que no sirve como portada', async () => {
+      const api = new FakeCoversApi();
+      api.assignError = apiError(
+        400,
+        'cover must be a JPEG or PNG uploaded with POST /api/v1/admin/images, at least 512 px on its shortest side',
+      );
+      const { fixture } = await renderPanel(api);
+      await choose(fixture, png());
+
+      fireEvent.input(uploadedAltInput(), { target: { value: 'Faro' } });
+      await fireEvent.click(screen.getByRole('button', { name: 'Usar como portada' }));
+      fixture.detectChanges();
+
+      expect(notifier.messages('error')[0]).toContain('La imagen no sirve como portada');
+      expect(screen.getByTestId('cover-uploaded')).toBeTruthy();
+    });
+
+    it('generar con IA descarta la subida sin asignar', async () => {
+      const { fixture, api } = await renderPanel();
+      await choose(fixture, png());
+
+      await generate(api, fixture);
+
+      expect(screen.queryByTestId('cover-uploaded')).toBeNull();
+      expect(screen.getByTestId('cover-preview')).toBeTruthy();
+    });
   });
 });

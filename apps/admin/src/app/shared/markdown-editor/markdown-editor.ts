@@ -31,6 +31,7 @@ import {
   lucideListOrdered,
   lucideQuote,
   lucideSquareCode,
+  lucideSquarePlay,
 } from '@ng-icons/lucide';
 import { renderMarkdown } from '@personal-blog/markdown';
 import { HlmAlertDialogImports } from '@spartan-ng/helm/alert-dialog';
@@ -45,6 +46,7 @@ import { Notifier, ToastId } from '../../core/feedback/notifier';
 import { ApiError } from '../../core/http/api-error';
 import { NO_FORMAT, type FormatAction, type FormatState } from './editor-format';
 import { INLINE_IMAGE_ACCEPT, INLINE_IMAGE_ALT_MAX_LENGTH, inlineImageFileProblem } from './inline-image-file';
+import { canonicalYouTubeUrl, YOUTUBE_TITLE_MAX_LENGTH } from './youtube-url';
 import type { MilkdownHandle } from './milkdown';
 import { MILKDOWN_THEME_LOADER } from './milkdown-theme';
 
@@ -57,8 +59,8 @@ export const PREVIEW_DEBOUNCE_MS = 150;
 
 type EditorState = 'loading' | 'ready' | 'error';
 
-/** Un botón de la barra: una acción de formato o el de insertar imagen. */
-type ToolbarAction = FormatAction | 'image';
+/** Un botón de la barra: una acción de formato, el de insertar imagen o el de video. */
+type ToolbarAction = FormatAction | 'image' | 'video';
 
 /** Estado de la subida de una imagen en línea (ADR-040). */
 type ImageUpload =
@@ -125,6 +127,10 @@ const TOOLBAR_GROUPS: readonly (readonly ToolbarButton[])[] = [
  *   guarda sin metadatos, pide el texto alternativo en un diálogo e inserta
  *   `![alt](url)` donde estaba el cursor. Pegar o soltar una imagen en el
  *   editor sigue el mismo camino. Cancelar el diálogo no inserta nada.
+ * - El de video (ADR-042, punto 14) pide la URL de YouTube y el título, acepta
+ *   solo URLs de YouTube válidas e inserta `[título](https://www.youtube.com/watch?v=ID)`
+ *   en su propio párrafo. La web lo muestra como video; aquí y en la vista
+ *   previa se ve como link.
  *
  * Sin encapsulación: la vista previa se llena con [innerHTML] y los estilos
  * encapsulados no le llegarían. Todas las reglas van bajo `app-markdown-editor`.
@@ -147,6 +153,7 @@ const TOOLBAR_GROUPS: readonly (readonly ToolbarButton[])[] = [
       lucideListOrdered,
       lucideQuote,
       lucideSquareCode,
+      lucideSquarePlay,
     }),
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -220,6 +227,22 @@ const TOOLBAR_GROUPS: readonly (readonly ToolbarButton[])[] = [
             >
               <ng-icon name="lucideImagePlus" aria-hidden="true" />
             </button>
+            <button
+              type="button"
+              data-slot="button"
+              [class]="buttonClass"
+              aria-label="Insertar video de YouTube"
+              title="Insertar video de YouTube"
+              [attr.tabindex]="focusable() === 'video' ? 0 : -1"
+              [disabled]="toolbarDisabled()"
+              [attr.data-disabled]="toolbarDisabled() || null"
+              (click)="openVideo()"
+              (mousedown)="$event.preventDefault()"
+              (focus)="focusable.set('video')"
+              (keydown)="onToolbarKeydown($event)"
+            >
+              <ng-icon name="lucideSquarePlay" aria-hidden="true" />
+            </button>
           </div>
           <input
             #imageInput
@@ -291,6 +314,59 @@ const TOOLBAR_GROUPS: readonly (readonly ToolbarButton[])[] = [
         </hlm-alert-dialog-content>
       </hlm-alert-dialog>
 
+      <hlm-alert-dialog class="hidden" [state]="videoOpen() ? 'open' : 'closed'" (closed)="cancelVideo()">
+        <hlm-alert-dialog-content *hlmAlertDialogPortal>
+          <form class="contents" (submit)="insertVideo($event)">
+            <hlm-alert-dialog-header>
+              <h2 hlmAlertDialogTitle>Insertar video de YouTube</h2>
+              <p hlmAlertDialogDescription>
+                En la web se ve una miniatura, y el video carga desde youtube-nocookie.com solo al hacer clic. Aquí se ve como
+                link.
+              </p>
+            </hlm-alert-dialog-header>
+            <div hlmField>
+              <label hlmFieldLabel [for]="inputId() + '-video-url'">URL del video</label>
+              <input
+                hlmInput
+                type="url"
+                inputmode="url"
+                placeholder="https://www.youtube.com/watch?v=…"
+                [id]="inputId() + '-video-url'"
+                autocomplete="off"
+                [value]="videoUrl()"
+                [attr.aria-invalid]="videoUrlProblem() ? 'true' : null"
+                [attr.aria-describedby]="videoUrlProblem() ? inputId() + '-video-url-error' : null"
+                (input)="videoUrl.set($any($event.target).value)"
+              />
+              @if (videoUrlProblem(); as problem) {
+                <p class="text-destructive text-sm" [id]="inputId() + '-video-url-error'">{{ problem }}</p>
+              }
+            </div>
+            <div hlmField>
+              <label hlmFieldLabel [for]="inputId() + '-video-title'">Título</label>
+              <input
+                hlmInput
+                [id]="inputId() + '-video-title'"
+                autocomplete="off"
+                [attr.maxlength]="videoTitleMaxLength"
+                [value]="videoTitle()"
+                [attr.aria-invalid]="videoTitleProblem() ? 'true' : null"
+                [attr.aria-describedby]="videoTitleProblem() ? inputId() + '-video-title-error' : null"
+                (input)="videoTitle.set($any($event.target).value)"
+              />
+              <p hlmFieldDescription>Se ve sobre la miniatura y lo leen los lectores de pantalla.</p>
+              @if (videoTitleProblem(); as problem) {
+                <p class="text-destructive text-sm" [id]="inputId() + '-video-title-error'">{{ problem }}</p>
+              }
+            </div>
+            <hlm-alert-dialog-footer>
+              <button hlmAlertDialogCancel type="button">Cancelar</button>
+              <button hlmBtn type="submit">Insertar video</button>
+            </hlm-alert-dialog-footer>
+          </form>
+        </hlm-alert-dialog-content>
+      </hlm-alert-dialog>
+
       <section class="flex min-w-0 flex-col gap-2" [attr.aria-labelledby]="inputId() + '-preview'">
         <h2 class="flex items-center gap-2 text-sm font-medium" [id]="inputId() + '-preview'">
           <ng-icon name="lucideEye" size="1rem" aria-hidden="true" />Vista previa
@@ -350,6 +426,35 @@ export class MarkdownEditor {
       return 'Escribe el texto alternativo, o marca la imagen como decorativa.';
     }
     return alt.length > INLINE_IMAGE_ALT_MAX_LENGTH ? `Usa como máximo ${INLINE_IMAGE_ALT_MAX_LENGTH} caracteres.` : null;
+  });
+
+  /** Diálogo del video de YouTube (ADR-042, punto 14). */
+  protected readonly videoTitleMaxLength = YOUTUBE_TITLE_MAX_LENGTH;
+  protected readonly videoOpen = signal(false);
+  protected readonly videoUrl = signal('');
+  protected readonly videoTitle = signal('');
+  /** Los errores se muestran solo después de intentar insertar. */
+  private readonly videoSubmitted = signal(false);
+  protected readonly videoUrlProblem = computed(() => {
+    if (!this.videoSubmitted()) {
+      return null;
+    }
+    if (this.videoUrl().trim() === '') {
+      return 'Pega la URL del video.';
+    }
+    return canonicalYouTubeUrl(this.videoUrl()) === null
+      ? 'No es una URL de un video de YouTube. Usa la de la barra del navegador o la de «Compartir» (https://youtu.be/…).'
+      : null;
+  });
+  protected readonly videoTitleProblem = computed(() => {
+    if (!this.videoSubmitted()) {
+      return null;
+    }
+    const title = this.videoTitle().trim();
+    if (title === '') {
+      return 'Escribe el título del video.';
+    }
+    return title.length > YOUTUBE_TITLE_MAX_LENGTH ? `Usa como máximo ${YOUTUBE_TITLE_MAX_LENGTH} caracteres.` : null;
   });
 
   private readonly root = viewChild.required<ElementRef<HTMLElement>>('root');
@@ -504,6 +609,30 @@ export class MarkdownEditor {
     if (this.altImage()) {
       this.imageUpload.set({ kind: 'idle' });
     }
+  }
+
+  protected openVideo(): void {
+    this.videoUrl.set('');
+    this.videoTitle.set('');
+    this.videoSubmitted.set(false);
+    this.videoOpen.set(true);
+  }
+
+  protected insertVideo(event: Event): void {
+    event.preventDefault();
+    this.videoSubmitted.set(true);
+    const href = canonicalYouTubeUrl(this.videoUrl());
+    if (href === null || this.videoUrlProblem() || this.videoTitleProblem()) {
+      return;
+    }
+    this.videoOpen.set(false);
+    this.editor()?.insertVideo(href, this.videoTitle().trim());
+    this.notifier.success('Video insertado.');
+  }
+
+  /** Cancelar no inserta nada. */
+  protected cancelVideo(): void {
+    this.videoOpen.set(false);
   }
 
   protected onToolbarKeydown(event: KeyboardEvent): void {
