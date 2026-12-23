@@ -67,12 +67,14 @@ describe('pageMetadata', () => {
       path: '/blog/post',
       type: 'article',
       image: { url: 'https://huitzi.xyz/img/a.webp', alt: 'A' },
-      publishedTime: '2026-11-01T00:00:00Z',
+      publishedTime: '2026-12-21T04:30:00Z',
+      modifiedTime: '2026-12-22T05:00:00Z',
       tags: ['go'],
     });
     expect(meta.openGraph).toMatchObject({
       type: 'article',
-      publishedTime: '2026-11-01T00:00:00Z',
+      publishedTime: '2026-12-20T22:30:00-06:00',
+      modifiedTime: '2026-12-21T23:00:00-06:00',
       tags: ['go'],
       images: [{ url: 'https://huitzi.xyz/img/a.webp', alt: 'A' }],
     });
@@ -136,9 +138,9 @@ describe('sitemapEntries', () => {
       'https://huitzi.xyz/blog/a',
     ]);
     const blog = entries.find((entry) => entry.url === 'https://huitzi.xyz/blog');
-    expect(blog?.lastModified).toBe('2026-11-05T00:00:00Z');
+    expect(blog?.lastModified).toBe('2026-11-04T18:00:00-06:00');
     expect(blog).not.toHaveProperty('alternates');
-    expect(entries.at(-1)?.lastModified).toBe('2026-11-05T00:00:00Z');
+    expect(entries.at(-1)?.lastModified).toBe('2026-11-04T18:00:00-06:00');
   });
 
   it('gives each portfolio page its alternates, with x-default in Spanish', () => {

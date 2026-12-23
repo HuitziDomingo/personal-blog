@@ -25,7 +25,8 @@ describe('buildRss', () => {
     const xml = buildRss(channel, [post({ excerpt: 'Resumen', tags: ['go', 'ia'] })]);
     expect(xml).toContain('<link>https://huitzi.xyz/blog/titulo</link>');
     expect(xml).toContain('<guid isPermaLink="true">https://huitzi.xyz/blog/titulo</guid>');
-    expect(xml).toContain('<pubDate>Sun, 01 Nov 2026 12:00:00 GMT</pubDate>');
+    expect(xml).toContain('<pubDate>Sun, 01 Nov 2026 06:00:00 -0600</pubDate>');
+    expect(xml).toContain('<lastBuildDate>Sun, 01 Nov 2026 06:00:00 -0600</lastBuildDate>');
     expect(xml).toContain('<description>Resumen</description>');
     expect(xml).toContain('<category>go</category>');
     expect(xml).toContain('<category>ia</category>');
