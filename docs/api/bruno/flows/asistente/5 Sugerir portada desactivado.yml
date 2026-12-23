@@ -20,6 +20,12 @@ runtime:
       operator: eq
       value: "503"
   scripts:
+    - type: before-request
+      code: |-
+        // Solo corre si ASSISTANT_ENABLED está apagado: encendido, gastaría cuota.
+        if (bru.getEnvVar("assistantEnabled") !== "false" || bru.getVar("assistantOn") === "true") {
+          bru.runner.skipRequest();
+        }
     - type: tests
       code: |-
         test("says the assistant is disabled", function () {

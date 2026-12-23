@@ -13,6 +13,12 @@ runtime:
       operator: eq
       value: "200"
   scripts:
+    - type: before-request
+      code: |-
+        // Solo corre si IMAGES_ENABLED está apagado: encendido, la respuesta es otra.
+        if (bru.getEnvVar("imagesEnabled") !== "false") {
+          bru.runner.skipRequest();
+        }
     - type: tests
       code: |-
         test("says covers are disabled", function () {

@@ -13,6 +13,12 @@ runtime:
       operator: eq
       value: "503"
   scripts:
+    - type: before-request
+      code: |-
+        // Solo corre si AGENT_ENABLED está apagado: encendido, la respuesta es otra.
+        if (bru.getEnvVar("agentEnabled") !== "false") {
+          bru.runner.skipRequest();
+        }
     - type: tests
       code: |-
         test("says the editorial agent is disabled", function () {

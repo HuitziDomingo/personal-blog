@@ -43,7 +43,7 @@ export class FakeWorksApi {
   get(id: string): Observable<Work> {
     if (this.nextError) return this.fail();
     const work = this.works.find((item) => item.id === id);
-    return work ? of(work) : throwError(() => ApiError.from(new HttpErrorResponse({ status: 404 }), 'work'));
+    return work ? of(work) : throwError(() => ApiError.from(new HttpErrorResponse({ status: 404, error: { status: 404, title: 'Not Found' } }), 'work'));
   }
 
   create(body: WorkWrite): Observable<Work> {
