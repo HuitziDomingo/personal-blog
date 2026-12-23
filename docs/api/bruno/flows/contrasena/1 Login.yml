@@ -23,6 +23,13 @@ runtime:
       operator: eq
       value: admin
   scripts:
+    - type: before-request
+      code: |-
+        // Reutiliza la sesión de otro flujo: el login permite 5 intentos seguidos por IP.
+        const url = bru.interpolate("{{baseUrl}}/api/v1/auth/me");
+        if (await bru.cookies.jar().hasCookie(url, "access_token")) {
+          bru.runner.skipRequest();
+        }
     - type: tests
       code: |-
         const cookies = [].concat(res.getHeader("set-cookie") || []);

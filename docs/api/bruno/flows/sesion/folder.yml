@@ -1,6 +1,7 @@
 info:
   name: sesion
   type: folder
+  seq: 101
 
 request:
   auth: inherit
