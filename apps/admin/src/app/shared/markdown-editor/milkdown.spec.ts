@@ -237,4 +237,40 @@ describe('createMilkdown', () => {
       expect(published.querySelector('a')).toBeNull();
     });
   });
+
+  describe('insertVideo (ADR-042)', () => {
+    const HREF = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ';
+
+    it('en un editor vacío deja el link solo en su párrafo', async () => {
+      const editor = await open('');
+
+      editor.insertVideo(HREF, 'Cómo orquesto agentes');
+
+      expect(editor.getMarkdown()).toBe(`[Cómo orquesto agentes](${HREF})\n`);
+    });
+
+    it('con el cursor al final de un párrafo, lo agrega en un párrafo aparte', async () => {
+      const onChange = vi.fn();
+      const editor = await open('', onChange);
+      paste(editor.dom, { text: 'Antes:' });
+
+      editor.insertVideo(HREF, 'Video');
+      editor.flush();
+
+      expect(onChange).toHaveBeenLastCalledWith(`Antes:\n\n[Video](${HREF})\n`);
+    });
+
+    it('escapa el título: no puede cerrar el link ni abrir otro', async () => {
+      const editor = await open('');
+
+      editor.insertVideo(HREF, 'a] [x](javascript:alert(1)');
+      const published = document.createElement('div');
+      published.innerHTML = renderMarkdown(editor.getMarkdown());
+
+      const links = published.querySelectorAll('a');
+      expect(links).toHaveLength(1);
+      expect(links[0]?.getAttribute('href')).toBe(HREF);
+      expect(links[0]?.textContent).toBe('a] [x](javascript:alert(1)');
+    });
+  });
 });

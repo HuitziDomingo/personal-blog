@@ -208,6 +208,7 @@ describe('MarkdownEditor', () => {
         'Bloque de código',
         'Link',
         'Insertar imagen',
+        'Insertar video de YouTube',
       ]);
     });
 
@@ -277,9 +278,11 @@ describe('MarkdownEditor', () => {
       await fireEvent.keyDown(document.activeElement!, { key: 'ArrowRight' });
       expect(document.activeElement).toBe(button('Título 3'));
       await fireEvent.keyDown(document.activeElement!, { key: 'End' });
-      expect(document.activeElement).toBe(button('Insertar imagen'));
+      expect(document.activeElement).toBe(button('Insertar video de YouTube'));
       await fireEvent.keyDown(document.activeElement!, { key: 'ArrowRight' });
       expect(document.activeElement).toBe(button('Título 2'));
+      await fireEvent.keyDown(document.activeElement!, { key: 'ArrowLeft' });
+      expect(document.activeElement).toBe(button('Insertar video de YouTube'));
       await fireEvent.keyDown(document.activeElement!, { key: 'ArrowLeft' });
       expect(document.activeElement).toBe(button('Insertar imagen'));
       await fireEvent.keyDown(document.activeElement!, { key: 'ArrowLeft' });
@@ -511,6 +514,100 @@ describe('MarkdownEditor', () => {
       fixture.destroy();
 
       expect(clearTimeoutSpy).toHaveBeenCalledWith(timer);
+    });
+  });
+
+  describe('videos de YouTube (ADR-042, punto 14)', () => {
+    const ID = 'dQw4w9WgXcQ';
+    const videoButton = () => screen.getByRole('button', { name: 'Insertar video de YouTube' });
+    const dialog = () => screen.findByRole('alertdialog', { name: 'Insertar video de YouTube' });
+
+    async function setup(value = '') {
+      const notifier = new FakeNotifier();
+      const valueChange = vi.fn();
+      const rendered = await render(MarkdownEditor, {
+        providers: [themeLoaded, provideFakeImagesApi(), provideFakeNotifier(notifier)],
+        inputs: { value },
+        on: { valueChange },
+      });
+      await editable();
+      await vi.waitFor(() => expect(videoButton().hasAttribute('disabled')).toBe(false));
+      return { ...rendered, notifier, valueChange };
+    }
+
+    async function fill(url: string, title: string) {
+      const videoDialog = await dialog();
+      await fireEvent.input(within(videoDialog).getByLabelText('URL del video'), { target: { value: url } });
+      await fireEvent.input(within(videoDialog).getByLabelText('Título'), { target: { value: title } });
+      await fireEvent.click(within(videoDialog).getByRole('button', { name: 'Insertar video' }));
+      return videoDialog;
+    }
+
+    it('inserta la URL canónica con el título, en su propio párrafo', async () => {
+      const { notifier, valueChange, fixture } = await setup();
+
+      await fireEvent.click(videoButton());
+      await fill(`https://youtu.be/${ID}?si=abc&t=30`, '  Cómo orquesto agentes  ');
+      fixture.componentInstance.flush();
+
+      expect(valueChange).toHaveBeenLastCalledWith(`[Cómo orquesto agentes](https://www.youtube.com/watch?v=${ID})\n`);
+      expect(notifier.messages('success')).toEqual(['Video insertado.']);
+      await vi.waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    });
+
+    it.each([
+      ['otro dominio', `https://www.youtube.com.evil.test/watch?v=${ID}`],
+      ['un canal', 'https://www.youtube.com/@huitzi'],
+      ['http', `http://www.youtube.com/watch?v=${ID}`],
+    ])('rechaza %s sin insertar nada', async (_name, url) => {
+      const { valueChange, fixture } = await setup();
+
+      await fireEvent.click(videoButton());
+      const videoDialog = await fill(url, 'Video');
+      fixture.componentInstance.flush();
+
+      expect(within(videoDialog).getByText(/No es una URL de un video de YouTube/)).toBeTruthy();
+      expect(within(videoDialog).getByLabelText('URL del video').getAttribute('aria-invalid')).toBe('true');
+      expect(valueChange).not.toHaveBeenCalled();
+    });
+
+    it('pide la URL y el título', async () => {
+      const { valueChange, fixture } = await setup();
+
+      await fireEvent.click(videoButton());
+      const videoDialog = await fill('', '   ');
+      fixture.componentInstance.flush();
+
+      expect(within(videoDialog).getByText('Pega la URL del video.')).toBeTruthy();
+      expect(within(videoDialog).getByText('Escribe el título del video.')).toBeTruthy();
+      expect(valueChange).not.toHaveBeenCalled();
+    });
+
+    it('cancelar no inserta nada, y al abrirlo otra vez empieza vacío', async () => {
+      const { valueChange, fixture } = await setup('texto');
+
+      await fireEvent.click(videoButton());
+      const videoDialog = await dialog();
+      await fireEvent.input(within(videoDialog).getByLabelText('URL del video'), { target: { value: `https://youtu.be/${ID}` } });
+      await fireEvent.click(within(videoDialog).getByRole('button', { name: 'Cancelar' }));
+      fixture.componentInstance.flush();
+
+      await vi.waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+      expect(valueChange).not.toHaveBeenCalled();
+
+      await fixture.whenStable();
+      await fireEvent.click(videoButton());
+      expect((within(await dialog()).getByLabelText('URL del video') as HTMLInputElement).value).toBe('');
+    });
+
+    it('la vista previa del admin lo muestra como link, sin fachada', async () => {
+      const { fixture } = await setup(`[Video](https://www.youtube.com/watch?v=${ID})`);
+      fixture.detectChanges();
+
+      const preview = document.querySelector('.preview');
+      expect(preview?.querySelector('a')?.getAttribute('href')).toBe(`https://www.youtube.com/watch?v=${ID}`);
+      expect(preview?.querySelector('.youtube-embed')).toBeNull();
+      expect(preview?.querySelector('iframe')).toBeNull();
     });
   });
 });
