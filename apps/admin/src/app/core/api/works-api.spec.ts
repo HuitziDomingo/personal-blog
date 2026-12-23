@@ -115,7 +115,7 @@ describe('WorksApi', () => {
     const { api, httpMock } = setup();
 
     const result = firstValueFrom(api.get(work.id));
-    httpMock.expectOne(`${WORKS}/${work.id}`).flush(null, { status: 404, statusText: 'Not Found' });
+    httpMock.expectOne(`${WORKS}/${work.id}`).flush({ status: 404, title: 'Not Found' }, { status: 404, statusText: 'Not Found' });
 
     const error = (await result.catch((e: unknown) => e)) as ApiError;
     expect(error.message).toBe('El trabajo no existe o ya no está disponible.');

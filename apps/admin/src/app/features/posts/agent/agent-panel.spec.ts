@@ -84,7 +84,7 @@ function summary(overrides: Partial<AgentRunSummary> = {}): AgentRunSummary {
 
 function apiError(status: number, detail?: string, headers?: Record<string, string>): ApiError {
   return ApiError.from(
-    new HttpErrorResponse({ status, error: detail ? { status, detail } : null, headers: new HttpHeaders(headers) }),
+    new HttpErrorResponse({ status, error: detail ? { status, detail } : { status }, headers: new HttpHeaders(headers) }),
     'agent',
   );
 }
