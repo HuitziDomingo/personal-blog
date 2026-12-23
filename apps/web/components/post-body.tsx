@@ -93,6 +93,19 @@ export function PostBody({ html }: { html: string }) {
           borderRadius: 'lg',
           borderWidth: '1px',
         },
+        // El botón del lightbox (lib/markdown.ts) no cambia el sitio de la imagen.
+        '& button[data-lightbox]': {
+          display: 'block',
+          width: 'fit-content',
+          maxWidth: '100%',
+          marginInline: 'auto',
+          padding: '0',
+          border: '0',
+          bg: 'transparent',
+          borderRadius: 'lg',
+          cursor: 'zoom-in',
+          _focusVisible: { outline: '3px solid', outlineColor: 'brand.accent', outlineOffset: '3px' },
+        },
         '& hr': { borderColor: 'border', marginBlock: '2.5em' },
         // La caja 16:9 se reserva antes de que cargue la miniatura (sin CLS) y
         // la ocupa después el reproductor (lib/youtube-player.ts).

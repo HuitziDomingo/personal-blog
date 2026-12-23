@@ -50,6 +50,37 @@ describe('imágenes', () => {
   });
 });
 
+describe('botones del lightbox (BLOG-254)', () => {
+  const body = (source: string) => new JSDOM(renderPost(source).html).window.document.body;
+
+  it('cada imagen va en un botón con nombre, también las decorativas', () => {
+    const buttons = [...body('![Un "diagrama"](/img/a.webp)\n\n![](/img/b.webp)').querySelectorAll('p > button[type="button"][data-lightbox]')];
+
+    expect(buttons.map((button) => button.getAttribute('aria-label'))).toEqual(['Ampliar imagen: Un "diagrama"', 'Ampliar imagen']);
+    expect(buttons.every((button) => button.querySelector(':scope > img') !== null)).toBe(true);
+  });
+
+  it('una imagen con enlace y la miniatura de un video se quedan como están', () => {
+    const root = body(`[![foto](/img/a.webp)](/blog)\n\n${VIDEO}`);
+
+    expect(root.querySelector('button')).toBeNull();
+    expect(root.querySelector('a[href="/blog"] > img')).not.toBeNull();
+  });
+
+  it('el Markdown no puede escribir el botón ni sus datos', () => {
+    const root = body('<button data-lightbox data-lightbox-src="https://otro.example/x.png"><img src="/img/a.webp" data-lightbox-src="x" alt="a"></button>');
+
+    expect(root.querySelectorAll('button')).toHaveLength(1);
+    expect(root.innerHTML).not.toContain('data-lightbox-src');
+  });
+
+  it('el alt es texto: no agrega elementos ni atributos al botón', () => {
+    const button = body('![x" onfocus="alert(1)](/img/a.webp)').querySelector('button');
+
+    expect(button?.getAttributeNames().sort()).toEqual(['aria-haspopup', 'aria-label', 'data-lightbox', 'type']);
+  });
+});
+
 describe('videos de YouTube (ADR-042, parte 2)', () => {
   it('el post muestra la fachada, sin iframe', () => {
     const { html } = renderPost(`Intro\n\n${VIDEO}`);

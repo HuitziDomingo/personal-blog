@@ -7,6 +7,7 @@ import { cache } from 'react';
 import { AuthorCard } from '@/components/author-card';
 import { CommentsSection } from '@/components/comments/comments-section';
 import { ArrowLeftIcon, ClockIcon } from '@/components/icons';
+import { ImageLightbox } from '@/components/image-lightbox';
 import { PostBody } from '@/components/post-body';
 import { YouTubePlayer } from '@/components/youtube-player';
 import { PostCover } from '@/components/post-cover';
@@ -118,7 +119,7 @@ export default async function PostPage({ params }: PageProps) {
 
       <PostBody html={html} />
       <YouTubePlayer />
-
+      <ImageLightbox />
 
       <Box mt="8">
         <AuthorCard />
