@@ -13,6 +13,12 @@ runtime:
       operator: eq
       value: "503"
   scripts:
+    - type: before-request
+      code: |-
+        // Solo corre si IMAGES_ENABLED está apagado: encendido, gastaría cuota.
+        if (bru.getEnvVar("imagesEnabled") !== "false") {
+          bru.runner.skipRequest();
+        }
     - type: tests
       code: |-
         test("says image generation is disabled", function () {
