@@ -140,12 +140,16 @@ api-docs:
 	docker run --rm -p 127.0.0.1:8081:8080 -v "$(CURDIR)/docs/api:/spec:ro" -e SWAGGER_JSON=/spec/openapi.yaml $(SWAGGER_UI_IMAGE)
 
 # Corre los flujos de Bruno contra la API local, con el administrador de .env.
+# Pasa los flags de IA de .env: los pasos «desactivado» se saltan con el suyo
+# encendido, para no fallar ni gastar cuota (BLOG-253).
 api-flows:
 	@test -f .env || { echo "Falta .env: copia .env.example a .env"; exit 1; }
 	@set -a && . ./.env && set +a && \
 		test -n "$$INITIAL_ADMIN_EMAIL" && test -n "$$INITIAL_ADMIN_PASSWORD" || { echo "Faltan INITIAL_ADMIN_EMAIL e INITIAL_ADMIN_PASSWORD en .env"; exit 1; }; \
 		cd docs/api/bruno && "$(CURDIR)/node_modules/.bin/bru" run flows -r --env local \
-		--env-var "adminEmail=$$INITIAL_ADMIN_EMAIL" --env-var "adminPassword=$$INITIAL_ADMIN_PASSWORD"
+		--env-var "adminEmail=$$INITIAL_ADMIN_EMAIL" --env-var "adminPassword=$$INITIAL_ADMIN_PASSWORD" \
+		--env-var "assistantEnabled=$${ASSISTANT_ENABLED:-false}" --env-var "ragEnabled=$${RAG_ENABLED:-false}" \
+		--env-var "agentEnabled=$${AGENT_ENABLED:-false}" --env-var "imagesEnabled=$${IMAGES_ENABLED:-false}"
 
 # Web pública (ADR-017) contra la API local; con WEB_API_BASE_URL=<origen> usa
 # otra. web-build y web-start reproducen el ISR de producción en local.
