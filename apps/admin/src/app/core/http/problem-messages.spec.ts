@@ -6,6 +6,11 @@ function httpError(status: number, headers: Record<string, string> = {}): HttpEr
   return new HttpErrorResponse({ status, headers: new HttpHeaders(headers) });
 }
 
+/** El 404 de un recurso, como lo responde la API. */
+function notFound(detail?: string): HttpErrorResponse {
+  return new HttpErrorResponse({ status: 404, error: { status: 404, title: 'Not Found', ...(detail ? { detail } : {}) } });
+}
+
 describe('problemMessage', () => {
   it('traduce cada estado', () => {
     expect(problemMessage(httpError(0))).toContain('No se pudo conectar');
@@ -14,14 +19,27 @@ describe('problemMessage', () => {
     expect(problemMessage(httpError(401), 'login')).toBe('Email o contraseña incorrectos.');
     expect(problemMessage(httpError(401))).toBe('Tu sesión expiró. Inicia sesión de nuevo.');
     expect(problemMessage(httpError(403))).toBe('El servidor rechazó la petición desde este sitio.');
-    expect(problemMessage(httpError(404))).toBe('No se encontró lo que buscabas.');
-    expect(problemMessage(httpError(404), 'post')).toBe('El post no existe o ya no está disponible.');
+    expect(problemMessage(notFound())).toBe('No se encontró lo que buscabas.');
+    expect(problemMessage(notFound(), 'post')).toBe('El post no existe o ya no está disponible.');
     expect(problemMessage(httpError(409))).toBe('La petición choca con el estado actual de los datos.');
     expect(problemMessage(httpError(409), 'post')).toBe('El slug ya está en uso o ya no se puede cambiar.');
     expect(problemMessage(httpError(400), 'post')).toBe('Revisa los datos enviados.');
     expect(problemMessage(httpError(413))).toBe('Los datos enviados son demasiado grandes.');
     expect(problemMessage(httpError(500))).toBe('Error inesperado del servidor. Inténtalo de nuevo.');
     expect(problemMessage(new Error('boom'))).toBe('Error inesperado del servidor. Inténtalo de nuevo.');
+  });
+
+  it('distingue el 404 de una ruta sin desplegar del de un recurso (BLOG-251)', () => {
+    const missing = 'La API todavía no tiene esta función; espera al despliegue.';
+    const withBody = (error: unknown) => new HttpErrorResponse({ status: 404, error });
+
+    for (const context of ['generic', 'post', 'cover', 'agent', 'work', 'comment', 'cv', 'password'] as const) {
+      expect(problemMessage(notFound('route not found'), context)).toBe(missing);
+      expect(problemMessage(notFound(), context)).not.toBe(missing);
+    }
+    // Sin el problem+json de la API: lo respondió otro servidor.
+    expect(problemMessage(withBody(null), 'post')).toBe(missing);
+    expect(problemMessage(withBody('<html>404</html>'), 'post')).toBe(missing);
   });
 
   it('traduce los rechazos del cambio de contraseña por su detail (ADR-032)', () => {
@@ -39,10 +57,10 @@ describe('problemMessage', () => {
     expect(problemMessage(withDetail('invalid request body'), 'password')).toBe(
       'Revisa los datos: la contraseña nueva debe tener entre 14 y 72 caracteres.',
     );
-    expect(problemMessage(httpError(404), 'password')).toBe(
+    expect(problemMessage(notFound(), 'password')).toBe(
       'No se pudo cambiar la contraseña: el servicio no está disponible. Inténtalo más tarde.',
     );
-    expect(problemMessage(httpError(404), 'password')).not.toContain('No se encontró');
+    expect(problemMessage(notFound(), 'password')).not.toContain('No se encontró');
     expect(problemMessage(httpError(429, { 'Retry-After': '600' }), 'password')).toBe(
       'Demasiados intentos de cambiar la contraseña. Inténtalo de nuevo en 10 minutos.',
     );
@@ -52,7 +70,7 @@ describe('problemMessage', () => {
     const withDetail = (status: number, detail: string) =>
       new HttpErrorResponse({ status, error: { detail }, headers: new HttpHeaders() });
 
-    expect(problemMessage(httpError(404), 'comment')).toContain('El comentario ya no existe');
+    expect(problemMessage(notFound(), 'comment')).toContain('El comentario ya no existe');
     expect(problemMessage(httpError(400), 'comment')).toContain('entre 1 y 2000 caracteres');
     expect(problemMessage(withDetail(503, 'comment moderation is disabled'), 'comment')).toContain(
       'La moderación con IA está desactivada',
@@ -161,7 +179,7 @@ describe('problemMessage', () => {
       expect(problemMessage(httpError(429, { 'Retry-After': '30' }), 'cover')).toBe(
         'Generaste demasiadas portadas seguidas. Inténtalo de nuevo en 30 segundos.',
       );
-      expect(problem(404)).toBe('El post no existe o ya no está disponible.');
+      expect(problemMessage(notFound(), 'cover')).toBe('El post no existe o ya no está disponible.');
       expect(problem(413)).toBe('La imagen de la vista previa es demasiado grande para guardarla.');
     });
   });

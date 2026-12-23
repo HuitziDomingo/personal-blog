@@ -93,7 +93,7 @@ class FakePostsApi {
     if (this.nextError) return this.fail();
     return this.post?.id === id
       ? of(this.post)
-      : throwError(() => ApiError.from(new HttpErrorResponse({ status: 404 }), 'post'));
+      : throwError(() => ApiError.from(new HttpErrorResponse({ status: 404, error: { status: 404, title: 'Not Found' } }), 'post'));
   }
 
   create(body: PostWrite): Observable<Post> {
