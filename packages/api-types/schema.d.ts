@@ -874,7 +874,7 @@ export interface components {
              * @description Código de estado HTTP.
              */
             status?: number;
-            /** @description Explicación de este caso concreto. */
+            /** @description Explicación de este caso concreto. En un 404, "route not found" dice que esta versión de la API no tiene la ruta; el de un recurso que no existe nunca lo lleva. */
             detail?: string;
             /**
              * Format: uri-reference
