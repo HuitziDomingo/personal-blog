@@ -136,7 +136,7 @@
 - [x] BLOG-250 (S): ADR-043 (Aceptado): la web acepta las portadas en `images/`, el prefijo hermano de `covers/` en `COVER_IMAGES_BASE_URL`; corrige ADR-042, punto 3. ([#293](https://github.com/HuitziDomingo/personal-blog/pull/293))
 - [x] BLOG-248 (M): Implementar ADR-042, parte 1: `setUploadedCover` y `FileStore.Get` en la API, con contrato y flujo de Bruno; botón «Subir portada» y casilla «Generada con IA» en el admin; la web acepta `images/` (ADR-043). ([#294](https://github.com/HuitziDomingo/personal-blog/pull/294))
 - [x] BLOG-251 (S): El admin distingue el 404 de una ruta que la API desplegada todavía no tiene (`detail` «route not found») del 404 de un recurso, y dice «La API todavía no tiene esta función; espera al despliegue». ([#299](https://github.com/HuitziDomingo/personal-blog/pull/299))
-- [x] BLOG-253 (S): `make api-flows` ya no depende de `ASSISTANT_ENABLED`, `RAG_ENABLED`, `AGENT_ENABLED` ni `IMAGES_ENABLED`: con uno encendido, sus pasos «desactivado» se saltan en vez de fallar y gastar cuota. (PRLINK)
+- [x] BLOG-253 (S): `make api-flows` ya no depende de `ASSISTANT_ENABLED`, `RAG_ENABLED`, `AGENT_ENABLED` ni `IMAGES_ENABLED`: con uno encendido, sus pasos «desactivado» se saltan en vez de fallar y gastar cuota. ([#301](https://github.com/HuitziDomingo/personal-blog/pull/301))
 
 - [ ] BLOG-176: Retomar `google.golang.org/genai` ≥ 1.78 fijando `APIVersion` y quitar su `ignore` de Dependabot ([#196](https://github.com/HuitziDomingo/personal-blog/issues/196)).
 - [ ] BLOG-177: Retomar `@usebruno/cli` ≥ 4.4 ajustando `generate-bruno.sh` y quitar su `ignore` de Dependabot ([#197](https://github.com/HuitziDomingo/personal-blog/issues/197)).
