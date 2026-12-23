@@ -9,8 +9,8 @@ vi.mock('next/image', () => ({
   default: ({ src, alt, width, height, style }: { src: string; alt: string; width: number; height: number; style?: React.CSSProperties }) => (
     <img src={src} alt={alt} width={width} height={height} style={style} />
   ),
-  getImageProps: ({ blurDataURL }: { blurDataURL?: string }) => ({
-    props: { style: blurDataURL ? { backgroundImage: `url("${blurDataURL}")`, backgroundSize: 'cover' } : {} },
+  getImageProps: ({ src, blurDataURL }: { src: string; blurDataURL?: string }) => ({
+    props: { src: `/_next/image?url=${encodeURIComponent(src)}&w=3840`, srcSet: 'large 3840w', style: blurDataURL ? { backgroundImage: `url("${blurDataURL}")`, backgroundSize: 'cover' } : {} },
   }),
 }));
 
@@ -58,6 +58,16 @@ describe('PostCover', () => {
 
   it('sin blurDataUrl, sin placeholder', () => {
     expect(render(false)).toContain('<span class="blur-up">');
+  });
+
+  it('va en el botón del lightbox, con la versión grande de /_next/image (BLOG-254)', () => {
+    const html = render(true);
+
+    expect(html).toMatch(/<button[^>]*aria-label="Ampliar imagen: Robots que arman una tubería\."/);
+    expect(html).toMatch(/<button[^>]*data-lightbox-src="\/_next\/image\?url=/);
+    expect(html).toMatch(/<button[^>]*data-lightbox-srcset="large 3840w"/);
+    expect(html).toMatch(/<button[^>]*data-lightbox-note="Imagen generada con IA"/);
+    expect(render(false)).not.toContain('data-lightbox-note');
   });
 
   it('sin IA, sin leyenda', () => {
