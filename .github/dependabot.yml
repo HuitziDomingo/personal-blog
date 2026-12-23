@@ -57,6 +57,11 @@ updates:
       - dependency-name: markdown-table
         versions:
           - ">=3.1.0"
+      # 8.76.0 amplía no-unnecessary-type-assertion y rompe el lint de la web
+      # (#298). Se quita al retomarlo en BLOG-255.
+      - dependency-name: typescript-eslint
+        versions:
+          - ">=8.76.0"
     commit-message:
       prefix: chore(deps)
     groups:
