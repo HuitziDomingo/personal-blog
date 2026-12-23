@@ -13,7 +13,7 @@
     "lint": "node scripts/build-architecture.mjs && ng lint"
   },
   "dependencies": {
-    "@angular/cdk": "22.3.3",
+    "@angular/cdk": "22.3.4",
     "@angular/common": "22.3.3",
     "@angular/compiler": "22.3.3",
     "@angular/core": "22.3.3",
@@ -34,8 +34,8 @@
     "tslib": "2.9.1"
   },
   "devDependencies": {
-    "@angular/build": "22.3.1",
-    "@angular/cli": "22.3.1",
+    "@angular/build": "22.3.2",
+    "@angular/cli": "22.3.2",
     "@angular/compiler-cli": "22.3.3",
     "@eslint/js": "10.0.1",
     "@tailwindcss/postcss": "4.3.5",
