@@ -767,7 +767,9 @@ make api-flows
 
 Toma el email y la contraseña de `INITIAL_ADMIN_EMAIL` e `INITIAL_ADMIN_PASSWORD` de `.env` y se los pasa al CLI como variables, sin escribirlos en ningún archivo. Deben ser los del administrador que existe en tu base.
 
-Los flujos hacen unas 30 peticiones. Si los corres dos veces seguidas, la segunda puede chocar con el rate limit global de la API (429); espera un minuto.
+**Sesión compartida (BLOG-252):** una corrida completa hace 2 logins, no uno por flujo, porque `/auth/login` permite 5 seguidos por IP y luego 5 por minuto. El primer flujo inicia sesión; el paso «1 Login» de los demás se salta si ya hay una cookie `access_token`, así que cada flujo también corre solo. `contrasena` y `sesion` cierran la sesión y por eso van al final (`seq` en su `folder.yml`); `sesion` siempre hace login, porque comprueba sus cookies. Un flujo nuevo copia el «1 Login» de `flows/posts/` y no cierra la sesión.
+
+Una corrida completa agota el bucket del asistente (5 por minuto). Si repites antes de un minuto, `flows/asistente/` responde 429; espera un minuto. Con los comentarios apagados, cada corrida gasta además 1 de los 3 envíos por IP cada 10 minutos: la cuarta falla en `flows/comentarios/`. Reiniciar la API vacía todos los límites.
 
 El generador de Bruno convierte los esquemas de seguridad en cookie (`accessCookie`, `refreshCookie`) en una cabecera `access_token: {{apiKey}}`, no en una cookie. Las peticiones protegidas funcionan igual después del login, porque Bruno guarda las cookies de la respuesta y las reenvía; la API ignora esa cabecera de más. `generated/` se deja tal como sale del CLI.
 
