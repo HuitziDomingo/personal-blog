@@ -123,8 +123,8 @@ func TestContractRoutesRespondWithProblems(t *testing.T) {
 		{name: "current user without session", method: http.MethodGet, path: "/api/v1/auth/me", status: http.StatusUnauthorized, detail: "authentication required"},
 		{name: "refresh without cookie", method: http.MethodPost, path: "/api/v1/auth/refresh", status: http.StatusUnauthorized, detail: "authentication required"},
 		{name: "authentication before body", method: http.MethodPost, path: "/api/v1/admin/posts", body: `{"title":1}`, status: http.StatusUnauthorized, detail: "authentication required"},
-		{name: "unknown route", method: http.MethodGet, path: "/api/v1/nope", status: http.StatusNotFound},
-		{name: "unsupported method", method: http.MethodDelete, path: "/api/v1/posts", status: http.StatusNotFound},
+		{name: "unknown route", method: http.MethodGet, path: "/api/v1/nope", status: http.StatusNotFound, detail: "route not found"},
+		{name: "unsupported method", method: http.MethodDelete, path: "/api/v1/posts", status: http.StatusNotFound, detail: "route not found"},
 		{name: "valid request reaches the handler", method: http.MethodPost, path: "/api/v1/auth/login", body: `{"email":"a@b.co","password":"x"}`, status: http.StatusUnauthorized, detail: "invalid credentials"},
 		{name: "public route reaches the handler", method: http.MethodGet, path: "/api/v1/posts/hello-world", status: http.StatusNotFound},
 	}

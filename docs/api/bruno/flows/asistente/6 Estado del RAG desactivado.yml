@@ -13,6 +13,12 @@ runtime:
       operator: eq
       value: "200"
   scripts:
+    - type: before-request
+      code: |-
+        // Solo corre si RAG_ENABLED está apagado: encendido, la respuesta es otra.
+        if (bru.getEnvVar("ragEnabled") !== "false") {
+          bru.runner.skipRequest();
+        }
     - type: tests
       code: |-
         test("says rag is disabled", function () {

@@ -15,6 +15,7 @@ export type ProblemContext =
   | 'generic';
 
 const UNEXPECTED = 'Error inesperado del servidor. Inténtalo de nuevo.';
+const ROUTE_MISSING = 'La API todavía no tiene esta función; espera al despliegue.';
 const PASSWORD_UNAVAILABLE = 'No se pudo cambiar la contraseña: el servicio no está disponible. Inténtalo más tarde.';
 const COVER_NOT_AVAILABLE =
   'No se pudo generar la portada ahora (el proveedor falló o tardó demasiado). Inténtalo de nuevo en unos minutos.';
@@ -68,6 +69,9 @@ export function problemMessage(error: unknown, context: ProblemContext = 'generi
     case 403:
       return 'El servidor rechazó la petición desde este sitio.';
     case 404:
+      if (isMissingRoute(error)) {
+        return ROUTE_MISSING;
+      }
       if (context === 'comment') {
         return 'El comentario ya no existe. Puede que se haya borrado o que la lista haya cambiado.';
       }
@@ -78,8 +82,8 @@ export function problemMessage(error: unknown, context: ProblemContext = 'generi
         return 'El post o la ejecución ya no existe (las ejecuciones se borran a los 30 días). Recarga la lista.';
       }
       if (context === 'password') {
-        // La sesión es válida, así que el 404 es la ruta: la API desplegada
-        // todavía no tiene el endpoint. No hay nada «que buscar».
+        // La sesión es válida, así que el 404 es la ruta, en una API anterior
+        // al `detail` de ROUTE_NOT_FOUND. No hay nada «que buscar».
         return PASSWORD_UNAVAILABLE;
       }
       if (context === 'work') {
@@ -263,6 +267,16 @@ function fileStorageUnavailable(error: HttpErrorResponse, what: 'el PDF' | 'la i
   return detailOf(error) === FILE_STORAGE_DISABLED
     ? `La API no tiene almacenamiento de archivos configurado (FILES_STORE): no se puede subir ${what}.`
     : `No se pudo guardar ${what}. Inténtalo de nuevo en unos minutos.`;
+}
+
+// El `detail` del 404 de una ruta que la API desplegada no tiene (Problem en
+// openapi.yaml). El 404 de un recurso es un problem+json sin ese `detail`; uno
+// sin problem+json no lo respondió nuestra API, así que tampoco es un recurso.
+const ROUTE_NOT_FOUND = 'route not found';
+
+function isMissingRoute(error: HttpErrorResponse): boolean {
+  const body: unknown = error.error;
+  return typeof body !== 'object' || body === null || detailOf(error) === ROUTE_NOT_FOUND;
 }
 
 function detailOf(error: HttpErrorResponse): string {

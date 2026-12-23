@@ -20,6 +20,20 @@ runtime:
       operator: eq
       value: "503"
   scripts:
+    - type: before-request
+      code: |-
+        bru.setVar("assistantOn", "false");
+        // Solo corre si ASSISTANT_ENABLED está apagado: encendido, gastaría cuota.
+        if (bru.getEnvVar("assistantEnabled") !== "false") {
+          bru.runner.skipRequest();
+        }
+    - type: after-response
+      code: |-
+        // La API puede no coincidir con .env: si está encendido, los
+        // pasos siguientes no lo llaman otra vez.
+        if (res.body?.detail !== "writing assistant is disabled") {
+          bru.setVar("assistantOn", "true");
+        }
     - type: tests
       code: |-
         test("says the assistant is disabled", function () {

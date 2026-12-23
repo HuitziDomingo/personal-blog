@@ -18,6 +18,7 @@ import (
 const (
 	problemContentType = "application/problem+json"
 
+	detailRouteNotFound   = "route not found"
 	detailLoginFailed     = "invalid credentials"
 	detailInvalidSession  = "invalid or expired session"
 	detailTooManyAttempts = "too many login attempts"
@@ -52,9 +53,10 @@ func writeProblem(c *gin.Context, status int, detail string) {
 	c.Data(status, problemContentType, body)
 }
 
-// routeNotFound responde a las rutas que no existen.
+// routeNotFound responde a las rutas que no existen. El detail las distingue
+// del 404 de un recurso: el admin puede desplegarse antes que la API.
 func routeNotFound(c *gin.Context) {
-	writeProblem(c, http.StatusNotFound, "")
+	writeProblem(c, http.StatusNotFound, detailRouteNotFound)
 }
 
 // recovered responde a los panic que llegan a la recuperación de Gin.
